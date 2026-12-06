@@ -27,6 +27,7 @@ import { assetService } from './assetService'
 import { TRIAGE_SCRIPTS, exampleData } from '../data/exampleData'
 import { currentAccessContext } from './accessControl'
 import { notifyConflictResolvedByTechnician } from './alertService'
+import { orderDeliverablesService } from './orderDeliverables'
 
 export type { SyncItemKind, SyncQueueItem, DownloadedOrder }
 
@@ -366,29 +367,39 @@ async function applySyncItem(item: SyncQueueItem): Promise<boolean> {
       // Check-in = registro de execução de campo (mesma chamada do online).
       await orderService.registerExecution(item.orderId, item.savedBy)
       break
-    case 'checklist':
+    case 'checklist': {
+      // Passo concluído no aparelho entra no order.checklistDone da OS
+      // (pré-requisito do "Enviar para conferência").
+      const stepId = String(item.payload.stepId ?? '')
+      if (!stepId) throw new Error('Registro de checklist sem passo identificado.')
+      await orderDeliverablesService.recordChecklistStep(item.orderId, stepId)
+      if (item.payload.photoName || item.payload.measurement) {
+        // Foto/medição do passo viram evidência do relatório de serviço.
+        await attachIfKnown(
+          item,
+          'relatorio',
+          String(item.payload.photoName ?? 'Evidência do passo'),
+        )
+      }
+      break
+    }
     case 'medicao':
+      // Medição avulsa é evidência do relatório de serviço.
+      await attachIfKnown(item, 'relatorio', String(item.payload.measurement ?? 'Medição'))
+      break
     case 'relatorio':
     case 'laudo':
     case 'aceite': {
-      // Entregáveis: marca como conferido via updateDeliverable (regra intacta).
-      const deliverableId =
-        item.kind === 'aceite'
-          ? 'aceite-cliente'
-          : item.kind === 'laudo'
-            ? 'laudo-calibracao'
-            : 'relatorio-servico'
-      await orderService.setDeliverableChecked(item.orderId, deliverableId, true, item.savedBy)
+      // Entregáveis: relatório e aceite são chaves fixas; o laudo cai no item
+      // do sensor correspondente (laudo:<assetId>) quando conhecido.
+      const targetId =
+        item.kind === 'laudo' ? (laudoItemIdFor(item.orderId) ?? 'laudo:geral') : item.kind
+      await attachIfKnown(item, targetId, String(item.payload.fileName ?? item.payload.text ?? ''))
       break
     }
     case 'foto': {
       // Fotos viram evidência anexada ao relatório (photoId guardado offline).
-      await orderService.setDeliverableChecked(
-        item.orderId,
-        'relatorio-servico',
-        true,
-        item.savedBy,
-      )
+      await attachIfKnown(item, 'relatorio', String(item.payload.photoName ?? 'Foto'))
       break
     }
     default:
@@ -399,4 +410,35 @@ async function applySyncItem(item: SyncQueueItem): Promise<boolean> {
     notifyConflictResolvedByTechnician(item.orderId, item.kind, item.savedBy)
   }
   return hasConflict
+}
+
+/**
+ * Anexa o entregável `itemId` na OS do item da fila, quando o entregável
+ * existe na OS (attachItem da camada de serviços). Erros de validação do
+ * próprio entregável (ex.: já validado) não derrubam a sincronização.
+ */
+async function attachIfKnown(item: SyncQueueItem, itemId: string, fileName: string): Promise<void> {
+  const known = await orderDeliverablesService
+    .listItems(item.orderId)
+    .then((items) => items.find((entry) => entry.id === itemId))
+  if (!known) return
+  try {
+    await orderDeliverablesService.attachItem(
+      item.orderId,
+      itemId,
+      fileName || `${SYNC_KIND_LABELS[item.kind]}`,
+    )
+  } catch {
+    // Já anexado/validado: mantém como está, sem falhar a fila.
+  }
+}
+
+/**
+ * ID do entregável de laudo para a OS: um por sensor calibrado
+ * (laudo:<assetId>); 'laudo:geral' quando não há sensor específico.
+ */
+async function laudoItemIdFor(orderId: string): Promise<string | null> {
+  const items = await orderDeliverablesService.listItems(orderId)
+  const laudo = items.find((item) => item.id.startsWith('laudo:'))
+  return laudo?.id ?? null
 }

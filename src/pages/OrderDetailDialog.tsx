@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, ClipboardList, Loader2, ReceiptText, WifiOff, X } from 'lucide-react'
+import {
+  AlertTriangle,
+  Check,
+  ClipboardList,
+  FileCheck2,
+  Loader2,
+  ReceiptText,
+  Send,
+  WifiOff,
+  X,
+} from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -23,6 +33,16 @@ import { useToast } from '@/hooks/use-toast'
 import { PermissionDeniedError } from '@/services/accessControl'
 import { ValidationError } from '@/services/clientService'
 import { OfflineExecutionPanel } from '@/pages/OrderOfflineExecution'
+import { DeliverablesBoard } from '@/pages/OrderDeliverablesBoard'
+import { ExecutionLogForm } from '@/pages/OrderExecutionLogForm'
+import {
+  deliverableItemsFor,
+  executionReviewReadiness,
+  orderDeliverablesService,
+  type UsedPartItem,
+} from '@/services/orderDeliverables'
+import { serviceCatalogService } from '@/services/serviceCatalogService'
+import { currentAccessContext } from '@/services/accessControl'
 import { triageService } from '@/services/triageService'
 import { TriagePanel } from '@/pages/OrderTriagePanel'
 import type { TriageContextData, TriageResultRecord } from '@/services/triageService'
@@ -142,6 +162,10 @@ export function OrderDetailDialog({
   const [triageBusy, setTriageBusy] = useState(false)
   const [triageAnswers, setTriageAnswers] = useState<Record<string, string>>({})
   const [triageNote, setTriageNote] = useState('')
+  const [busyDeliverableId, setBusyDeliverableId] = useState<string | null>(null)
+  const [execLogBusy, setExecLogBusy] = useState(false)
+  const [submitBusy, setSubmitBusy] = useState(false)
+  const [typicalParts, setTypicalParts] = useState<string[]>([])
 
   const canDecideItems = profile === 'comercial' || profile === 'gestor'
   // A execução offline é para quem executa a OS em campo (a camada de
@@ -152,6 +176,10 @@ export function OrderDetailDialog({
   // somente leitura; técnico e parceiro nem veem o painel.
   const canOperateTriage = profile === 'gestor' || profile === 'lider'
   const seesTriage = canOperateTriage || profile === 'comercial'
+  // Entregáveis: quem executa anexa (mesma alçada da execução offline);
+  // validar/devolver é alçada de Gestor e Líder Técnico.
+  const canAttachDeliverables = canExecuteOffline
+  const canReviewDeliverables = profile === 'gestor' || profile === 'lider'
 
   const reloadTriage = useCallback(async () => {
     if (!orderId) return
@@ -237,6 +265,148 @@ export function OrderDetailDialog({
       setTriageNote('')
     }
   }, [open, orderId, reload, reloadTriage, profile])
+
+  // Peças típicas do tipo de serviço (catálogo) para sugerir no registro.
+  useEffect(() => {
+    if (!order) {
+      setTypicalParts([])
+      return
+    }
+    let active = true
+    void serviceCatalogService
+      .list()
+      .then((items) => {
+        if (active)
+          setTypicalParts(items.find((item) => item.name === order.type)?.typicalParts ?? [])
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [order])
+
+  function actionErrorMessage(error: unknown, fallback: string): string {
+    if (error instanceof PermissionDeniedError || error instanceof ValidationError) {
+      return error.message
+    }
+    return fallback
+  }
+
+  async function handleAttachDeliverable(itemId: string, fileName: string) {
+    if (!orderId) return
+    setBusyDeliverableId(itemId)
+    try {
+      await orderDeliverablesService.attachItem(orderId, itemId, fileName)
+      toast({ title: 'Entregável anexado.' })
+      await reload()
+      onOrderChanged()
+    } catch (error) {
+      toast({
+        title: actionErrorMessage(error, 'Não foi possível anexar o entregável.'),
+        variant: 'destructive',
+      })
+    } finally {
+      setBusyDeliverableId(null)
+    }
+  }
+
+  async function handleValidateDeliverable(itemId: string) {
+    if (!orderId) return
+    setBusyDeliverableId(itemId)
+    try {
+      await orderDeliverablesService.validateItem(orderId, itemId)
+      toast({ title: 'Entregável validado.' })
+      await reload()
+      onOrderChanged()
+    } catch (error) {
+      toast({
+        title: actionErrorMessage(error, 'Não foi possível validar o entregável.'),
+        variant: 'destructive',
+      })
+    } finally {
+      setBusyDeliverableId(null)
+    }
+  }
+
+  async function handleReturnDeliverable(itemId: string, reason: string) {
+    if (!orderId) return
+    setBusyDeliverableId(itemId)
+    try {
+      await orderDeliverablesService.returnItem(orderId, itemId, reason)
+      toast({ title: 'Entregável devolvido para correção.' })
+      await reload()
+      onOrderChanged()
+    } catch (error) {
+      toast({
+        title: actionErrorMessage(error, 'Não foi possível devolver o entregável.'),
+        variant: 'destructive',
+      })
+    } finally {
+      setBusyDeliverableId(null)
+    }
+  }
+
+  async function handleSaveExecutionLog(parts: UsedPartItem[], hours: number | undefined) {
+    if (!orderId) return
+    setExecLogBusy(true)
+    try {
+      await orderDeliverablesService.saveExecutionLog(orderId, {
+        partsUsed: parts,
+        workHours: hours,
+      })
+      toast({ title: 'Peças e horas registradas na OS.' })
+      await reload()
+      onOrderChanged()
+    } catch (error) {
+      toast({
+        title: actionErrorMessage(error, 'Não foi possível salvar o registro de execução.'),
+        variant: 'destructive',
+      })
+    } finally {
+      setExecLogBusy(false)
+    }
+  }
+
+  async function handleSubmitForReview() {
+    if (!orderId) return
+    setSubmitBusy(true)
+    try {
+      await orderDeliverablesService.submitForReview(orderId)
+      toast({ title: 'OS enviada para conferência do Gestor/Líder.' })
+      await reload()
+      onOrderChanged()
+    } catch (error) {
+      toast({
+        title: actionErrorMessage(error, 'Não foi possível enviar para conferência.'),
+        variant: 'destructive',
+      })
+    } finally {
+      setSubmitBusy(false)
+    }
+  }
+
+  /** Incompleta: a OS fica em "Aguardando entregáveis" até completar. */
+  async function handleMarkAwaitingDeliverables() {
+    if (!orderId || !order || order.status === 'Aguardando entregáveis') return
+    setSubmitBusy(true)
+    try {
+      await orderService.updateStatus(
+        orderId,
+        'Aguardando entregáveis',
+        currentAccessContext().userName,
+      )
+      toast({ title: 'OS marcada como "Aguardando entregáveis".' })
+      await reload()
+      onOrderChanged()
+    } catch (error) {
+      toast({
+        title: actionErrorMessage(error, 'Não foi possível atualizar o status da OS.'),
+        variant: 'destructive',
+      })
+    } finally {
+      setSubmitBusy(false)
+    }
+  }
 
   async function handleDecide(itemId: string, decision: 'Aprovado' | 'Recusado') {
     if (!orderId) return
@@ -415,6 +585,130 @@ export function OrderDetailDialog({
               </div>
             </form>
 
+            {/* Quadro de Entregáveis: relatório + aceite sempre; um laudo por
+               sensor calibrado. Regra 100% na camada de serviços. */}
+            <section aria-labelledby="order-deliverables-heading">
+              <h3
+                id="order-deliverables-heading"
+                className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted-foreground"
+              >
+                <FileCheck2 className="size-4" aria-hidden="true" />
+                Entregáveis
+              </h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Quem executa anexa os entregáveis; o Gestor e o Líder Técnico validam ou devolvem
+                com justificativa.
+              </p>
+              <div className="mt-3">
+                <DeliverablesBoard
+                  items={deliverableItemsFor(order)}
+                  canAttach={canAttachDeliverables}
+                  canReview={canReviewDeliverables}
+                  busyItemId={busyDeliverableId}
+                  onAttach={(itemId, fileName) => void handleAttachDeliverable(itemId, fileName)}
+                  onValidate={(itemId) => void handleValidateDeliverable(itemId)}
+                  onReturn={(itemId, reason) => void handleReturnDeliverable(itemId, reason)}
+                />
+              </div>
+            </section>
+
+            {/* Peças usadas e horas trabalhadas, salvas na OS antes do envio. */}
+            <section aria-labelledby="order-execution-log-heading">
+              <h3
+                id="order-execution-log-heading"
+                className="text-sm font-bold uppercase tracking-wide text-muted-foreground"
+              >
+                Peças usadas e horas trabalhadas
+              </h3>
+              <div className="mt-3">
+                <ExecutionLogForm
+                  partsUsed={order.partsUsed ?? []}
+                  workHours={order.workHours}
+                  typicalParts={typicalParts}
+                  canEdit={canAttachDeliverables}
+                  busy={execLogBusy}
+                  onSave={(parts, hours) => void handleSaveExecutionLog(parts, hours)}
+                />
+              </div>
+            </section>
+
+            {/* Enviar para conferência: só com checklist completo e todos os
+               entregáveis anexados; faltando algo, a lista vem em vermelho. */}
+            {canAttachDeliverables && (
+              <section
+                aria-labelledby="order-submit-review-heading"
+                className="rounded-xl border border-border bg-muted/25 p-4"
+              >
+                <h3
+                  id="order-submit-review-heading"
+                  className="text-sm font-bold uppercase tracking-wide text-muted-foreground"
+                >
+                  Envio para conferência
+                </h3>
+                {(() => {
+                  const readiness = executionReviewReadiness(order)
+                  if (readiness.ready) {
+                    return (
+                      <div className="mt-3 flex flex-wrap items-center gap-3">
+                        <Button
+                          type="button"
+                          disabled={submitBusy}
+                          onClick={() => void handleSubmitForReview()}
+                        >
+                          {submitBusy ? (
+                            <Loader2 className="mr-1.5 size-4 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <Send className="mr-1.5 size-4" aria-hidden="true" />
+                          )}
+                          Enviar para conferência
+                        </Button>
+                        <p className="text-xs text-muted-foreground">
+                          A conclusão da OS continua sendo exclusiva do Gestor/Líder Técnico.
+                        </p>
+                      </div>
+                    )
+                  }
+                  return (
+                    <div className="mt-3 space-y-3">
+                      <div
+                        role="alert"
+                        className="rounded-lg border border-[#C62828]/30 bg-[#C62828]/[0.08] px-3 py-2 text-sm text-[#B32222]"
+                      >
+                        <p className="font-semibold">
+                          <AlertTriangle
+                            className="mr-1 inline size-4 align-[-3px]"
+                            aria-hidden="true"
+                          />
+                          Faltando para enviar para conferência:
+                        </p>
+                        <ul className="mt-1 list-inside list-disc" role="list">
+                          {readiness.missing.map((label) => (
+                            <li key={label}>{label}</li>
+                          ))}
+                        </ul>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <Button type="button" disabled aria-disabled="true">
+                          <Send className="mr-1.5 size-4" aria-hidden="true" />
+                          Enviar para conferência
+                        </Button>
+                        {order.status !== 'Aguardando entregáveis' && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={submitBusy}
+                            onClick={() => void handleMarkAwaitingDeliverables()}
+                          >
+                            Marcar como &ldquo;Aguardando entregáveis&rdquo;
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })()}
+              </section>
+            )}
+
             {canExecuteOffline && (
               <section aria-labelledby="order-offline-heading">
                 <h3
@@ -429,7 +723,7 @@ export function OrderDetailDialog({
                   salvos no aparelho e são enviados quando a conexão voltar.
                 </p>
                 <div className="mt-3">
-                  <OfflineExecutionPanel orderId={order.id} />
+                  <OfflineExecutionPanel orderId={order.id} onSynced={() => void reload()} />
                 </div>
               </section>
             )}

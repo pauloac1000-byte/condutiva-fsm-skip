@@ -295,6 +295,26 @@ export const orderDeliverablesService = {
   },
 
   /**
+   * Registra um passo do checklist executado na OS (order.checklistDone).
+   * Usado pela sincronização offline: o passo marcado no aparelho entra na
+   * lista de passos concluídos da OS quando chega ao servidor.
+   */
+  async recordChecklistStep(orderId: string, stepId: string): Promise<ServiceOrder> {
+    await simulateLatency()
+    const context = currentAccessContext()
+    const order = findOrder(orderId, context)
+    requireOrderMutation(context, order, 'registrar o checklist de')
+    const trimmed = stepId.trim()
+    if (!trimmed) throw new ValidationError('Passo do checklist inválido.')
+    const done = (order.checklistDone ??= [])
+    if (!done.includes(trimmed)) {
+      done.push(trimmed)
+      appendHistory(order, `concluiu o passo "${trimmed}" do checklist`, context.userName)
+    }
+    return cloneValue(order)
+  },
+
+  /**
    * Envia a OS para conferência: exige checklist completo e TODOS os
    * entregáveis anexados (ou validados). Faltando algo, lança ValidationError
    * com a lista do que falta — a interface mostra em vermelho.
