@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import logo from '@/assets/logo-condutiva-fsm-d909b.png'
 import Layout from '@/components/Layout'
 import { ProfileProvider } from '@/contexts/ProfileContext'
+import ClientsPage from '@/pages/Clients'
 import Index from '@/pages/Index'
 
 export default function App() {
@@ -31,6 +32,14 @@ export default function App() {
             element={
               <Layout alertsVersion={dataVersion} onAlertsChanged={refreshData}>
                 <Index dataVersion={dataVersion} onDataChanged={refreshData} />
+              </Layout>
+            }
+          />
+          <Route
+            path="/clientes"
+            element={
+              <Layout alertsVersion={dataVersion} onAlertsChanged={refreshData}>
+                <ClientsPage onDataChanged={refreshData} />
               </Layout>
             }
           />

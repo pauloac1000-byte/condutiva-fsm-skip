@@ -44,15 +44,38 @@ export interface SimulatedUser {
   description: string
 }
 
+export type ClientSegment = 'Concreto' | 'Ração' | 'Cimento' | 'Química' | 'Mineração' | 'Agro'
+
 export interface Client {
   id: string
+  /** Razão social. */
   name: string
-  segment: 'Agronegócio' | 'Indústria Alimentícia' | 'Metalurgia' | 'Saneamento' | 'Outros'
+  cnpj: string
+  /** Código do cliente no ERP M8. */
+  erpCode: string
+  segment: ClientSegment
   city: string
   state: string
   contact: string
+  phone: string
   status: 'Ativo' | 'Prospect' | 'Inativo'
   createdAt: string
+}
+
+/** Planta (unidade) onde a Condutiva atende, vinculada a um cliente. */
+export interface Plant {
+  id: string
+  clientId: string
+  name: string
+  address: string
+  city: string
+  state: string
+  latitude?: number
+  longitude?: number
+  /** Horário de acesso permitido na unidade. */
+  accessHours: string
+  /** Exigências de segurança (NRs, integração). */
+  securityRequirements: string
 }
 
 export interface Technician {
@@ -86,6 +109,13 @@ export interface ServiceOrder {
   concludedAt?: string
   value: number
   location: string
+  /** Dados do cliente aprovados do cadastro no momento da abertura da OS. */
+  clientName?: string
+  clientCnpj?: string
+  clientErpCode?: string
+  plantId?: string
+  plantName?: string
+  plantAddress?: string
   description: string
   internalNotes: string
   validationPending: boolean
@@ -149,6 +179,7 @@ export const exampleData: {
   users: Record<ProfileRole, SimulatedUser>
   access: Record<ProfileRole, AccessMatrix>
   clients: Client[]
+  plants: Plant[]
   technicians: Technician[]
   orders: ServiceOrder[]
   proposals: Proposal[]
@@ -270,93 +301,266 @@ export const exampleData: {
   clients: [
     {
       id: 'cli-01',
-      name: 'AgroVale Sementes',
-      segment: 'Agronegócio',
+      name: 'AgroVale Sementes S.A.',
+      cnpj: '12.345.678/0001-90',
+      erpCode: 'M8-0121',
+      segment: 'Agro',
       city: 'Rio Verde',
       state: 'GO',
       contact: 'Luciana Prado',
+      phone: '(64) 99231-4012',
       status: 'Ativo',
       createdAt: localDate(-120),
     },
     {
       id: 'cli-02',
-      name: 'NutriFoods Brasil',
-      segment: 'Indústria Alimentícia',
+      name: 'NutriFoods Brasil Ltda.',
+      cnpj: '23.456.789/0001-01',
+      erpCode: 'M8-1042',
+      segment: 'Ração',
       city: 'Campinas',
       state: 'SP',
       contact: 'Eduardo Lima',
+      phone: '(19) 99876-2101',
       status: 'Ativo',
       createdAt: localDate(-32),
     },
     {
       id: 'cli-03',
-      name: 'Metalforte Usinagem',
-      segment: 'Metalurgia',
+      name: 'Pedra Forte Mineração Ltda.',
+      cnpj: '34.567.890/0001-23',
+      erpCode: 'M8-2087',
+      segment: 'Mineração',
       city: 'Sorocaba',
       state: 'SP',
       contact: 'Marta Dias',
+      phone: '(15) 99123-8877',
       status: 'Ativo',
       createdAt: localDate(-18),
     },
     {
       id: 'cli-04',
-      name: 'Águas do Cerrado',
-      segment: 'Saneamento',
+      name: 'Águas do Cerrado Tratamento Químico Ltda.',
+      cnpj: '45.678.901/0001-34',
+      erpCode: 'M8-3110',
+      segment: 'Química',
       city: 'Uberlândia',
       state: 'MG',
       contact: 'Felipe Teles',
+      phone: '(34) 99655-2040',
       status: 'Ativo',
       createdAt: localDate(-80),
     },
     {
       id: 'cli-05',
-      name: 'Cooperativa Horizonte',
-      segment: 'Agronegócio',
+      name: 'Cooperativa Agroindustrial Horizonte',
+      cnpj: '56.789.012/0001-45',
+      erpCode: 'M8-4125',
+      segment: 'Agro',
       city: 'Cascavel',
       state: 'PR',
       contact: 'Sérgio Mota',
+      phone: '(45) 99841-7733',
       status: 'Ativo',
       createdAt: localDate(-6),
     },
     {
       id: 'cli-06',
-      name: 'Doce Serra Alimentos',
-      segment: 'Indústria Alimentícia',
+      name: 'Doce Serra Alimentos e Nutrição Animal Ltda.',
+      cnpj: '67.890.123/0001-56',
+      erpCode: 'M8-5133',
+      segment: 'Ração',
       city: 'Jundiaí',
       state: 'SP',
       contact: 'Bianca Luz',
+      phone: '(11) 98123-4500',
       status: 'Prospect',
       createdAt: localDate(-4),
     },
     {
       id: 'cli-07',
-      name: 'Aço Nobre Componentes',
-      segment: 'Metalurgia',
+      name: 'Cimento Vale do Sul S.A.',
+      cnpj: '78.901.234/0001-67',
+      erpCode: 'M8-6148',
+      segment: 'Cimento',
       city: 'Joinville',
       state: 'SC',
       contact: 'Roberto Sá',
+      phone: '(47) 99612-3388',
       status: 'Ativo',
       createdAt: localDate(-210),
     },
     {
       id: 'cli-08',
-      name: 'Saneparque Ambiental',
-      segment: 'Saneamento',
+      name: 'Pré-Moldados Cerrado Concreto Ltda.',
+      cnpj: '89.012.345/0001-78',
+      erpCode: 'M8-7156',
+      segment: 'Concreto',
       city: 'Londrina',
       state: 'PR',
       contact: 'Cíntia Ramos',
+      phone: '(43) 99674-1122',
       status: 'Prospect',
       createdAt: localDate(-12),
     },
+  ],
+  plants: [
     {
-      id: 'cli-09',
-      name: 'Tecelagem Aurora',
-      segment: 'Outros',
-      city: 'Americana',
+      id: 'plt-001',
+      clientId: 'cli-01',
+      name: 'Unidade de Beneficiamento de Sementes',
+      address: 'Rodovia BR-060, km 397, Distrito Industrial',
+      city: 'Rio Verde',
+      state: 'GO',
+      latitude: -17.7923,
+      longitude: -50.9256,
+      accessHours: 'Seg a Sex, 7h às 17h',
+      securityRequirements: 'NR-12; integração de visitantes na portaria; EPI obrigatório',
+    },
+    {
+      id: 'plt-002',
+      clientId: 'cli-01',
+      name: 'Silos Centro-Oeste',
+      address: 'Rodovia GO-174, km 12, Zona Rural',
+      city: 'Rio Verde',
+      state: 'GO',
+      latitude: -17.6102,
+      longitude: -50.9931,
+      accessHours: 'Seg a Sáb, 6h às 20h',
+      securityRequirements: 'NR-33 para trabalho em silo; integração de prestadores; bloqueio LOTO',
+    },
+    {
+      id: 'plt-003',
+      clientId: 'cli-02',
+      name: 'Planta Campinas — Fabril',
+      address: 'Av. das Nações Unidas, 12400, Distrito Industrial',
+      city: 'Campinas',
       state: 'SP',
-      contact: 'João Viana',
-      status: 'Inativo',
-      createdAt: localDate(-300),
+      latitude: -22.9056,
+      longitude: -47.0608,
+      accessHours: 'Seg a Sex, 8h às 18h',
+      securityRequirements: 'NR-10 para painéis; NR-35 quando em altura; crachá temporário',
+    },
+    {
+      id: 'plt-004',
+      clientId: 'cli-02',
+      name: 'Laboratório Campinas',
+      address: 'Rua das Palmeiras, 210, Nova Campinas',
+      city: 'Campinas',
+      state: 'SP',
+      latitude: -22.9211,
+      longitude: -47.0539,
+      accessHours: 'Seg a Sex, 9h às 17h',
+      securityRequirements: 'NR-32; integração no laboratório com responsável designado',
+    },
+    {
+      id: 'plt-005',
+      clientId: 'cli-03',
+      name: 'Usina de Britagem Pedra Forte',
+      address: 'Estrada Municipal SME-010, km 4, Zona Rural',
+      city: 'Sorocaba',
+      state: 'SP',
+      latitude: -23.5475,
+      longitude: -47.3972,
+      accessHours: 'Seg a Sex, 7h às 16h',
+      securityRequirements: 'NR-22 mineração; integração obrigatória; capacete e colete',
+    },
+    {
+      id: 'plt-006',
+      clientId: 'cli-04',
+      name: 'ETA Norte',
+      address: 'Av. Rondon Pacheco, 4600, Copacabana',
+      city: 'Uberlândia',
+      state: 'MG',
+      latitude: -18.9186,
+      longitude: -48.2831,
+      accessHours: '24 horas, com agendamento prévio',
+      securityRequirements: 'NR-33 espaço confinado; NR-10; integração na portaria norte',
+    },
+    {
+      id: 'plt-007',
+      clientId: 'cli-04',
+      name: 'Laboratório Central de Análises',
+      address: 'Rua Bernardo Guimarães, 1150, Santa Mônica',
+      city: 'Uberlândia',
+      state: 'MG',
+      latitude: -18.8932,
+      longitude: -48.2578,
+      accessHours: 'Seg a Sex, 8h às 17h',
+      securityRequirements: 'NR-32; acompanhamento de responsável do laboratório',
+    },
+    {
+      id: 'plt-008',
+      clientId: 'cli-05',
+      name: 'Armazém Graneleiro Horizonte',
+      address: 'Rodovia PR-317, km 88, Parque Industrial',
+      city: 'Cascavel',
+      state: 'PR',
+      latitude: -24.9555,
+      longitude: -53.4552,
+      accessHours: 'Seg a Sáb, 6h às 19h',
+      securityRequirements: 'NR-12; integração de motoristas e prestadores',
+    },
+    {
+      id: 'plt-009',
+      clientId: 'cli-06',
+      name: 'Fábrica Jundiaí — Linhas de Ração',
+      address: 'Rodovia Anhanguera, km 58, Distrito Industrial',
+      city: 'Jundiaí',
+      state: 'SP',
+      latitude: -23.1857,
+      longitude: -46.8971,
+      accessHours: 'Seg a Sex, 7h às 16h',
+      securityRequirements: 'NR-12; NR-10; integração com registro na portaria',
+    },
+    {
+      id: 'plt-010',
+      clientId: 'cli-06',
+      name: 'Centro de Distribuição Jundiaí',
+      address: 'Av. Antônio Frederico Ozanan, 6600, Distrito Industrial',
+      city: 'Jundiaí',
+      state: 'SP',
+      latitude: -23.2021,
+      longitude: -46.8842,
+      accessHours: 'Seg a Sex, 6h às 22h',
+      securityRequirements: 'Integração de visitantes; NR-11 para empilhadeiras',
+    },
+    {
+      id: 'plt-011',
+      clientId: 'cli-06',
+      name: 'Usina Doce Serra — Itupeva',
+      address: 'Rodovia Dom Gabriel Paulino Bueno Couto, km 32, Itupeva',
+      city: 'Itupeva',
+      state: 'SP',
+      latitude: -23.1551,
+      longitude: -47.0789,
+      accessHours: 'Seg a Sex, 8h às 17h',
+      securityRequirements: 'NR-12; NR-13 caldeiras; EPI nível 2',
+    },
+    {
+      id: 'plt-012',
+      clientId: 'cli-07',
+      name: 'Planta de Cimento Joinville',
+      address: 'Rodovia BR-101, km 62, Boa Vista',
+      city: 'Joinville',
+      state: 'SC',
+      latitude: -26.3045,
+      longitude: -48.8487,
+      accessHours: 'Seg a Sáb, 7h às 17h',
+      securityRequirements:
+        'NR-10 e NR-12; integração de prestadores; permissão de trabalho para área quente',
+    },
+    {
+      id: 'plt-013',
+      clientId: 'cli-08',
+      name: 'Usina de Concreto Londrina',
+      address: 'Rodovia PR-323, km 12, Gleba Ipê',
+      city: 'Londrina',
+      state: 'PR',
+      latitude: -23.3045,
+      longitude: -51.1696,
+      accessHours: 'Seg a Sex, 6h às 18h',
+      securityRequirements: 'NR-18 para obra; NR-35 balizamento; integração no acesso',
     },
   ],
   technicians: [
@@ -556,8 +760,8 @@ export const exampleData: {
       deadline: localDate(-11),
       concludedAt: localDate(-10),
       value: 11200,
-      location: 'Linha de corte — Joinville/SC',
-      description: 'Retrofit de proteções do painel da linha de corte.',
+      location: 'Moinho de clínquer — Joinville/SC',
+      description: 'Retrofit de proteções do painel do moinho de clínquer.',
       internalNotes: 'Conclusão com um dia de atraso por liberação da planta.',
       validationPending: false,
       history: history('046', [
@@ -636,7 +840,7 @@ export const exampleData: {
       scheduledAt: localDate(1),
       deadline: localDate(4),
       value: 7600,
-      location: 'Prensa 4 — Joinville/SC',
+      location: 'Forno de clínquer 2 — Joinville/SC',
       description: 'Revisão preventiva de painel elétrico.',
       internalNotes: 'Parceiro autorizado para intervenção supervisionada.',
       validationPending: false,
@@ -739,7 +943,7 @@ export const exampleData: {
       scheduledAt: localDate(2),
       deadline: localDate(5),
       value: 4100,
-      location: 'ETE Leste — Londrina/PR',
+      location: 'Usina de concreto — Londrina/PR',
       description: 'Troca de módulo e calibração de leitura.',
       internalNotes: 'Módulo de reposição chega em dois dias.',
       validationPending: false,
@@ -776,8 +980,8 @@ export const exampleData: {
       deadline: localDate(-5),
       concludedAt: localDate(-6),
       value: 9100,
-      location: 'Reservatório Sul — Londrina/PR',
-      description: 'Instalação de sensores no sistema de lodo.',
+      location: 'Obra do Reservatório Sul — Londrina/PR',
+      description: 'Instalação de sensores na usina de concreto.',
       internalNotes: 'Telemetria validada com o centro de controle.',
       validationPending: false,
       history: history('057', [

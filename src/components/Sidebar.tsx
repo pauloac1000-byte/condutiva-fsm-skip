@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   BarChart3,
   Boxes,
@@ -27,7 +27,7 @@ import { cn } from '@/lib/utils'
 const navItems = [
   { label: 'Painel', icon: LayoutDashboard, active: true },
   { label: 'Ordens de Serviço', icon: ClipboardList },
-  { label: 'Clientes', icon: UsersRound },
+  { label: 'Clientes', icon: UsersRound, href: '/clientes' },
   { label: 'Agenda', icon: CalendarDays },
   { label: 'Equipe', icon: Users },
   { label: 'Estoque & Peças', icon: Boxes },
@@ -101,32 +101,49 @@ export function Sidebar({ mobileOpen, onMobileClose, onComingSoon }: SidebarProp
           <ul className="space-y-1.5">
             {navItems.map((item) => {
               const Icon = item.icon
-              const control = (
-                <button
-                  type="button"
-                  aria-current={item.active ? 'page' : undefined}
-                  aria-label={compact ? item.label : undefined}
-                  onClick={() => {
-                    if (!item.active) onComingSoon()
-                    if (mobile) onMobileClose()
-                  }}
-                  className={cn(
-                    'relative flex min-h-11 w-full items-center rounded-lg text-left text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4D7C0F] focus-visible:ring-offset-2 focus-visible:ring-offset-white',
-                    compact ? 'justify-center px-2' : 'gap-3 px-3',
-                    item.active
-                      ? 'bg-[#B9D232]/15 text-[#111311] font-semibold before:absolute before:-left-2 before:top-2 before:bottom-2 before:w-1 before:rounded-r-full before:bg-[#B9D232]'
-                      : 'text-[#6B6B6B] hover:bg-[#F5F7EF] hover:text-[#111311]',
-                  )}
-                >
-                  <Icon className="size-5 shrink-0" aria-hidden="true" />
-                  {!compact && <span className="flex-1">{item.label}</span>}
-                  {!compact && !item.active && (
-                    <span className="rounded-full border border-[#DFE3D4] bg-[#F5F7EF] px-2 py-0.5 text-[0.625rem] font-semibold uppercase tracking-wide text-[#6B6B6B]">
-                      Em breve
-                    </span>
-                  )}
-                </button>
+              const navLinkClass = cn(
+                'relative flex min-h-11 w-full items-center rounded-lg text-left text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4D7C0F] focus-visible:ring-offset-2 focus-visible:ring-offset-white',
+                compact ? 'justify-center px-2' : 'gap-3 px-3',
+                item.active
+                  ? 'bg-[#B9D232]/15 text-[#111311] font-semibold before:absolute before:-left-2 before:top-2 before:bottom-2 before:w-1 before:rounded-r-full before:bg-[#B9D232]'
+                  : 'text-[#6B6B6B] hover:bg-[#F5F7EF] hover:text-[#111311]',
               )
+
+              let control: ReactNode
+              if (item.href) {
+                control = (
+                  <a
+                    href={item.href}
+                    aria-label={compact ? item.label : undefined}
+                    onClick={mobile ? onMobileClose : undefined}
+                    className={navLinkClass}
+                  >
+                    <Icon className="size-5 shrink-0" aria-hidden="true" />
+                    {!compact && <span className="flex-1">{item.label}</span>}
+                  </a>
+                )
+              } else {
+                control = (
+                  <button
+                    type="button"
+                    aria-current={item.active ? 'page' : undefined}
+                    aria-label={compact ? item.label : undefined}
+                    onClick={() => {
+                      if (!item.active) onComingSoon()
+                      if (mobile) onMobileClose()
+                    }}
+                    className={navLinkClass}
+                  >
+                    <Icon className="size-5 shrink-0" aria-hidden="true" />
+                    {!compact && <span className="flex-1">{item.label}</span>}
+                    {!compact && !item.active && (
+                      <span className="rounded-full border border-[#DFE3D4] bg-[#F5F7EF] px-2 py-0.5 text-[0.625rem] font-semibold uppercase tracking-wide text-[#6B6B6B]">
+                        Em breve
+                      </span>
+                    )}
+                  </button>
+                )
+              }
 
               return (
                 <li key={item.label}>
