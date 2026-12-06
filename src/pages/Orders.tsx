@@ -1,0 +1,320 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ClipboardPaste, FilePlus2, Loader2, Search } from 'lucide-react'
+
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { StatusBadge, formatDate } from '@/components/dashboard/DashboardPrimitives'
+import { ImportOrderDialog } from '@/pages/ImportOrderDialog'
+import { MODALITY_OPTIONS, PRIORITY_OPTIONS, priorityLabel } from '@/data/exampleData'
+import type { OrderStatus, Priority, ServiceModality } from '@/data/exampleData'
+import { orderService, type ServiceOrder } from '@/services/orderService'
+import type { ImportedOrderDraft } from '@/services/orderImportService'
+import { cn } from '@/lib/utils'
+
+const ORDER_STATUS_OPTIONS: OrderStatus[] = [
+  'Aberta',
+  'Agendada',
+  'Em Execução',
+  'Aguardando Peça',
+  'Concluída',
+  'Cancelada',
+]
+
+const MODALITY_STYLES: Record<ServiceModality, string> = {
+  Garantia: 'bg-[#2E7D32]/10 text-[#2E7D32]',
+  'Serviços Extras': 'bg-[#6B6B6B]/15 text-[#4F4F4F]',
+  'Instalação Técnica': 'bg-[#5B7FDB]/10 text-[#3B5BC4]',
+  'Atendimento Técnico': 'bg-[#5B7FDB]/15 text-[#3B5BC4]',
+  'Visita Comercial': 'bg-[#E0A100]/15 text-[#8A6100]',
+  'Homologação & Desenvolvimento': 'bg-[#7C4DFF]/10 text-[#5B2EC9]',
+  'Atendimento Remoto': 'bg-[#00838F]/10 text-[#00646E]',
+  'Contrato de Serviço': 'bg-[#B9D232]/15 text-[#4C5B0A]',
+}
+
+const PRIORITY_STYLES: Record<Priority, string> = {
+  Baixa: 'bg-[#6B6B6B]/10 text-[#4F4F4F]',
+  Média: 'bg-[#111311]/[0.06] text-[#111311]',
+  Alta: 'bg-[#E0A100]/15 text-[#7A5800]',
+  Crítica: 'bg-[#C62828]/10 text-[#B32222]',
+}
+
+function normalize(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+}
+
+function isOverdue(order: ServiceOrder): boolean {
+  if (order.status === 'Concluída' || order.status === 'Cancelada') return false
+  return order.deadline < new Date().toISOString().slice(0, 10)
+}
+
+export default function OrdersPage() {
+  const navigate = useNavigate()
+  const [orders, setOrders] = useState<ServiceOrder[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'todos' | OrderStatus>('todos')
+  const [modalityFilter, setModalityFilter] = useState<'todas' | ServiceModality>('todas')
+  const [priorityFilter, setPriorityFilter] = useState<'todas' | Priority>('todas')
+  const [importOpen, setImportOpen] = useState(false)
+
+  useEffect(() => {
+    document.title = 'Ordens de serviço | Condutiva FSM'
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    void (async () => {
+      setLoading(true)
+      try {
+        const result = await orderService.list()
+        if (active) {
+          setOrders(result)
+          setError(null)
+        }
+      } catch {
+        if (active) setError('Não foi possível carregar as ordens de serviço.')
+      } finally {
+        if (active) setLoading(false)
+      }
+    })()
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const filtered = useMemo(() => {
+    const term = normalize(search)
+    return orders.filter((order) => {
+      if (statusFilter !== 'todos' && order.status !== statusFilter) return false
+      if (modalityFilter !== 'todas' && order.modality !== modalityFilter) return false
+      if (priorityFilter !== 'todas' && order.priority !== priorityFilter) return false
+      if (!term) return true
+      const haystack = [order.id, order.clientName, order.plantName, order.location]
+        .filter(Boolean)
+        .join(' ')
+      return normalize(haystack).includes(term)
+    })
+  }, [orders, search, statusFilter, modalityFilter, priorityFilter])
+
+  function handleImportApproved(draft: ImportedOrderDraft) {
+    navigate('/ordens/nova', { state: { draft } })
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Ordens de Serviço
+          </p>
+          <h1 className="mt-1 text-2xl font-bold text-foreground md:text-3xl">Ordens de serviço</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Acompanhe aberturas, prazos por modalidade e status de cada atendimento.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="outline" onClick={() => setImportOpen(true)}>
+            <ClipboardPaste className="size-4" aria-hidden="true" />
+            Importar OS
+          </Button>
+          <Button asChild type="button">
+            <Link to="/ordens/nova">
+              <FilePlus2 className="size-4" aria-hidden="true" />
+              Nova OS
+            </Link>
+          </Button>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative min-w-[14rem] flex-1">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <Input
+            aria-label="Buscar ordem por número, cliente ou planta"
+            placeholder="Buscar por número, cliente ou planta…"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            className="pl-9"
+          />
+        </div>
+        <Select
+          value={statusFilter}
+          onValueChange={(value) => setStatusFilter(value as typeof statusFilter)}
+        >
+          <SelectTrigger className="w-44" aria-label="Filtrar por status">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Todos os status</SelectItem>
+            {ORDER_STATUS_OPTIONS.map((status) => (
+              <SelectItem key={status} value={status}>
+                {status}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          value={modalityFilter}
+          onValueChange={(value) => setModalityFilter(value as typeof modalityFilter)}
+        >
+          <SelectTrigger className="w-52" aria-label="Filtrar por modalidade">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todas">Todas as modalidades</SelectItem>
+            {MODALITY_OPTIONS.map((modality) => (
+              <SelectItem key={modality} value={modality}>
+                {modality}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          value={priorityFilter}
+          onValueChange={(value) => setPriorityFilter(value as typeof priorityFilter)}
+        >
+          <SelectTrigger className="w-48" aria-label="Filtrar por prioridade">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todas">Todas as prioridades</SelectItem>
+            {PRIORITY_OPTIONS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {loading ? (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          Carregando ordens de serviço…
+        </p>
+      ) : error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      ) : filtered.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
+          {orders.length === 0
+            ? 'Nenhuma ordem de serviço disponível para o seu perfil.'
+            : 'Nenhuma ordem encontrada com os filtros atuais.'}
+        </p>
+      ) : (
+        <div className="space-y-2">
+          <p className="text-xs text-muted-foreground" aria-live="polite">
+            {filtered.length} de {orders.length} ordens
+          </p>
+          <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-sm">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Número</TableHead>
+                  <TableHead>Cliente / Planta</TableHead>
+                  <TableHead>Tipo</TableHead>
+                  <TableHead>Modalidade</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Prioridade</TableHead>
+                  <TableHead>Abertura</TableHead>
+                  <TableHead>Prazo</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filtered.map((order) => (
+                  <TableRow key={order.id}>
+                    <TableCell className="whitespace-nowrap font-mono text-sm font-semibold text-foreground">
+                      {order.id}
+                    </TableCell>
+                    <TableCell>
+                      <span className="block font-medium text-foreground">
+                        {order.clientName || 'Cliente não informado'}
+                      </span>
+                      {order.plantName && (
+                        <span className="block text-xs text-muted-foreground">
+                          {order.plantName}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="max-w-[12rem] truncate text-muted-foreground">
+                      {order.type}
+                    </TableCell>
+                    <TableCell>
+                      {order.modality ? (
+                        <span
+                          className={cn(
+                            'inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium',
+                            MODALITY_STYLES[order.modality],
+                          )}
+                        >
+                          {order.modality}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge status={order.status} />
+                    </TableCell>
+                    <TableCell>
+                      <span
+                        className={cn(
+                          'inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold',
+                          PRIORITY_STYLES[order.priority],
+                        )}
+                      >
+                        {priorityLabel(order.priority)}
+                      </span>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">
+                      {formatDate(order.openedAt)}
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        'whitespace-nowrap',
+                        isOverdue(order) ? 'font-semibold text-[#B32222]' : 'text-muted-foreground',
+                      )}
+                    >
+                      {formatDate(order.deadline)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </div>
+      )}
+
+      <ImportOrderDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        onApprove={handleImportApproved}
+      />
+    </div>
+  )
+}
