@@ -432,7 +432,7 @@ export interface ScheduleItem {
 
 export interface OperationalAlert {
   id: string
-  type: 'SLA' | 'Estoque' | 'Garantia' | 'Equipe'
+  type: 'SLA' | 'Estoque' | 'Garantia' | 'Equipe' | 'Proposta'
   severity: 'info' | 'warning' | 'danger'
   title: string
   description: string

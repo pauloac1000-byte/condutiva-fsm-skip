@@ -32,6 +32,7 @@ function certificationAlerts(): OperationalAlert[] {
  * Alertas visíveis por perfil:
  * - gestor e lider: todos (operação, estoque e equipe são da alçada deles)
  * - tecnico e parceiro: apenas os que citam as próprias ordens ou a própria pessoa
+ *   — alertas de "Proposta" chegam ao Líder Técnico (lista completa acima)
  * - comercial: apenas os de SLA das ordens que ele acompanha
  */
 function visibleAlerts(profile: string): OperationalAlert[] {
@@ -62,6 +63,22 @@ function visibleAlerts(profile: string): OperationalAlert[] {
       return alert.type === 'SLA' && orderInTitle !== undefined
     }
     return orderInTitle !== undefined
+  })
+}
+
+/**
+ * Cria o alerta de "Proposta aceita" para o Líder Técnico quando uma OS é
+ * aberta a partir de uma proposta. Usado pelo orderService.createFromProposal.
+ */
+function notifyNewProposalOrder(orderId: string, proposalId: string, author: string): void {
+  exampleData.alerts.unshift({
+    id: `alerta-proposta-${orderId}`,
+    type: 'Proposta',
+    severity: 'info',
+    title: 'Proposta aceita — OS aberta',
+    description: `${orderId} foi aberta a partir da proposta ${proposalId} por ${author}.`,
+    date: new Date().toISOString(),
+    read: false,
   })
 }
 

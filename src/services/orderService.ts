@@ -4,6 +4,7 @@ import {
   MODALITY_OPTIONS,
   REPORT_ACTIVITY_TYPES,
   exampleData,
+  type AdditionalItem,
   type Client,
   type Contract,
   type OrderOrigin,
@@ -24,13 +25,35 @@ import {
   type AccessContext,
 } from '@/services/accessControl'
 import { ValidationError, clientService, type SuggestedClientData } from '@/services/clientService'
+import { notifyNewProposalOrder } from '@/services/alertService'
 import { cloneValue, simulateLatency, todayKey } from '@/services/serviceUtils'
 
 import { contractService } from '@/services/contractService'
 
-export type { OrderOrigin, OrderStatus, Priority, ServiceOrder, ServiceType, ServiceModality }
+export type {
+  AdditionalItem,
+  OrderOrigin,
+  OrderStatus,
+  Priority,
+  ServiceOrder,
+  ServiceType,
+  ServiceModality,
+}
 export { MODALITY_OPTIONS }
 export { GARANTIA_DEFAULT_DEADLINE_DAYS, REPORT_ACTIVITY_TYPES }
+
+/** Campos da proposta que originou a OS (visibilidade filtrada por perfil). */
+export interface OrderProposalInfo {
+  /** Número da proposta comercial de origem. */
+  proposalNumber?: string
+  /** Número da OS no ERP M8. */
+  erpOrderNumber?: string
+  salesperson?: string
+  contractedScope?: string
+  plannedHours?: number
+  plannedTravelHours?: number
+  value?: number
+}
 
 export interface OrderFilters {
   technicianId?: string
@@ -93,6 +116,19 @@ function appendHistory(order: ServiceOrder, event: string, author: string): void
   })
 }
 
+/**
+ * Visão da OS já filtrada por perfil: técnico e parceiro veem apenas os itens
+ * adicionais aprovados e stripFinancial remove todos os valores. O filtro de
+ * valores e de itens fica AQUI, não na interface.
+ */
+function orderView(order: ServiceOrder, context: AccessContext): ServiceOrder {
+  const clone = cloneValue(order)
+  if (clone.additionalItems && (context.profile === 'tecnico' || context.profile === 'parceiro')) {
+    clone.additionalItems = clone.additionalItems.filter((item) => item.status === 'Aprovado')
+  }
+  return stripFinancial(clone, context)
+}
+
 function inferServiceType(title: string): ServiceType {
   const titleLower = title.toLowerCase()
   if (titleLower.includes('sensor')) return 'Instalação de Sensores'
@@ -148,7 +184,7 @@ export const orderService = {
         return false
       return true
     })
-    return cloneValue(orders).map((order) => stripFinancial(order, context))
+    return cloneValue(orders).map((order) => orderView(order, context))
   },
 
   async getById(id: string): Promise<ServiceOrder | null> {
@@ -156,7 +192,7 @@ export const orderService = {
     const context = currentAccessContext()
     const order = exampleData.orders.find((item) => item.id === id)
     if (!order || !canViewOrder(context, order)) return null
-    return stripFinancial(cloneValue(order), context)
+    return orderView(order, context)
   },
 
   async updateStatus(id: string, status: OrderStatus, author: string): Promise<ServiceOrder> {
@@ -171,7 +207,7 @@ export const orderService = {
       order.concludedAt = undefined
     }
     appendHistory(order, `avançou para ${status}`, author)
-    return stripFinancial(cloneValue(order), context)
+    return orderView(order, context)
   },
 
   async reassign(
@@ -187,7 +223,7 @@ export const orderService = {
     requireOrderMutation(context, order, 'reatribuir')
     order.technicianId = technicianId
     appendHistory(order, `foi reatribuída para ${technicianName}`, author)
-    return stripFinancial(cloneValue(order), context)
+    return orderView(order, context)
   },
 
   async updatePriority(id: string, priority: Priority, author: string): Promise<ServiceOrder> {
@@ -198,7 +234,7 @@ export const orderService = {
     requireOrderMutation(context, order, 'alterar a prioridade de')
     order.priority = priority
     appendHistory(order, `teve a prioridade alterada para ${priority}`, author)
-    return stripFinancial(cloneValue(order), context)
+    return orderView(order, context)
   },
 
   async registerExecution(id: string, author: string): Promise<ServiceOrder> {
@@ -210,7 +246,7 @@ export const orderService = {
     order.concludedAt = new Date().toISOString().slice(0, 10)
     order.validationPending = true
     appendHistory(order, 'registrou execução; aguardando validação do Líder Técnico', author)
-    return stripFinancial(cloneValue(order), context)
+    return orderView(order, context)
   },
 
   async approveExecution(id: string, author: string): Promise<ServiceOrder> {
@@ -221,7 +257,7 @@ export const orderService = {
     requireOrderMutation(context, order, 'aprovar a execução de')
     order.validationPending = false
     appendHistory(order, 'teve a execução do parceiro aprovada', author)
-    return stripFinancial(cloneValue(order), context)
+    return orderView(order, context)
   },
 
   /**
@@ -359,7 +395,7 @@ export const orderService = {
       ],
     }
     exampleData.orders.push(order)
-    return stripFinancial(cloneValue(order), context)
+    return orderView(order, context)
   },
 
   /**
@@ -405,20 +441,123 @@ export const orderService = {
       deadline: deadlineKey,
       value: proposal.value,
       location: client ? `${client.city}/${client.state}` : 'Local a definir',
+      // Campos da proposta que originou a OS (seção "Proposta" no detalhe).
+      proposalId: proposal.id,
+      salesperson: proposal.owner,
+      contractedScope: proposal.scope,
+      plannedHours: proposal.plannedHours,
+      plannedTravelHours: proposal.plannedTravelHours,
       description: `OS aberta a partir da proposta ${proposal.id} — ${proposal.title}.`,
       internalNotes: `Aberta a partir da proposta ${proposal.id} pelo Comercial.`,
+      additionalItems: [],
       validationPending: false,
       history: [
         {
           id: `${orderId}-H1`,
           date: new Date().toISOString(),
-          event: 'foi aberta',
+          event: `foi aberta a partir da proposta aceita ${proposal.id}`,
           author,
         },
       ],
     }
     exampleData.orders.push(order)
-    return stripFinancial(cloneValue(order), context)
+    // Alerta ao Líder Técnico: proposta aceita virou OS aberta.
+    notifyNewProposalOrder(orderId, proposal.id, author)
+    return orderView(order, context)
+  },
+
+  /**
+   * Registra um item adicional (fora do escopo contratado) na OS, com status
+   * pendente de aprovação do Comercial/Gestor. Quem executa (técnico, líder,
+   * gestor) solicita; o valor é opcional e só faz sentido para quem enxerga
+   * o financeiro.
+   */
+  async requestAdditionalItem(
+    id: string,
+    input: { description: string; hours?: number; value?: number },
+  ): Promise<ServiceOrder> {
+    await simulateLatency()
+    const context = currentAccessContext()
+    const order = findVisibleOrder(id, context)
+    requireOrderMutation(context, order, 'solicitar itens adicionais em')
+    const description = input.description.trim()
+    if (!description) {
+      throw new ValidationError('Descreva o item adicional solicitado.')
+    }
+    const item: AdditionalItem = {
+      id: `${id}-AI${(order.additionalItems?.length ?? 0) + 1}-${Date.now()}`,
+      description,
+      hours: input.hours && input.hours > 0 ? input.hours : undefined,
+      value: input.value !== undefined && input.value > 0 ? input.value : undefined,
+      status: 'Pendente de Aprovação',
+      requestedBy: context.userName,
+      requestedAt: new Date().toISOString(),
+    }
+    order.additionalItems = [...(order.additionalItems ?? []), item]
+    appendHistory(order, `solicitou item adicional: ${description}`, context.userName)
+    return orderView(order, context)
+  },
+
+  /**
+   * Aprova ou recusa um item adicional pendente. Alçada do Comercial (nas
+   * ordens que ele acompanha) e do Gestor; a decisão fica registrada na OS.
+   */
+  async decideAdditionalItem(
+    id: string,
+    itemId: string,
+    decision: 'Aprovado' | 'Recusado',
+    note?: string,
+  ): Promise<ServiceOrder> {
+    await simulateLatency()
+    const context = currentAccessContext()
+    const order = findVisibleOrder(id, context)
+    if (context.profile !== 'comercial' && context.profile !== 'gestor') {
+      throw new PermissionDeniedError(
+        'Apenas o Comercial ou o Gestor pode aprovar ou recusar itens adicionais.',
+      )
+    }
+    requireOrderMutation(context, order, 'decidir sobre itens adicionais de')
+    const item = order.additionalItems?.find((entry) => entry.id === itemId)
+    if (!item) throw new Error('Item adicional não encontrado nesta ordem.')
+    if (item.status !== 'Pendente de Aprovação') {
+      throw new ValidationError('Este item adicional já foi decidido.')
+    }
+    item.status = decision
+    item.decisionNote = note?.trim() || undefined
+    item.decidedBy = context.userName
+    item.decidedAt = new Date().toISOString()
+    appendHistory(
+      order,
+      `${decision.toLowerCase()} item adicional: ${item.description}`,
+      context.userName,
+    )
+    return orderView(order, context)
+  },
+
+  /**
+   * Campos da proposta que originou a OS, já filtrados por perfil NA CAMADA DE
+   * SERVIÇO: gestor, comercial e líder veem a seção completa (nº da proposta,
+   * nº da OS no M8, vendedor, escopo, horas previstas, deslocamento e valor);
+   * técnico e parceiro recebem apenas o escopo contratado — nenhum valor sai
+   * daqui. Retorna null quando a OS não tem proposta de origem ou o perfil não
+   * pode ver a ordem.
+   */
+  async getProposalInfo(id: string): Promise<OrderProposalInfo | null> {
+    await simulateLatency()
+    const context = currentAccessContext()
+    const order = exampleData.orders.find((item) => item.id === id)
+    if (!order || !order.proposalId || !canViewOrder(context, order)) return null
+    const isFieldTeam = context.profile === 'tecnico' || context.profile === 'parceiro'
+    const seesValues = (context.access.financial || context.profile === 'lider') && !isFieldTeam
+    return {
+      proposalNumber: order.proposalId,
+      erpOrderNumber: order.erpOrderNumber,
+      salesperson: isFieldTeam ? undefined : order.salesperson,
+      contractedScope: order.contractedScope,
+      plannedHours: seesValues ? order.plannedHours : undefined,
+      plannedTravelHours: seesValues ? order.plannedTravelHours : undefined,
+      value: seesValues ? order.value : undefined,
+    }
   },
 
   /**

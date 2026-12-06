@@ -1,0 +1,367 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Check, ClipboardList, Loader2, ReceiptText, X } from 'lucide-react'
+
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import {
+  StatusBadge,
+  formatCurrency,
+  formatDate,
+  formatDateTime,
+} from '@/components/dashboard/DashboardPrimitives'
+import { useProfile } from '@/contexts/ProfileContext'
+import { useToast } from '@/hooks/use-toast'
+import { PermissionDeniedError } from '@/services/accessControl'
+import {
+  orderService,
+  type AdditionalItem,
+  type OrderProposalInfo,
+  type ServiceOrder,
+} from '@/services/orderService'
+
+const ADDITIONAL_STATUS_STYLES: Record<AdditionalItem['status'], string> = {
+  'Pendente de Aprovação': 'bg-[#E0A100]/15 text-[#7A5800]',
+  Aprovado: 'bg-[#2E7D32]/10 text-[#2E7D32]',
+  Recusado: 'bg-[#C62828]/10 text-[#B32222]',
+}
+
+function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid gap-1 sm:grid-cols-[10rem_1fr] sm:gap-4">
+      <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {label}
+      </dt>
+      <dd className="text-sm text-foreground">{children}</dd>
+    </div>
+  )
+}
+
+function AdditionalItemRow({
+  item,
+  canDecide,
+  busy,
+  onDecide,
+}: {
+  item: AdditionalItem
+  canDecide: boolean
+  busy: boolean
+  onDecide: (itemId: string, decision: 'Aprovado' | 'Recusado') => void
+}) {
+  return (
+    <li className="rounded-xl border border-border bg-muted/25 p-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-foreground">{item.description}</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Solicitado por {item.requestedBy} · {formatDateTime(item.requestedAt)}
+            {item.hours !== undefined && ` · ${item.hours} h previstas`}
+          </p>
+          {item.decisionNote && (
+            <p className="mt-1 text-xs italic text-muted-foreground">
+              {item.decidedBy && `${item.decidedBy}: `}
+              {item.decisionNote}
+            </p>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {item.value !== undefined && (
+            <span className="whitespace-nowrap text-sm font-semibold text-foreground">
+              {formatCurrency(item.value)}
+            </span>
+          )}
+          <span
+            className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${ADDITIONAL_STATUS_STYLES[item.status]}`}
+          >
+            {item.status}
+          </span>
+        </div>
+      </div>
+      {canDecide && item.status === 'Pendente de Aprovação' && (
+        <div className="mt-3 flex gap-2">
+          <Button
+            type="button"
+            size="sm"
+            disabled={busy}
+            onClick={() => onDecide(item.id, 'Aprovado')}
+          >
+            <Check className="mr-1 size-4" aria-hidden="true" />
+            Aprovar
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => onDecide(item.id, 'Recusado')}
+          >
+            <X className="mr-1 size-4" aria-hidden="true" />
+            Recusar
+          </Button>
+        </div>
+      )}
+    </li>
+  )
+}
+
+export function OrderDetailDialog({
+  orderId,
+  open,
+  onOpenChange,
+  onOrderChanged,
+}: {
+  orderId: string | null
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onOrderChanged: () => void
+}) {
+  const { profile } = useProfile()
+  const { toast } = useToast()
+  const [order, setOrder] = useState<ServiceOrder | null>(null)
+  const [proposal, setProposal] = useState<OrderProposalInfo | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [busyItem, setBusyItem] = useState(false)
+  const [itemDescription, setItemDescription] = useState('')
+  const [itemHours, setItemHours] = useState('')
+
+  const canDecideItems = profile === 'comercial' || profile === 'gestor'
+
+  const reload = useCallback(async () => {
+    if (!orderId) return
+    setLoading(true)
+    try {
+      const [loadedOrder, loadedProposal] = await Promise.all([
+        orderService.getById(orderId),
+        orderService.getProposalInfo(orderId),
+      ])
+      setOrder(loadedOrder)
+      setProposal(loadedProposal)
+    } catch {
+      setOrder(null)
+      setProposal(null)
+    } finally {
+      setLoading(false)
+    }
+  }, [orderId])
+
+  useEffect(() => {
+    if (open && orderId) void reload()
+    if (!open) {
+      setOrder(null)
+      setProposal(null)
+      setItemDescription('')
+      setItemHours('')
+    }
+  }, [open, orderId, reload])
+
+  async function handleDecide(itemId: string, decision: 'Aprovado' | 'Recusado') {
+    if (!orderId) return
+    setBusyItem(true)
+    try {
+      await orderService.decideAdditionalItem(orderId, itemId, decision)
+      toast({
+        title: decision === 'Aprovado' ? 'Item adicional aprovado.' : 'Item adicional recusado.',
+      })
+      await reload()
+      onOrderChanged()
+    } catch (error) {
+      toast({
+        title:
+          error instanceof PermissionDeniedError
+            ? 'Você não tem permissão para decidir itens adicionais.'
+            : 'Não foi possível registrar a decisão.',
+        variant: 'destructive',
+      })
+    } finally {
+      setBusyItem(false)
+    }
+  }
+
+  async function handleRequestItem(event: React.FormEvent) {
+    event.preventDefault()
+    if (!orderId || !itemDescription.trim()) return
+    setBusyItem(true)
+    try {
+      const hours = Number(itemHours.replace(',', '.'))
+      await orderService.requestAdditionalItem(orderId, {
+        description: itemDescription,
+        hours: Number.isFinite(hours) && hours > 0 ? hours : undefined,
+      })
+      toast({ title: 'Item adicional registrado para aprovação do Comercial.' })
+      setItemDescription('')
+      setItemHours('')
+      await reload()
+      onOrderChanged()
+    } catch {
+      toast({
+        title: 'Não foi possível registrar o item adicional.',
+        variant: 'destructive',
+      })
+    } finally {
+      setBusyItem(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="font-mono">{order ? order.id : 'Ordem de serviço'}</DialogTitle>
+          <DialogDescription>
+            {order
+              ? `${order.clientName ?? 'Cliente não informado'}${order.plantName ? ` · ${order.plantName}` : ''}`
+              : 'Carregando detalhes da ordem…'}
+          </DialogDescription>
+        </DialogHeader>
+
+        {loading ? (
+          <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            Carregando…
+          </p>
+        ) : !order ? (
+          <p role="alert" className="py-6 text-sm text-destructive">
+            Ordem de serviço não encontrada ou indisponível para o seu perfil.
+          </p>
+        ) : (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge status={order.status} />
+              <span className="text-sm text-muted-foreground">
+                Abertura {formatDate(order.openedAt)} · Prazo {formatDate(order.deadline)}
+              </span>
+            </div>
+
+            {proposal && (
+              <section
+                aria-labelledby="order-proposal-heading"
+                className="rounded-xl border border-border bg-muted/25 p-4"
+              >
+                <h3
+                  id="order-proposal-heading"
+                  className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted-foreground"
+                >
+                  <ReceiptText className="size-4" aria-hidden="true" />
+                  Proposta
+                </h3>
+                <dl className="mt-3 space-y-2.5">
+                  {proposal.proposalNumber && (
+                    <InfoRow label="Nº da proposta">{proposal.proposalNumber}</InfoRow>
+                  )}
+                  {proposal.erpOrderNumber && (
+                    <InfoRow label="Nº da OS no M8">{proposal.erpOrderNumber}</InfoRow>
+                  )}
+                  {proposal.salesperson && (
+                    <InfoRow label="Vendedor">{proposal.salesperson}</InfoRow>
+                  )}
+                  {proposal.contractedScope && (
+                    <InfoRow label="Escopo contratado">{proposal.contractedScope}</InfoRow>
+                  )}
+                  {proposal.plannedHours !== undefined && (
+                    <InfoRow label="Horas previstas">{proposal.plannedHours} h</InfoRow>
+                  )}
+                  {proposal.plannedTravelHours !== undefined && (
+                    <InfoRow label="Deslocamento previsto">{proposal.plannedTravelHours} h</InfoRow>
+                  )}
+                  {proposal.value !== undefined && (
+                    <InfoRow label="Valor">{formatCurrency(proposal.value)}</InfoRow>
+                  )}
+                </dl>
+              </section>
+            )}
+
+            <section aria-labelledby="order-extras-heading">
+              <h3
+                id="order-extras-heading"
+                className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted-foreground"
+              >
+                <ClipboardList className="size-4" aria-hidden="true" />
+                Itens adicionais
+              </h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Tudo que sair do escopo contratado é registrado aqui e depende de aprovação do
+                Comercial.
+              </p>
+              {order.additionalItems && order.additionalItems.length > 0 ? (
+                <ul className="mt-3 space-y-2" role="list">
+                  {order.additionalItems.map((item) => (
+                    <AdditionalItemRow
+                      key={item.id}
+                      item={item}
+                      canDecide={canDecideItems}
+                      busy={busyItem}
+                      onDecide={(itemId, decision) => void handleDecide(itemId, decision)}
+                    />
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-3 rounded-xl border border-dashed border-border bg-muted/35 p-4 text-center text-sm text-muted-foreground">
+                  Nenhum item adicional registrado nesta ordem.
+                </p>
+              )}
+
+              <form onSubmit={handleRequestItem} className="mt-4 space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="additional-item-description">
+                    Solicitar item adicional (fora do escopo)
+                  </Label>
+                  <Textarea
+                    id="additional-item-description"
+                    value={itemDescription}
+                    onChange={(event) => setItemDescription(event.target.value)}
+                    placeholder="Descreva o serviço ou peça solicitada fora do escopo contratado…"
+                    rows={2}
+                  />
+                </div>
+                <div className="flex items-end gap-2">
+                  <div className="w-32 space-y-1.5">
+                    <Label htmlFor="additional-item-hours">Horas (opcional)</Label>
+                    <Input
+                      id="additional-item-hours"
+                      inputMode="decimal"
+                      value={itemHours}
+                      onChange={(event) => setItemHours(event.target.value)}
+                    />
+                  </div>
+                  <Button type="submit" size="sm" disabled={busyItem || !itemDescription.trim()}>
+                    {busyItem && (
+                      <Loader2 className="mr-1 size-4 animate-spin" aria-hidden="true" />
+                    )}
+                    Registrar item
+                  </Button>
+                </div>
+              </form>
+            </section>
+
+            <section aria-labelledby="order-history-heading">
+              <h3
+                id="order-history-heading"
+                className="text-sm font-bold uppercase tracking-wide text-muted-foreground"
+              >
+                Histórico
+              </h3>
+              <ol className="mt-3 space-y-2 border-l border-border pl-4" role="list">
+                {order.history.map((entry) => (
+                  <li key={entry.id} className="text-sm">
+                    <p className="text-foreground">
+                      <strong>{entry.author}</strong> {entry.event}
+                    </p>
+                    <p className="text-xs text-muted-foreground">{formatDateTime(entry.date)}</p>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
