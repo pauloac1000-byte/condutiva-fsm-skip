@@ -34,7 +34,8 @@ export const CLOSED_STATUSES: OrderStatus[] = ['Concluída', 'Faturada', 'Cancel
 /** Status que exigem a conferência dos entregáveis antes de serem abandonados. */
 export const DELIVERABLE_GATED_STATUSES: OrderStatus[] = ['Concluída', 'Faturada']
 
-const STATUS_STYLES: Record<OrderStatus, string> = {
+/** Estilos dos badges de status (exportado para reuso no Painel). */
+export const STATUS_STYLES: Record<OrderStatus, string> = {
   Aberta: 'border-[#6B6B6B]/25 bg-[#6B6B6B]/[0.10] text-[#4F4F4F]',
   'Em triagem': 'border-[#111311]/15 bg-[#111311]/[0.06] text-[#111311]',
   Agendada: 'border-[#111311]/15 bg-[#111311]/[0.06] text-[#111311]',

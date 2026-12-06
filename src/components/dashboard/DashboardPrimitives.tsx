@@ -18,6 +18,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import type { KpiMetric } from '@/services/dashboardService'
+import { STATUS_STYLES, slaForOrder } from '@/services/orderLifecycle'
 import type { OrderStatus, Priority } from '@/services/orderService'
 
 export function formatCurrency(value: number): string {
@@ -46,14 +47,7 @@ export function formatDateTime(value: string): string {
     .replace('.', '')
 }
 
-const statusStyles: Record<OrderStatus, string> = {
-  Aberta: 'border-[#6B6B6B]/25 bg-[#6B6B6B]/[0.10] text-[#4F4F4F]',
-  Agendada: 'border-[#111311]/15 bg-[#111311]/[0.06] text-[#111311]',
-  'Em Execução': 'border-[#B9D232]/45 bg-[#B9D232]/[0.22] text-[#111311]',
-  'Aguardando Peça': 'border-[#E0A100]/35 bg-[#E0A100]/[0.14] text-[#7A5800]',
-  Concluída: 'border-[#2E7D32]/25 bg-[#2E7D32]/[0.10] text-[#2E7D32]',
-  Cancelada: 'border-[#6B6B6B]/25 bg-[#6B6B6B]/[0.10] text-[#6B6B6B]',
-}
+const statusStyles = STATUS_STYLES
 
 const priorityStyles: Record<Priority, string> = {
   Baixa: 'border-[#6B6B6B]/25 bg-[#6B6B6B]/[0.10] text-[#4F4F4F]',
@@ -66,6 +60,37 @@ export function StatusBadge({ status }: { status: OrderStatus }) {
   return (
     <Badge variant="outline" className={cn('font-semibold', statusStyles[status])}>
       {status}
+    </Badge>
+  )
+}
+
+/** Semáforo de SLA: verde no prazo, amarelo a 70% do prazo, vermelho vencido. */
+export function SlaBadge({
+  deadline,
+  openedAt,
+  status,
+}: {
+  deadline?: string
+  openedAt?: string
+  status: OrderStatus
+}) {
+  if (!deadline || !openedAt) return <span className="text-xs text-muted-foreground">—</span>
+  const sla = slaForOrder({ deadline, openedAt, status })
+  return (
+    <Badge variant="outline" className={cn('font-semibold', sla.className)} title={sla.label}>
+      <span
+        className={cn(
+          'mr-1.5 size-2 rounded-full',
+          sla.level === 'verde' && 'bg-[#2E7D32]',
+          sla.level === 'amarelo' && 'bg-[#E0A100]',
+          sla.level === 'vermelho' && 'bg-[#C62828]',
+        )}
+        aria-hidden="true"
+      />
+      <span className="sr-only">{`SLA: ${sla.label}. `}</span>
+      {sla.level === 'vermelho'
+        ? `Vencido (${sla.elapsedPct >= 100 ? '100' : String(sla.elapsedPct)}%)`
+        : `${sla.elapsedPct}% do prazo`}
     </Badge>
   )
 }

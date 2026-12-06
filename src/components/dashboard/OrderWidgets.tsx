@@ -11,6 +11,7 @@ import {
 import {
   EmptyState,
   PriorityBadge,
+  SlaBadge,
   SectionCard,
   StatusBadge,
   formatDate,
@@ -66,18 +67,24 @@ export interface DashboardActions {
 
 export function nextStatus(order: DashboardOrder): OrderStatus | null {
   if (order.status === 'Aberta') return 'Agendada'
-  if (order.status === 'Agendada') return 'Em Execução'
-  if (order.status === 'Em Execução') return 'Concluída'
-  if (order.status === 'Aguardando Peça') return 'Agendada'
+  if (order.status === 'Agendada') return 'A caminho'
+  if (order.status === 'A caminho') return 'Em execução'
+  if (order.status === 'Em execução') return 'Em conferência'
+  if (order.status === 'Aguardando peça') return 'Agendada'
+  if (order.status === 'Devolvida para correção') return 'Em execução'
   return null
 }
 
 export function nextStatusLabel(order: DashboardOrder): string {
   const status = nextStatus(order)
   if (status === 'Agendada')
-    return order.status === 'Aguardando Peça' ? 'Retomar agenda' : 'Agendar'
-  if (status === 'Em Execução') return 'Iniciar'
-  if (status === 'Concluída') return 'Concluir'
+    return order.status === 'Aguardando peça' ? 'Retomar agenda' : 'Agendar'
+  if (status === 'A caminho') return 'Iniciar deslocamento'
+  if (status === 'Em execução') return 'Iniciar execução'
+  // Quem executa NÃO conclui: a execução registrada vai para conferência e a
+  // conclusão é do Líder Técnico/Gestor após conferir os entregáveis.
+  if (status === 'Em conferência') return 'Encerrar execução (enviar p/ conferência)'
+  if (status === 'Devolvida para correção') return 'Reiniciar execução'
   return 'Sem ação'
 }
 
@@ -95,6 +102,9 @@ export function OrderCard({ order, actions }: { order: DashboardOrder; actions?:
         <div className="flex flex-wrap gap-2">
           {order.priority && <PriorityBadge priority={order.priority} />}
           <StatusBadge status={order.status} />
+          {order.deadline && order.openedAt && (
+            <SlaBadge deadline={order.deadline} openedAt={order.openedAt} status={order.status} />
+          )}
         </div>
       </div>
       <div className="mt-4 grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
@@ -288,6 +298,7 @@ export function AttentionTable({
                 <TableHead scope="col">Tipo</TableHead>
                 <TableHead scope="col">Técnico</TableHead>
                 <TableHead scope="col">Prazo</TableHead>
+                <TableHead scope="col">SLA</TableHead>
                 <TableHead scope="col">Status</TableHead>
                 <TableHead scope="col" className="text-right">
                   Ações
@@ -309,6 +320,17 @@ export function AttentionTable({
                   <TableCell className="min-w-36 text-sm">{order.technicianName}</TableCell>
                   <TableCell className="whitespace-nowrap text-sm">
                     {formatDate(order.deadline)}
+                  </TableCell>
+                  <TableCell>
+                    {order.deadline && order.openedAt ? (
+                      <SlaBadge
+                        deadline={order.deadline}
+                        openedAt={order.openedAt}
+                        status={order.status}
+                      />
+                    ) : (
+                      <span className="text-xs text-muted-foreground">—</span>
+                    )}
                   </TableCell>
                   <TableCell>
                     <StatusBadge status={order.status} />

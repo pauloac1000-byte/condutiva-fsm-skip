@@ -19,23 +19,18 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { StatusBadge, formatDate } from '@/components/dashboard/DashboardPrimitives'
+import { SlaBadge, StatusBadge, formatDate } from '@/components/dashboard/DashboardPrimitives'
 import { ImportOrderDialog } from '@/pages/ImportOrderDialog'
 import { OrderDetailDialog } from '@/pages/OrderDetailDialog'
 import { MODALITY_OPTIONS, PRIORITY_OPTIONS, priorityLabel } from '@/data/exampleData'
 import type { OrderStatus, Priority, ServiceModality } from '@/data/exampleData'
+import { ORDER_STATUS_OPTIONS } from '@/services/orderLifecycle'
+import type { Technician } from '@/services/teamService'
 import { orderService, type ServiceOrder } from '@/services/orderService'
+import { clientService, type Client } from '@/services/clientService'
+import { teamService } from '@/services/teamService'
 import type { ImportedOrderDraft } from '@/services/orderImportService'
 import { cn } from '@/lib/utils'
-
-const ORDER_STATUS_OPTIONS: OrderStatus[] = [
-  'Aberta',
-  'Agendada',
-  'Em Execução',
-  'Aguardando Peça',
-  'Concluída',
-  'Cancelada',
-]
 
 const MODALITY_STYLES: Record<ServiceModality, string> = {
   Garantia: 'bg-[#2E7D32]/10 text-[#2E7D32]',
@@ -77,6 +72,10 @@ export default function OrdersPage() {
   const [statusFilter, setStatusFilter] = useState<'todos' | OrderStatus>('todos')
   const [modalityFilter, setModalityFilter] = useState<'todas' | ServiceModality>('todas')
   const [priorityFilter, setPriorityFilter] = useState<'todas' | Priority>('todas')
+  const [clientFilter, setClientFilter] = useState<'todos' | string>('todos')
+  const [technicianFilter, setTechnicianFilter] = useState<'todos' | string>('todos')
+  const [clients, setClients] = useState<Client[]>([])
+  const [technicians, setTechnicians] = useState<Technician[]>([])
   const [importOpen, setImportOpen] = useState(false)
   const [detailOrderId, setDetailOrderId] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
@@ -90,10 +89,21 @@ export default function OrdersPage() {
     void (async () => {
       setLoading(true)
       try {
-        const result = await orderService.list()
+        const [result, clientList] = await Promise.all([
+          orderService.list(),
+          clientService.list().catch(() => [] as Client[]),
+        ])
         if (active) {
           setOrders(result)
+          setClients(clientList)
           setError(null)
+        }
+        try {
+          const teamList = await teamService.list()
+          if (active) setTechnicians(teamList)
+        } catch {
+          // Perfis sem acesso à equipe completa: filtro fica só com quem aparece nas OS.
+          if (active) setTechnicians([])
         }
       } catch {
         if (active) setError('Não foi possível carregar as ordens de serviço.')
@@ -112,13 +122,31 @@ export default function OrdersPage() {
       if (statusFilter !== 'todos' && order.status !== statusFilter) return false
       if (modalityFilter !== 'todas' && order.modality !== modalityFilter) return false
       if (priorityFilter !== 'todas' && order.priority !== priorityFilter) return false
+      if (clientFilter !== 'todos' && order.clientId !== clientFilter) return false
+      if (
+        technicianFilter !== 'todos' &&
+        (order.technicianId ?? 'sem-tecnico') !== technicianFilter
+      )
+        return false
       if (!term) return true
       const haystack = [order.id, order.clientName, order.plantName, order.location]
         .filter(Boolean)
         .join(' ')
       return normalize(haystack).includes(term)
     })
-  }, [orders, search, statusFilter, modalityFilter, priorityFilter])
+  }, [orders, search, statusFilter, modalityFilter, priorityFilter, clientFilter, technicianFilter])
+
+  /** Opções do filtro de técnico: equipe visível + quem já aparece nas OS do perfil. */
+  const technicianOptions = useMemo(() => {
+    const byId = new Map<string, { id: string; name: string }>()
+    for (const tech of technicians) byId.set(tech.id, { id: tech.id, name: tech.name })
+    for (const order of orders) {
+      if (order.technicianId && !byId.has(order.technicianId)) {
+        byId.set(order.technicianId, { id: order.technicianId, name: order.technicianId })
+      }
+    }
+    return [...byId.values()]
+  }, [technicians, orders])
 
   function handleImportApproved(draft: ImportedOrderDraft) {
     navigate('/ordens/nova', { state: { draft } })
@@ -176,6 +204,39 @@ export default function OrdersPage() {
             {ORDER_STATUS_OPTIONS.map((status) => (
               <SelectItem key={status} value={status}>
                 {status}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          value={clientFilter}
+          onValueChange={(value) => setClientFilter(value as typeof clientFilter)}
+        >
+          <SelectTrigger className="w-52" aria-label="Filtrar por cliente">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Todos os clientes</SelectItem>
+            {clients.map((client) => (
+              <SelectItem key={client.id} value={client.id}>
+                {client.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          value={technicianFilter}
+          onValueChange={(value) => setTechnicianFilter(value as typeof technicianFilter)}
+        >
+          <SelectTrigger className="w-48" aria-label="Filtrar por técnico">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Todos os técnicos</SelectItem>
+            <SelectItem value="sem-tecnico">Sem técnico atribuído</SelectItem>
+            {technicianOptions.map((tech) => (
+              <SelectItem key={tech.id} value={tech.id}>
+                {tech.name}
               </SelectItem>
             ))}
           </SelectContent>
@@ -244,6 +305,7 @@ export default function OrdersPage() {
                   <TableHead>Modalidade</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Prioridade</TableHead>
+                  <TableHead>SLA</TableHead>
                   <TableHead>Abertura</TableHead>
                   <TableHead>Prazo</TableHead>
                   <TableHead className="text-right">
@@ -296,6 +358,13 @@ export default function OrdersPage() {
                       >
                         {priorityLabel(order.priority)}
                       </span>
+                    </TableCell>
+                    <TableCell>
+                      <SlaBadge
+                        deadline={order.deadline}
+                        openedAt={order.openedAt}
+                        status={order.status}
+                      />
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">
                       {formatDate(order.openedAt)}
