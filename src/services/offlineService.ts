@@ -437,6 +437,8 @@ async function applySyncItem(item: SyncQueueItem): Promise<boolean> {
         } satisfies AcceptanceInput,
         item.savedBy,
       )
+      // O aceite sincronizado anexa o entregável "aceite" (como relatório/laudo).
+      await attachIfKnown(item, 'aceite', 'Aceite do cliente assinado')
       break
     }
     case 'foto': {

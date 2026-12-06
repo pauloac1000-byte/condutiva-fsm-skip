@@ -56,6 +56,24 @@ const COLLECT_PROFILES = ['gestor', 'lider', 'tecnico', 'parceiro'] as const
 /** Perfis que podem aprovar/reprovar aceite por e-mail. */
 const APPROVE_PROFILES = ['gestor', 'lider'] as const
 
+/** Entrada de aceite sincronizada offline (assinatura ou e-mail). */
+export interface AcceptanceInput {
+  method: AcceptanceMethod
+  considerations?: string
+  signerName?: string
+  signerRole?: string
+  signatureDataUrl?: string
+  reservations?: string
+  emailReason?: string
+  recipientEmail?: string
+  /** Momento da captura no aparelho (ISO). */
+  capturedAt?: string
+  latitude?: number
+  longitude?: number
+  /** Versão dos documentos calculada no aparelho (quando houver). */
+  documentVersion?: string
+}
+
 /** Entrada do aceite por assinatura direta. */
 export interface SignatureAcceptanceInput {
   clientConsiderations: string
@@ -236,15 +254,78 @@ export const orderAcceptanceService = {
 
   /**
    * Grava o aceite: online direto na OS (histórico + pendência + histórico
-   * de eventos); offline (OS baixada no IndexedDB) na fila de sincronização.
+   * de eventos); offline (OS baixada no IndexedDB) na fila de sincronização
+   * com payload PLANO (mesma forma de AcceptanceInput) — o applySyncItem
+   * reconstrói o registro pela mesma regra e anexa o entregável "aceite".
    */
   async commitAcceptance(orderId: string, record: AcceptanceRecord): Promise<AcceptanceSnapshot> {
     const downloaded = await offlineService.isDownloaded(orderId).catch(() => false)
     if (downloaded) {
-      // Offline: fila de sincronização (o sync chama applyAcceptanceRecord e
-      // anexa o entregável "aceite", como já ocorre com relatório/laudo).
-      await offlineService.saveOffline(orderId, 'aceite', { record: cloneValue(record) })
+      const payload: AcceptanceInput = {
+        method: record.method,
+        considerations: record.clientConsiderations,
+        signerName: record.signerName,
+        signerRole: record.signerRole,
+        signatureDataUrl: record.signatureDataUrl,
+        reservations: record.reservations,
+        emailReason: record.emailReason,
+        recipientEmail: record.recipientEmail,
+        capturedAt: record.timestamp,
+        latitude: record.locationLat,
+        longitude: record.locationLng,
+        documentVersion: record.documentsHash,
+      }
+      await offlineService.saveOffline(
+        orderId,
+        'aceite',
+        cloneValue(payload) as unknown as Record<string, unknown>,
+      )
       return { history: [record], pendencies: [] }
+    }
+    return orderAcceptanceService.applyAcceptanceRecord(orderId, record)
+  },
+
+  /**
+   * Recebe um aceite capturado no aparelho (fila de sincronização) e aplica o
+   * registro na OS pela MESMA regra do online (applyAcceptanceRecord): histórico,
+   * pendência de ressalva e evento. Não revalida assinatura e-mail em campo —
+   * a validação aconteceu na coleta; dados faltosos são preservados como vieram.
+   * NÃO é caminho para WhatsApp/print/foto: o método só admite assinatura/e-mail.
+   */
+  async registerAcceptance(
+    orderId: string,
+    input: AcceptanceInput,
+    collectedBy: string,
+  ): Promise<AcceptanceSnapshot> {
+    const order = findOrder(orderId)
+    const timestamp = input.capturedAt ?? nowIso()
+    const documents = documentsForOrder(order)
+    const record: AcceptanceRecord = {
+      id: `ace-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      method: input.method,
+      collectedBy,
+      collectedAt: timestamp,
+      timestamp,
+      locationText:
+        input.latitude !== undefined && input.longitude !== undefined
+          ? locationTextFor({ lat: input.latitude, lng: input.longitude })
+          : 'Localização não disponível',
+      locationLat: input.latitude,
+      locationLng: input.longitude,
+      clientConsiderations: input.considerations,
+      signerName: input.signerName,
+      signerRole: input.signerRole,
+      signatureDataUrl: input.signatureDataUrl,
+      emailReason: input.emailReason,
+      recipientEmail: input.recipientEmail,
+      emailToken:
+        input.method === 'email'
+          ? `aceite-${orderId.toLowerCase()}-${Math.random().toString(36).slice(2, 10)}`
+          : undefined,
+      documents,
+      documentsHash: input.documentVersion ?? documentsVersion(documents),
+      emailApproval: input.method === 'email' ? 'pendente' : undefined,
+      reservations: input.reservations,
     }
     return orderAcceptanceService.applyAcceptanceRecord(orderId, record)
   },

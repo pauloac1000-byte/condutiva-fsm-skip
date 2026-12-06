@@ -393,18 +393,8 @@ export type AcceptanceMethod = 'assinatura' | 'email'
 /** Estado de aprovação do aceite por e-mail (alçada do Líder Técnico). */
 export type AcceptanceEmailApproval = 'pendente' | 'aprovado' | 'reprovado'
 
-/** Pendência aberta no aceite (ex.: ressalva do cliente) e sua tratativa. */
-export interface AcceptancePendency {
-  id: string
-  /** Texto da ressalva registrada pelo cliente/técnico. */
-  description: string
-  openedAt: string
-  openedBy: string
-  resolvedAt?: string
-  resolvedBy?: string
-  /** Tratativa/resolução registrada por quem fechou a pendência. */
-  resolution?: string
-}
+/** @deprecated Legado de nomenclatura — usar OrderPendency (mesma forma). */
+export type AcceptancePendency = OrderPendency
 
 /**
  * Registro de aceite do cliente na OS (histórico imutável de tentativas).
