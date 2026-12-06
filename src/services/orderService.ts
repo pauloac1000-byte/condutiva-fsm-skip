@@ -50,6 +50,11 @@ export interface CreateManualOrderInput {
   assetId?: string
   /** Obrigatório nas modalidades avulsas: prazo combinado na proposta (AAAA-MM-DD). */
   proposalDeadline?: string
+  /**
+   * Modalidade Garantia: prazo sugerido (pré-preenchido com o padrão
+   * configurável GARANTIA_DEFAULT_DEADLINE_DAYS e ajustável na tela).
+   */
+  warrantyDeadline?: string
   /** Obrigatório quando a modalidade é "Contrato de Serviço". */
   contractId?: string
   /** Atividades a executar (multi-seleção; tipos fixos do relatório). */
@@ -103,6 +108,17 @@ function inferServiceType(title: string): ServiceType {
   return 'Laudo Técnico'
 }
 
+/** Prazo: data base (AAAA-MM-DD) + dias, no formato AAAA-MM-DD. */
+function deadlineFrom(base: string, days: number): string {
+  const date = new Date(`${base}T12:00:00`)
+  date.setDate(date.getDate() + days)
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-')
+}
+
 /**
  * Numeração automática no formato OS-AAAA-0001: ano da abertura +
  * sequencial por ano. Válido para OS manual e importada.
@@ -124,6 +140,7 @@ export const orderService = {
       if (!canViewOrder(context, order)) return false
       if (filters.technicianId && order.technicianId !== filters.technicianId) return false
       if (filters.statuses && !filters.statuses.includes(order.status)) return false
+      if (filters.modality && order.modality !== filters.modality) return false
       if (
         filters.validationPending !== undefined &&
         order.validationPending !== filters.validationPending
@@ -208,33 +225,6 @@ export const orderService = {
   },
 
   /**
-   * Numeração do ano corrente (uso do formulário: pré-visualização da OS).
-   */
-  nextOrderNumberPreview(): string {
-    return nextOrderNumber().id
-  },
-
-  /**
-   * Prazo padrão da modalidade Garantia, contado de hoje: AAAA-MM-DD.
-   * Constante GARANTIA_DEFAULT_DEADLINE_DAYS (editável na camada de dados).
-   */
-  warrantyDefaultDeadline(): string {
-    const date = new Date()
-    date.setHours(12, 0, 0, 0)
-    date.setDate(date.getDate() + GARANTIA_DEFAULT_DEADLINE_DAYS)
-    return [
-      date.getFullYear(),
-      String(date.getMonth() + 1).padStart(2, '0'),
-      String(date.getDate()).padStart(2, '0'),
-    ].join('-')
-  },
-
-  /** Modalidades avulsas: prazo vem da proposta, sem SLA. */
-  isAgreedDeadlineModality(modality: ServiceModality): boolean {
-    return AGREED_DEADLINE_MODALITIES.includes(modality)
-  },
-
-  /**
    * Abre uma OS manualmente, gravando nela os dados do cliente e da planta
    * JÁ APROVADOS no painel "Aprovar dados sugeridos" do autocomplete.
    * Regras por modalidade:
@@ -297,14 +287,36 @@ export const orderService = {
         : undefined
 
     const today = todayKey()
-    const deadline = new Date()
-    deadline.setHours(12, 0, 0, 0)
-    deadline.setDate(deadline.getDate() + 15)
-    const deadlineKey = [
-      deadline.getFullYear(),
-      String(deadline.getMonth() + 1).padStart(2, '0'),
-      String(deadline.getDate()).padStart(2, '0'),
-    ].join('-')
+    // Prazo por modalidade: Contrato → SLA do contrato (se prevista, a partir
+    // de hoje); avulsas → prazo combinado na proposta; Garantia → prazo
+    // padrão configurável (pré-preenchido na tela, ajustável). Sem nenhum
+    // deles, cai para o prazo operacional padrão de 15 dias.
+    let deadlineKey: string
+    if (input.modality === 'Contrato de Serviço' && input.contractId) {
+      const contract = contractService.getByIdSync(input.contractId)
+      const sla = contract
+        ? contract.sla.find((entry) => entry.priority === (input.priority ?? 'Média'))
+        : undefined
+      if (sla) {
+        const fromSla = new Date()
+        fromSla.setHours(12, 0, 0, 0)
+        fromSla.setDate(fromSla.getDate() + Math.ceil(sla.resolutionHours / 24))
+        deadlineKey = [
+          fromSla.getFullYear(),
+          String(fromSla.getMonth() + 1).padStart(2, '0'),
+          String(fromSla.getDate()).padStart(2, '0'),
+        ].join('-')
+      } else {
+        deadlineKey = today
+      }
+    } else if (input.modality === 'Garantia') {
+      deadlineKey =
+        input.warrantyDeadline?.trim() || deadlineFrom(today, GARANTIA_DEFAULT_DEADLINE_DAYS)
+    } else if (input.proposalDeadline) {
+      deadlineKey = input.proposalDeadline
+    } else {
+      deadlineKey = deadlineFrom(today, 15)
+    }
 
     const orderId = nextOrderNumber().id
     const order: ServiceOrder = {
@@ -318,8 +330,6 @@ export const orderService = {
       deadline: deadlineKey,
       modality: input.modality,
       value: input.value ?? 0,
-      activities: input.activities,
-      product: input.product?.trim() || undefined,
       location: plant
         ? `${plant.city}/${plant.state}`
         : client

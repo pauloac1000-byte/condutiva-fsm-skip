@@ -1,0 +1,218 @@
+import { useMemo, useState } from 'react'
+import {
+  AlertTriangle,
+  Check,
+  ClipboardPaste,
+  FileText,
+  PackageSearch,
+  Sparkles,
+  X,
+} from 'lucide-react'
+
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import {
+  draftFromImport,
+  matchParsedOrder,
+  type ImportedOrderDraft,
+} from '@/services/orderImportService'
+import { parseOrderText } from '@/services/orderImportParser'
+
+interface ImportOrderDialogProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Chamado ao aprovar: alimenta o formulário de OS com os dados sugeridos. */
+  onApprove: (draft: ImportedOrderDraft) => void
+}
+
+export function ImportOrderDialog({ open, onOpenChange, onApprove }: ImportOrderDialogProps) {
+  const [rawText, setRawText] = useState('')
+  const [analyzed, setAnalyzed] = useState(false)
+
+  const analysis = useMemo(() => {
+    if (!analyzed) return null
+    const parsed = parseOrderText(rawText)
+    const match = matchParsedOrder(parsed)
+    return { parsed, match, draft: draftFromImport(parsed, match) }
+  }, [analyzed, rawText])
+
+  const parsed = analysis?.parsed
+
+  function reset() {
+    setRawText('')
+    setAnalyzed(false)
+  }
+
+  function handleApprove() {
+    if (!analysis) return
+    onApprove(analysis.draft)
+    reset()
+    onOpenChange(false)
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) reset()
+        onOpenChange(next)
+      }}
+    >
+      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <ClipboardPaste className="size-5" aria-hidden="true" />
+            Importar OS
+          </DialogTitle>
+          <DialogDescription>
+            Cole o texto do relatório de serviço (ex.: “RELATÓRIO DE SERVIÇO - Nº 3.060”). Os dados
+            sugeridos só entram na OS depois da sua aprovação — nada é gravado automaticamente.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="import-order-text">Texto do relatório</Label>
+            <Textarea
+              id="import-order-text"
+              value={rawText}
+              onChange={(event) => {
+                setRawText(event.target.value)
+                setAnalyzed(false)
+              }}
+              placeholder="Cole aqui o texto completo do relatório de serviço…"
+              rows={10}
+              className="font-mono text-xs"
+            />
+          </div>
+
+          {parsed && (
+            <div className="space-y-3 rounded-lg border border-[#B9D232]/40 bg-[#B9D232]/[0.08] p-3">
+              <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <Sparkles className="size-4 text-[#4D7C0F]" aria-hidden="true" />
+                Dados sugeridos {parsed.reportNumber ? `· relatório nº ${parsed.reportNumber}` : ''}
+              </p>
+
+              {parsed.warnings.length > 0 && (
+                <ul className="space-y-1 text-xs text-amber-700" role="status">
+                  {parsed.warnings.map((warning) => (
+                    <li key={warning} className="flex items-start gap-1.5">
+                      <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                      {warning}
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <dl className="grid gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
+                <Field label="Solicitante" value={parsed.clientName} />
+                <Field label="CNPJ" value={formatCnpj(parsed.cnpj)} />
+                <Field label="Fantasia (planta)" value={parsed.plantName} />
+                <Field
+                  label="Cidade/UF"
+                  value={[parsed.city, parsed.state].filter(Boolean).join(' / ')}
+                />
+                <Field
+                  label="Data de abertura"
+                  value={parsed.openedAt?.split('-').reverse().join('/')}
+                />
+                <Field
+                  label="Previsão de entrega"
+                  value={parsed.deliveryDate?.split('-').reverse().join('/')}
+                />
+                <Field label="Técnico citado" value={parsed.technicianName} />
+                <Field label="Prioridade sugerida" value={parsed.priority} />
+              </dl>
+
+              {analysis && analysis.match.assetMatches.length > 0 && (
+                <div className="rounded-md border border-[#B9D232]/30 bg-white/70 p-2">
+                  <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#4D7C0F]">
+                    <PackageSearch className="size-3.5" aria-hidden="true" />
+                    Equipamentos casados com o cadastro
+                  </p>
+                  <ul className="space-y-0.5 text-xs text-foreground">
+                    {analysis.match.assetMatches.map((asset) => (
+                      <li key={asset.id}>
+                        {asset.type} {asset.model} — série {asset.serialNumber}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {analysis && analysis.match.assetUnmatched.length > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  <FileText className="mr-1 inline size-3" aria-hidden="true" />
+                  Sem casamento no cadastro: {analysis.match.assetUnmatched.join(', ')}. Você pode
+                  selecioná-los manualmente no formulário.
+                </p>
+              )}
+
+              {analysis && analysis.draft.activities.length > 0 && (
+                <p className="text-xs text-foreground">
+                  <span className="font-semibold text-[#4D7C0F]">Atividades sugeridas:</span>{' '}
+                  {analysis.draft.activities.join(', ')}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+
+        <DialogFooter className="gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              reset()
+              onOpenChange(false)
+            }}
+          >
+            <X className="size-4" aria-hidden="true" />
+            Cancelar
+          </Button>
+          <Button
+            type="button"
+            disabled={!rawText.trim()}
+            onClick={() => setAnalyzed(true)}
+            className={analyzed ? 'hidden' : ''}
+          >
+            <Sparkles className="size-4" aria-hidden="true" />
+            Analisar texto
+          </Button>
+          {analyzed && (
+            <Button type="button" onClick={handleApprove}>
+              <Check className="size-4" aria-hidden="true" />
+              Aprovar e usar na OS
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function Field({ label, value }: { label: string; value?: string }) {
+  return (
+    <div className="grid grid-cols-[minmax(8rem,auto)_1fr] gap-2">
+      <dt className="font-medium text-[#4D7C0F]">{label}:</dt>
+      <dd className={value ? 'font-medium text-foreground' : 'italic text-muted-foreground'}>
+        {value || 'não identificado'}
+      </dd>
+    </div>
+  )
+}
+
+function formatCnpj(cnpj?: string): string | undefined {
+  if (!cnpj) return undefined
+  const digits = cnpj.replace(/\D/g, '')
+  if (digits.length !== 14) return cnpj
+  return digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')
+}
