@@ -1,33 +1,74 @@
 /**
  * Painel "Execução offline" do diálogo de Detalhes da OS.
  *
- * Quando a OS foi baixada para o aparelho (botão "Baixar OS da semana" em
- * Ordens), o técnico preenche aqui checklist (com passos que exigem foto e/ou
- * medição), medições, fotos, laudo, relatório e evidência de aceite — tudo
- * gravado localmente via offlineService.saveOffline e enviado depois pela
- * fila de sincronização. Nada muda status: o envio usa apenas
+ * O técnico executa a OS seguindo o checklist do tipo de serviço, passo a
+ * passo: passos que exigem foto e/ou medição não podem ser marcados como
+ * concluídos sem a evidência anexada. Fotos antes e depois são obrigatórias
+ * para concluir, cada uma exibindo data e hora. Causa raiz e solução aplicada
+ * são escolhidos em lista de opções e complementados com texto livre.
+ * Tudo é gravado localmente via offlineService.saveOffline e enviado depois
+ * pela fila de sincronização. Nada muda status: o envio usa apenas
  * registerExecution e setDeliverableChecked, como no fluxo online.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CheckCircle2, CloudUpload, Loader2, Paperclip, Ruler, WifiOff } from 'lucide-react'
+import {
+  AlertTriangle,
+  CheckCircle2,
+  CloudUpload,
+  Loader2,
+  Ruler,
+  Stethoscope,
+  Wrench,
+  WifiOff,
+} from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
 import { useOfflineSync } from '@/hooks/useOfflineSync'
 import { SYNC_KIND_LABELS, offlineService } from '@/services/offlineService'
 import type { DownloadedOrder } from '@/services/offlineDb'
 import { stepsFromBundle } from '@/pages/OrderOfflineSteps'
+import { ExecutionStepItem, StepPhotoField, type StepPhoto } from '@/pages/OrderExecutionStep'
 
 interface OfflineItemState {
   localId: string
   kind: keyof typeof SYNC_KIND_LABELS
   label: string
   savedAt: string
+}
+
+/** Opções fixas de causa raiz (lista + texto livre complementar). */
+const ROOT_CAUSE_OPTIONS = [
+  'Falta de ajuste',
+  'Desgaste',
+  'Falha elétrica',
+  'Falha de comunicação',
+  'Configuração incorreta',
+  'Falta de limpeza',
+  'Peça defeituosa',
+  'Erro de operação',
+  'Outro',
+] as const
+
+const SOLUTION_OPTIONS = ROOT_CAUSE_OPTIONS
+
+/** Foto da OS obrigatória para concluir: antes ou depois do serviço. */
+interface RequiredOrderPhoto extends StepPhoto {
+  id: 'antes' | 'depois'
+  label: string
+  dataUrl: string
 }
 
 export function OfflineExecutionPanel({ orderId }: { orderId: string }) {
@@ -42,8 +83,30 @@ export function OfflineExecutionPanel({ orderId }: { orderId: string }) {
   const [relatorioText, setRelatorioText] = useState('')
   const [aceiteName, setAceiteName] = useState('')
   const [stepMeasurements, setStepMeasurements] = useState<Record<string, string>>({})
-  const [stepPhotos, setStepPhotos] = useState<Record<string, string>>({})
-  const photoInputs = useRef<Record<string, HTMLInputElement | null>>({})
+  const [stepPhotos, setStepPhotos] = useState<Record<string, StepPhoto>>({})
+  const [completedSteps, setCompletedSteps] = useState<string[]>([])
+  const [orderPhotos, setOrderPhotos] = useState<Record<'antes' | 'depois', RequiredOrderPhoto>>(
+    () => ({
+      antes: {
+        id: 'antes',
+        label: 'Foto "antes" do serviço',
+        dataUrl: '',
+        name: '',
+        savedAt: '',
+      },
+      depois: {
+        id: 'depois',
+        label: 'Foto "depois" do serviço',
+        dataUrl: '',
+        name: '',
+        savedAt: '',
+      },
+    }),
+  )
+  const [rootCause, setRootCause] = useState<string>('')
+  const [rootCauseNote, setRootCauseNote] = useState('')
+  const [solution, setSolution] = useState<string>('')
+  const [solutionNote, setSolutionNote] = useState('')
   const aceiteInput = useRef<HTMLInputElement | null>(null)
 
   const steps = useMemo(() => (bundle ? stepsFromBundle(bundle) : []), [bundle])
@@ -78,6 +141,14 @@ export function OfflineExecutionPanel({ orderId }: { orderId: string }) {
             savedAt: formatHour(item.savedAt),
           })),
       )
+      // Passos já salvos offline nesta rodada voltam marcados como concluídos.
+      setCompletedSteps((prev) => {
+        const restored = items
+          .filter((item) => item.orderId === orderId && item.kind === 'checklist')
+          .map((item) => String(item.payload.stepId ?? ''))
+          .filter(Boolean)
+        return Array.from(new Set([...prev, ...restored]))
+      })
     })()
     return () => {
       active = false
@@ -114,6 +185,79 @@ export function OfflineExecutionPanel({ orderId }: { orderId: string }) {
     } finally {
       setSaving(null)
     }
+  }
+
+  /** Passos obrigatórios (com evidência) ainda não concluídos. */
+  const pendingRequiredSteps = steps.filter(
+    (step) => (step.requirePhoto || step.requireMeasurement) && !completedSteps.includes(step.id),
+  )
+
+  /** Faltas que bloqueiam a conclusão da execução. */
+  function completionBlockers(): string[] {
+    const blockers: string[] = []
+    if (!orderPhotos.antes.savedAt) blockers.push('foto "antes" do serviço')
+    if (!orderPhotos.depois.savedAt) blockers.push('foto "depois" do serviço')
+    for (const step of pendingRequiredSteps) {
+      const needs: string[] = []
+      if (step.requirePhoto && !stepPhotos[step.id]) needs.push('foto')
+      if (step.requireMeasurement && (stepMeasurements[step.id] ?? '').trim() === '')
+        needs.push('valor de medição')
+      blockers.push(`passo ${step.text} (${needs.join(' e ')})`)
+    }
+    return blockers
+  }
+
+  function handleStepComplete(stepId: string, label: string) {
+    const payload: Record<string, unknown> = { stepId }
+    if (stepPhotos[stepId]) {
+      payload.photoName = stepPhotos[stepId].name
+      payload.photoTakenAt = stepPhotos[stepId].savedAt
+    }
+    if (stepMeasurements[stepId]) payload.measurement = stepMeasurements[stepId]
+    setCompletedSteps((prev) => (prev.includes(stepId) ? prev : [...prev, stepId]))
+    void handleSave(stepId, 'checklist', `Passo: ${label}`, payload)
+  }
+
+  async function handleOrderPhoto(id: 'antes' | 'depois', file: File) {
+    const dataUrl = await fileToDataUrlSafe(file)
+    if (dataUrl) {
+      setOrderPhotos((prev) => ({
+        ...prev,
+        [id]: { ...prev[id], dataUrl, name: file.name, savedAt: new Date().toISOString() },
+      }))
+    }
+  }
+
+  function handleCompleteExecution() {
+    const blockers = completionBlockers()
+    if (blockers.length > 0) {
+      toast({
+        title: 'Execução incompleta',
+        description: `Para concluir, falta: ${blockers.join('; ')}.`,
+        variant: 'destructive',
+      })
+      return
+    }
+    void (async () => {
+      for (const id of ['antes', 'depois'] as const) {
+        const photo = orderPhotos[id]
+        await handleSave(`foto-${id}`, 'foto', `${photo.label} (${formatStamp(photo.savedAt)})`, {
+          photoKind: id,
+          name: photo.name,
+          takenAt: photo.savedAt,
+        })
+      }
+      // Causa raiz e solução aplicada vão com a execução (opção + texto livre).
+      await handleSave('causa-raiz', 'relatorio', 'Causa raiz e solução aplicada', {
+        rootCause,
+        rootCauseNote: rootCauseNote.trim(),
+        solution,
+        solutionNote: solutionNote.trim(),
+        text:
+          `Causa raiz: ${rootCause}${rootCauseNote.trim() ? ` — ${rootCauseNote.trim()}` : ''}. ` +
+          `Solução aplicada: ${solution}${solutionNote.trim() ? ` — ${solutionNote.trim()}` : ''}.`,
+      })
+    })()
   }
 
   if (!loaded) return null
@@ -157,100 +301,127 @@ export function OfflineExecutionPanel({ orderId }: { orderId: string }) {
 
         {hasSteps && (
           <section className="space-y-3" aria-label="Checklist de execução">
-            <h4 className="text-sm font-semibold text-foreground">Checklist de execução</h4>
-            <ul className="space-y-3">
-              {steps.map((step) => (
-                <li key={step.id} className="rounded-md border p-3 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <Label htmlFor={`off-step-${step.id}`} className="text-sm font-normal">
-                      {step.text}
-                    </Label>
-                    <div className="flex gap-1">
-                      {step.requirePhoto && (
-                        <Badge variant="secondary" className="gap-1 text-xs">
-                          <Paperclip className="h-3 w-3" aria-hidden /> foto
-                        </Badge>
-                      )}
-                      {step.requireMeasurement && (
-                        <Badge variant="secondary" className="gap-1 text-xs">
-                          <Ruler className="h-3 w-3" aria-hidden /> medição
-                        </Badge>
-                      )}
-                    </div>
-                  </div>
-                  {step.requireMeasurement && (
-                    <Input
-                      id={`off-step-${step.id}-medicao`}
-                      inputMode="decimal"
-                      placeholder="Medição/leitura registrada"
-                      value={stepMeasurements[step.id] ?? ''}
-                      onChange={(event) =>
-                        setStepMeasurements((prev) => ({
-                          ...prev,
-                          [step.id]: event.target.value,
-                        }))
-                      }
-                    />
-                  )}
-                  {step.requirePhoto && (
-                    <>
-                      <input
-                        ref={(el) => {
-                          photoInputs.current[step.id] = el
-                        }}
-                        id={`off-step-${step.id}-foto`}
-                        type="file"
-                        accept="image/*"
-                        className="sr-only"
-                        onChange={async (event) => {
-                          const file = event.target.files?.[0]
-                          if (!file) return
-                          setStepPhotos((prev) => ({ ...prev, [step.id]: file.name }))
-                        }}
-                      />
-                      <div className="flex items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => photoInputs.current[step.id]?.click()}
-                        >
-                          Anexar foto
-                        </Button>
-                        {stepPhotos[step.id] && (
-                          <span className="text-xs text-muted-foreground">
-                            {stepPhotos[step.id]}
-                          </span>
-                        )}
-                      </div>
-                    </>
-                  )}
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    disabled={
-                      saving === step.id || (!step.requireMeasurement && !step.requirePhoto)
-                    }
-                    onClick={async () => {
-                      const payload: Record<string, unknown> = { stepId: step.id }
-                      if (step.requireMeasurement)
-                        payload.measurement = stepMeasurements[step.id] ?? ''
-                      await handleSave(step.id, 'checklist', `Passo: ${step.text}`, payload)
-                    }}
-                  >
-                    {saving === step.id ? (
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                    ) : (
-                      <CheckCircle2 className="h-4 w-4" aria-hidden />
-                    )}
-                    Concluir passo
-                  </Button>
-                </li>
+            <h4 className="text-sm font-semibold text-foreground">
+              Checklist do tipo de serviço ({completedSteps.length}/{steps.length} concluídos)
+            </h4>
+            <ol className="space-y-3">
+              {steps.map((step, index) => (
+                <ExecutionStepItem
+                  key={step.id}
+                  step={step}
+                  index={index}
+                  measurement={stepMeasurements[step.id] ?? ''}
+                  photo={stepPhotos[step.id]}
+                  completed={completedSteps.includes(step.id)}
+                  saving={saving === step.id}
+                  onMeasurementChange={(value) =>
+                    setStepMeasurements((prev) => ({ ...prev, [step.id]: value }))
+                  }
+                  onPhotoSelect={(file) => {
+                    const savedAt = new Date().toISOString()
+                    setStepPhotos((prev) => ({ ...prev, [step.id]: { name: file.name, savedAt } }))
+                    // A foto do passo também vai para a fila (evidência anexada).
+                    void handleSave(
+                      `${step.id}-foto`,
+                      'foto',
+                      `Foto do passo: ${step.text}`,
+                      {
+                        stepId: step.id,
+                        photoName: file.name,
+                        takenAt: savedAt,
+                      },
+                      file,
+                    )
+                  }}
+                  onComplete={() => handleStepComplete(step.id, step.text)}
+                />
               ))}
-            </ul>
+            </ol>
           </section>
         )}
+
+        <section className="space-y-3" aria-label="Fotos antes e depois">
+          <h4 className="text-sm font-semibold text-foreground">Fotos antes e depois</h4>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {(['antes', 'depois'] as const).map((id) => {
+              const photo = orderPhotos[id]
+              return (
+                <div key={id} className="rounded-md border p-3 space-y-2">
+                  {photo.dataUrl ? (
+                    <img
+                      src={photo.dataUrl}
+                      alt={`${photo.label} capturada em ${formatStamp(photo.savedAt)}`}
+                      className="aspect-video w-full rounded-md object-cover"
+                    />
+                  ) : (
+                    <div
+                      className="flex aspect-video w-full items-center justify-center rounded-md border border-dashed border-border bg-muted/40 text-xs text-muted-foreground"
+                      aria-hidden="true"
+                    >
+                      Sem foto anexada
+                    </div>
+                  )}
+                  <StepPhotoField
+                    id={`off-foto-${id}`}
+                    label={photo.label}
+                    photo={photo}
+                    onPhotoSelect={(file) => void handleOrderPhoto(id, file)}
+                  />
+                </div>
+              )
+            })}
+          </div>
+        </section>
+
+        <section className="space-y-3" aria-label="Causa raiz e solução aplicada">
+          <h4 className="text-sm font-semibold text-foreground">Causa raiz e solução aplicada</h4>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="off-causa-raiz">Causa raiz</Label>
+              <Select value={rootCause} onValueChange={setRootCause}>
+                <SelectTrigger id="off-causa-raiz" className="w-full">
+                  <SelectValue placeholder="Selecione a causa raiz" />
+                </SelectTrigger>
+                <SelectContent>
+                  {ROOT_CAUSE_OPTIONS.map((option) => (
+                    <SelectItem key={option} value={option}>
+                      {option}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Textarea
+                id="off-causa-raiz-nota"
+                placeholder="Complemento livre da causa raiz (opcional)…"
+                value={rootCauseNote}
+                onChange={(event) => setRootCauseNote(event.target.value)}
+                rows={2}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="off-solucao">Solução aplicada</Label>
+              <Select value={solution} onValueChange={setSolution}>
+                <SelectTrigger id="off-solucao" className="w-full">
+                  <SelectValue placeholder="Selecione a solução aplicada" />
+                </SelectTrigger>
+                <SelectContent>
+                  {SOLUTION_OPTIONS.map((option) => (
+                    <SelectItem key={option} value={option}>
+                      {option}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Textarea
+                id="off-solucao-nota"
+                placeholder="Complemento livre da solução (opcional)…"
+                value={solutionNote}
+                onChange={(event) => setSolutionNote(event.target.value)}
+                rows={2}
+              />
+            </div>
+          </div>
+        </section>
 
         <section className="space-y-2" aria-label="Medição geral">
           <Label htmlFor="off-medicao">Medição/leitura geral</Label>
@@ -385,6 +556,38 @@ export function OfflineExecutionPanel({ orderId }: { orderId: string }) {
           </Button>
         </section>
 
+        <section className="space-y-3 rounded-md border p-3" aria-label="Concluir execução">
+          <h4 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <Wrench className="h-4 w-4 text-[#4D7C0F]" aria-hidden />
+            Concluir execução
+          </h4>
+          {!rootCause.trim() || !solution.trim() ? (
+            <p role="status" className="text-xs font-medium text-amber-700">
+              <AlertTriangle className="mr-1 inline h-3.5 w-3.5" aria-hidden />
+              Para concluir, selecione a causa raiz e a solução aplicada.
+            </p>
+          ) : null}
+          <Button
+            type="button"
+            className="w-full sm:w-auto"
+            disabled={
+              saving !== null ||
+              !rootCause.trim() ||
+              !solution.trim() ||
+              !orderPhotos.antes.savedAt ||
+              !orderPhotos.depois.savedAt
+            }
+            onClick={handleCompleteExecution}
+          >
+            {saving !== null ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            ) : (
+              <Stethoscope className="h-4 w-4" aria-hidden />
+            )}
+            Concluir execução
+          </Button>
+        </section>
+
         {savedItems.length > 0 && (
           <section className="space-y-2" aria-label="Itens salvos no aparelho">
             <h4 className="text-sm font-semibold text-foreground">Salvos neste aparelho</h4>
@@ -426,4 +629,24 @@ export function OfflineExecutionPanel({ orderId }: { orderId: string }) {
 
 function formatHour(iso: string): string {
   return new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+}
+
+function formatStamp(iso: string): string {
+  return new Date(iso).toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+/** Lê o arquivo como dataURL; vazio quando a leitura falha (não bloqueia). */
+async function fileToDataUrlSafe(file: File): Promise<string> {
+  try {
+    const { fileToDataUrl } = await import('@/services/offlineDb')
+    return await fileToDataUrl(file)
+  } catch {
+    return ''
+  }
 }
