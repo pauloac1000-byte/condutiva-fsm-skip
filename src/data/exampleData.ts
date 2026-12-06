@@ -22,6 +22,50 @@ export type ProposalStage =
   | 'Negociação'
   | 'Fechada'
 
+/**
+ * Origem da abertura da OS (de onde veio o pedido de atendimento).
+ */
+export type OrderOrigin =
+  | 'Proposta aceita'
+  | 'E-mail'
+  | 'WhatsApp'
+  | 'Telefone'
+  | 'Portal'
+  | 'Preventiva'
+
+/** Opções de origem da OS, na ordem exibida. */
+export const ORDER_ORIGIN_OPTIONS: OrderOrigin[] = [
+  'Proposta aceita',
+  'E-mail',
+  'WhatsApp',
+  'Telefone',
+  'Portal',
+  'Preventiva',
+]
+
+/**
+ * Prazo padrão (em dias) para OS de modalidade "Garantia", contado da abertura.
+ * Constante editável: pré-preenche a data na Nova OS e na importação,
+ * permitindo ajuste antes de gravar.
+ */
+export const GARANTIA_DEFAULT_DEADLINE_DAYS = 30
+
+/**
+ * Prioridades da OS com o rótulo exibido: a prioridade "Crítica" aparece
+ * na operação como "Parada de produção".
+ */
+export const PRIORITY_OPTIONS: Array<{ value: Priority; label: string }> = [
+  { value: 'Baixa', label: 'Baixa' },
+  { value: 'Média', label: 'Média' },
+  { value: 'Alta', label: 'Alta' },
+  { value: 'Crítica', label: 'Parada de produção' },
+]
+
+/** Rótulo de exibição da prioridade ("Crítica" → "Parada de produção"). */
+export function priorityLabel(priority: Priority): string {
+  return PRIORITY_OPTIONS.find((option) => option.value === priority)?.label ?? priority
+}
+
 export interface AccessMatrix {
   financial: boolean
   technicalDetails: boolean
@@ -315,6 +359,12 @@ export interface ServiceOrder {
   plantAddress?: string
   /** Ativo Condutiva objeto da OS (histórico do ativo). */
   assetId?: string
+  /** Atividades a executar (multi-seleção; tipos fixos do relatório de serviço). */
+  activities?: ReportActivityType[]
+  /** Produto calibrado quando alguma atividade é calibração (ex.: milho). */
+  product?: string
+  /** Origem da abertura da OS (proposta aceita, e-mail, WhatsApp…). */
+  origin?: OrderOrigin
   description: string
   internalNotes: string
   validationPending: boolean
@@ -919,6 +969,7 @@ export const exampleData: {
       modality: 'Instalação Técnica',
       status: 'Aberta',
       priority: 'Alta',
+      origin: 'Proposta aceita',
       technicianId: 'tec-01',
       openedAt: localDate(-2),
       scheduledAt: localDate(1),
@@ -942,6 +993,7 @@ export const exampleData: {
       contractId: 'ctr-01',
       status: 'Agendada',
       priority: 'Média',
+      origin: 'Preventiva',
       technicianId: 'tec-02',
       openedAt: localDate(-4),
       scheduledAt: localDate(0),
@@ -964,6 +1016,7 @@ export const exampleData: {
       modality: 'Atendimento Técnico',
       status: 'Em Execução',
       priority: 'Crítica',
+      origin: 'Telefone',
       technicianId: 'tec-03',
       openedAt: localDate(-5),
       scheduledAt: localDate(0),
@@ -986,6 +1039,7 @@ export const exampleData: {
       modality: 'Garantia',
       status: 'Aguardando Peça',
       priority: 'Alta',
+      origin: 'E-mail',
       technicianId: 'tec-04',
       openedAt: localDate(-8),
       scheduledAt: localDate(-3),
@@ -1009,6 +1063,7 @@ export const exampleData: {
       proposalDeadline: localDate(-2),
       status: 'Concluída',
       priority: 'Média',
+      origin: 'Proposta aceita',
       technicianId: 'tec-01',
       openedAt: localDate(-7),
       scheduledAt: localDate(-4),
@@ -1081,6 +1136,7 @@ export const exampleData: {
       modality: 'Visita Comercial',
       status: 'Cancelada',
       priority: 'Baixa',
+      origin: 'WhatsApp',
       technicianId: 'tec-05',
       openedAt: localDate(-14),
       scheduledAt: localDate(-11),
@@ -1102,6 +1158,7 @@ export const exampleData: {
       modality: 'Atendimento Técnico',
       status: 'Aberta',
       priority: 'Crítica',
+      origin: 'Telefone',
       technicianId: 'tec-02',
       openedAt: localDate(-4),
       deadline: localDate(-2),
@@ -1124,6 +1181,7 @@ export const exampleData: {
       contractId: 'ctr-02',
       status: 'Agendada',
       priority: 'Média',
+      origin: 'Preventiva',
       technicianId: 'tec-06',
       openedAt: localDate(-3),
       scheduledAt: localDate(1),
@@ -1144,8 +1202,9 @@ export const exampleData: {
       clientId: 'cli-01',
       type: 'Instalação de Sensores',
       modality: 'Instalação Técnica',
-      status: 'Em Execução',
-      priority: 'Alta',
+      status: 'Aberta',
+      priority: 'Média',
+      origin: 'WhatsApp',
       technicianId: 'tec-07',
       openedAt: localDate(-6),
       scheduledAt: localDate(0),
@@ -1168,6 +1227,7 @@ export const exampleData: {
       modality: 'Atendimento Técnico',
       status: 'Concluída',
       priority: 'Média',
+      origin: 'Telefone',
       technicianId: 'tec-06',
       openedAt: localDate(-5),
       scheduledAt: localDate(-2),
@@ -1190,6 +1250,7 @@ export const exampleData: {
       modality: 'Homologação & Desenvolvimento',
       status: 'Concluída',
       priority: 'Alta',
+      origin: 'E-mail',
       technicianId: 'tec-05',
       openedAt: localDate(-54),
       scheduledAt: localDate(-48),
@@ -1213,6 +1274,7 @@ export const exampleData: {
       modality: 'Instalação Técnica',
       status: 'Concluída',
       priority: 'Média',
+      origin: 'Proposta aceita',
       technicianId: 'tec-01',
       openedAt: localDate(-78),
       scheduledAt: localDate(-73),
@@ -1237,6 +1299,7 @@ export const exampleData: {
       proposalDeadline: localDate(5),
       status: 'Aguardando Peça',
       priority: 'Média',
+      origin: 'WhatsApp',
       technicianId: 'tec-02',
       openedAt: localDate(-6),
       scheduledAt: localDate(2),
@@ -1259,6 +1322,7 @@ export const exampleData: {
       modality: 'Atendimento Remoto',
       status: 'Aberta',
       priority: 'Baixa',
+      origin: 'Portal',
       technicianId: 'tec-05',
       openedAt: localDate(-1),
       deadline: localDate(6),
@@ -1276,6 +1340,7 @@ export const exampleData: {
       modality: 'Instalação Técnica',
       status: 'Concluída',
       priority: 'Alta',
+      origin: 'E-mail',
       technicianId: 'tec-04',
       openedAt: localDate(-11),
       scheduledAt: localDate(-8),

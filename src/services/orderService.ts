@@ -1,11 +1,15 @@
 import {
   AGREED_DEADLINE_MODALITIES,
+  GARANTIA_DEFAULT_DEADLINE_DAYS,
   MODALITY_OPTIONS,
+  REPORT_ACTIVITY_TYPES,
   exampleData,
   type Client,
   type Contract,
+  type OrderOrigin,
   type OrderStatus,
   type Priority,
+  type ReportActivityType,
   type ServiceModality,
   type ServiceOrder,
   type ServiceType,
@@ -24,8 +28,9 @@ import { cloneValue, simulateLatency, todayKey } from '@/services/serviceUtils'
 
 import { contractService } from '@/services/contractService'
 
-export type { OrderStatus, Priority, ServiceOrder, ServiceType, ServiceModality }
+export type { OrderOrigin, OrderStatus, Priority, ServiceOrder, ServiceType, ServiceModality }
 export { MODALITY_OPTIONS }
+export { GARANTIA_DEFAULT_DEADLINE_DAYS, REPORT_ACTIVITY_TYPES }
 
 export interface OrderFilters {
   technicianId?: string
@@ -47,6 +52,14 @@ export interface CreateManualOrderInput {
   proposalDeadline?: string
   /** Obrigatório quando a modalidade é "Contrato de Serviço". */
   contractId?: string
+  /** Atividades a executar (multi-seleção; tipos fixos do relatório). */
+  activities?: ReportActivityType[]
+  /** Produto calibrado quando alguma atividade é calibração (ex.: milho). */
+  product?: string
+  /** Prioridade da OS (baixa, média, alta, parada de produção). */
+  priority?: Priority
+  /** Origem da abertura (proposta aceita, e-mail, WhatsApp, telefone, portal, preventiva). */
+  origin?: OrderOrigin
   /** Dados aprovados no painel "Aprovar dados sugeridos" do autocomplete. */
   approvedClient: SuggestedClientData
 }
@@ -90,12 +103,17 @@ function inferServiceType(title: string): ServiceType {
   return 'Laudo Técnico'
 }
 
-function nextOrderId(): string {
+/**
+ * Numeração automática no formato OS-AAAA-0001: ano da abertura +
+ * sequencial por ano. Válido para OS manual e importada.
+ */
+function nextOrderNumber(): { id: string; year: number } {
+  const year = new Date().getFullYear()
   const maxNumber = exampleData.orders.reduce((max, order) => {
-    const match = order.id.match(/(\d+)$/)
-    return match ? Math.max(max, Number(match[1])) : max
+    const match = order.id.match(/^OS-(\d{4})-(\d+)$/)
+    return match && Number(match[1]) === year ? Math.max(max, Number(match[2])) : max
   }, 0)
-  return `OS-2024-${String(maxNumber + 1).padStart(3, '0')}`
+  return { id: `OS-${year}-${String(maxNumber + 1).padStart(4, '0')}`, year }
 }
 
 export const orderService = {
@@ -190,6 +208,33 @@ export const orderService = {
   },
 
   /**
+   * Numeração do ano corrente (uso do formulário: pré-visualização da OS).
+   */
+  nextOrderNumberPreview(): string {
+    return nextOrderNumber().id
+  },
+
+  /**
+   * Prazo padrão da modalidade Garantia, contado de hoje: AAAA-MM-DD.
+   * Constante GARANTIA_DEFAULT_DEADLINE_DAYS (editável na camada de dados).
+   */
+  warrantyDefaultDeadline(): string {
+    const date = new Date()
+    date.setHours(12, 0, 0, 0)
+    date.setDate(date.getDate() + GARANTIA_DEFAULT_DEADLINE_DAYS)
+    return [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, '0'),
+      String(date.getDate()).padStart(2, '0'),
+    ].join('-')
+  },
+
+  /** Modalidades avulsas: prazo vem da proposta, sem SLA. */
+  isAgreedDeadlineModality(modality: ServiceModality): boolean {
+    return AGREED_DEADLINE_MODALITIES.includes(modality)
+  },
+
+  /**
    * Abre uma OS manualmente, gravando nela os dados do cliente e da planta
    * JÁ APROVADOS no painel "Aprovar dados sugeridos" do autocomplete.
    * Regras por modalidade:
@@ -215,6 +260,17 @@ export const orderService = {
       throw new ValidationError(
         'Aprove os dados do cliente no painel de revisão antes de gravar a OS.',
       )
+    }
+    if (input.activities && input.activities.length === 0) {
+      throw new ValidationError('Selecione ao menos uma atividade a executar.')
+    }
+    for (const activity of input.activities ?? []) {
+      if (!REPORT_ACTIVITY_TYPES.includes(activity as never)) {
+        throw new ValidationError(`Atividade inválida: ${activity}.`)
+      }
+    }
+    if (input.activities?.includes('calibração') && !input.product?.trim()) {
+      throw new ValidationError('Informe o produto calibrado quando alguma atividade é calibração.')
     }
 
     // Regras por modalidade: garantia exige ativo, avulsa exige prazo na
@@ -250,17 +306,20 @@ export const orderService = {
       String(deadline.getDate()).padStart(2, '0'),
     ].join('-')
 
-    const orderId = nextOrderId()
+    const orderId = nextOrderNumber().id
     const order: ServiceOrder = {
       id: orderId,
       clientId: client?.id ?? '',
       type: input.type,
       status: 'Aberta',
-      priority: 'Média',
+      priority: input.priority ?? 'Média',
+      origin: input.origin ?? 'E-mail',
       openedAt: today,
       deadline: deadlineKey,
       modality: input.modality,
       value: input.value ?? 0,
+      activities: input.activities,
+      product: input.product?.trim() || undefined,
       location: plant
         ? `${plant.city}/${plant.state}`
         : client
@@ -276,6 +335,8 @@ export const orderService = {
       assetId: input.assetId,
       contractId: input.contractId,
       proposalDeadline: input.proposalDeadline,
+      activities: input.activities,
+      product: input.product?.trim() || undefined,
       internalNotes: `Cliente e planta aprovados no cadastro por ${context.userName}.`,
       validationPending: false,
       history: [
@@ -289,11 +350,6 @@ export const orderService = {
     }
     exampleData.orders.push(order)
     return stripFinancial(cloneValue(order), context)
-  },
-
-  /** Modalidades avulsas: prazo vem da proposta, sem SLA. */
-  isAgreedDeadlineModality(modality: ServiceModality): boolean {
-    return AGREED_DEADLINE_MODALITIES.includes(modality)
   },
 
   /**
@@ -325,7 +381,7 @@ export const orderService = {
       String(deadline.getMonth() + 1).padStart(2, '0'),
       String(deadline.getDate()).padStart(2, '0'),
     ].join('-')
-    const orderId = nextOrderId()
+    const orderId = nextOrderNumber().id
     const order: ServiceOrder = {
       id: orderId,
       clientId: proposal.clientId,
@@ -334,6 +390,7 @@ export const orderService = {
       proposalDeadline: deadlineKey,
       status: 'Aberta',
       priority: 'Média',
+      origin: 'Proposta aceita',
       openedAt: today,
       deadline: deadlineKey,
       value: proposal.value,
@@ -352,5 +409,36 @@ export const orderService = {
     }
     exampleData.orders.push(order)
     return stripFinancial(cloneValue(order), context)
+  },
+
+  /**
+   * Próximo número de OS no formato OS-AAAA-0001 (ano da abertura +
+   * sequencial por ano), sem gravar nada — usado para exibir a numeração
+   * que a OS terá ao ser gravada (Nova OS e importação).
+   */
+  peekNextNumber(): string {
+    return nextOrderNumber().id
+  },
+
+  /**
+   * Prazo padrão da modalidade Garantia: data de hoje + GARANTIA_DEFAULT_
+   * DEADLINE_DAYS (constante editável em src/data/exampleData.ts).
+   */
+  garantiaDefaultDeadline(): string {
+    const date = new Date()
+    date.setHours(12, 0, 0, 0)
+    date.setDate(date.getDate() + GARANTIA_DEFAULT_DEADLINE_DAYS)
+    const year = date.getFullYear()
+    const month = String(date.getMonth() + 1).padStart(2, '0')
+    const day = String(date.getDate()).padStart(2, '0')
+    return `${year}-${month}-${day}`
+  },
+
+  /**
+   * Prazo padrão de garantia em dias — constante editável
+   * (GARANTIA_DEFAULT_DEADLINE_DAYS em src/data/exampleData.ts).
+   */
+  garantiaDeadlineDays(): number {
+    return GARANTIA_DEFAULT_DEADLINE_DAYS
   },
 }
