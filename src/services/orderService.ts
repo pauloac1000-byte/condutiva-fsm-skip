@@ -1,8 +1,12 @@
 import {
+  AGREED_DEADLINE_MODALITIES,
+  MODALITY_OPTIONS,
   exampleData,
   type Client,
+  type Contract,
   type OrderStatus,
   type Priority,
+  type ServiceModality,
   type ServiceOrder,
   type ServiceType,
 } from '@/data/exampleData'
@@ -18,12 +22,16 @@ import {
 import { ValidationError, clientService, type SuggestedClientData } from '@/services/clientService'
 import { cloneValue, simulateLatency, todayKey } from '@/services/serviceUtils'
 
-export type { OrderStatus, Priority, ServiceOrder, ServiceType }
+import { contractService } from '@/services/contractService'
+
+export type { OrderStatus, Priority, ServiceOrder, ServiceType, ServiceModality }
+export { MODALITY_OPTIONS }
 
 export interface OrderFilters {
   technicianId?: string
   statuses?: OrderStatus[]
   validationPending?: boolean
+  modality?: ServiceModality
 }
 
 /** Entrada da abertura manual de OS com os dados do cliente JÁ APROVADOS. */
@@ -31,8 +39,22 @@ export interface CreateManualOrderInput {
   type: ServiceType
   description: string
   value?: number
+  /** Modalidade do atendimento (uma das 8). */
+  modality: ServiceModality
+  /** Obrigatório quando a modalidade é "Garantia": ativo vinculado. */
+  assetId?: string
+  /** Obrigatório nas modalidades avulsas: prazo combinado na proposta (AAAA-MM-DD). */
+  proposalDeadline?: string
+  /** Obrigatório quando a modalidade é "Contrato de Serviço". */
+  contractId?: string
   /** Dados aprovados no painel "Aprovar dados sugeridos" do autocomplete. */
   approvedClient: SuggestedClientData
+}
+
+/** SLA aplicável à OS — existe apenas em modalidade "Contrato de Serviço". */
+export function slaForOrder(order: ServiceOrder): Contract | undefined {
+  if (order.modality !== 'Contrato de Serviço' || !order.contractId) return undefined
+  return contractService.getByIdSync(order.contractId)
 }
 
 function findVisibleOrder(id: string, context: AccessContext): ServiceOrder {
@@ -170,8 +192,10 @@ export const orderService = {
   /**
    * Abre uma OS manualmente, gravando nela os dados do cliente e da planta
    * JÁ APROVADOS no painel "Aprovar dados sugeridos" do autocomplete.
-   * A gravação só acontece aqui — depois da aprovação explícita de quem
-   * elabora o cadastro (Gestor ou Comercial).
+   * Regras por modalidade:
+   * - "Garantia": exige ativo vinculado (custo absorvido pela Condutiva);
+   * - avulsas: exigem o prazo combinado com o cliente na proposta, sem SLA;
+   * - "Contrato de Serviço": exige contrato ativo — SLA vem do contrato.
    */
   async createManual(input: CreateManualOrderInput): Promise<ServiceOrder> {
     await simulateLatency()
@@ -181,9 +205,31 @@ export const orderService = {
         'Apenas o Gestor ou o Comercial pode abrir uma ordem de serviço.',
       )
     }
+    if (!input.modality) {
+      throw new ValidationError('Selecione a modalidade do atendimento antes de gravar a OS.')
+    }
+    if (!MODALITY_OPTIONS.includes(input.modality)) {
+      throw new ValidationError('Modalidade inválida.')
+    }
     if (!input.approvedClient) {
       throw new ValidationError(
         'Aprove os dados do cliente no painel de revisão antes de gravar a OS.',
+      )
+    }
+
+    // Regras por modalidade: garantia exige ativo, avulsa exige prazo na
+    // proposta e contrato exige vínculo com um contrato ativo.
+    if (input.modality === 'Garantia' && !input.assetId) {
+      throw new ValidationError('Na modalidade Garantia, vincule o ativo objeto do atendimento.')
+    }
+    if (input.modality === 'Contrato de Serviço' && !input.contractId) {
+      throw new ValidationError(
+        'Na modalidade Contrato de Serviço, selecione o contrato de serviço.',
+      )
+    }
+    if (AGREED_DEADLINE_MODALITIES.includes(input.modality) && !input.proposalDeadline) {
+      throw new ValidationError(
+        'Nas modalidades avulsas, informe o prazo combinado com o cliente na proposta.',
       )
     }
 
@@ -213,6 +259,7 @@ export const orderService = {
       priority: 'Média',
       openedAt: today,
       deadline: deadlineKey,
+      modality: input.modality,
       value: input.value ?? 0,
       location: plant
         ? `${plant.city}/${plant.state}`
@@ -226,6 +273,9 @@ export const orderService = {
       plantName: approved.plantName,
       plantAddress: approved.plantAddress,
       description: input.description,
+      assetId: input.assetId,
+      contractId: input.contractId,
+      proposalDeadline: input.proposalDeadline,
       internalNotes: `Cliente e planta aprovados no cadastro por ${context.userName}.`,
       validationPending: false,
       history: [
@@ -239,6 +289,11 @@ export const orderService = {
     }
     exampleData.orders.push(order)
     return stripFinancial(cloneValue(order), context)
+  },
+
+  /** Modalidades avulsas: prazo vem da proposta, sem SLA. */
+  isAgreedDeadlineModality(modality: ServiceModality): boolean {
+    return AGREED_DEADLINE_MODALITIES.includes(modality)
   },
 
   /**
@@ -275,6 +330,8 @@ export const orderService = {
       id: orderId,
       clientId: proposal.clientId,
       type: inferServiceType(proposal.title),
+      modality: 'Serviços Extras',
+      proposalDeadline: deadlineKey,
       status: 'Aberta',
       priority: 'Média',
       openedAt: today,

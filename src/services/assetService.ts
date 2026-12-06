@@ -223,6 +223,20 @@ export const assetService = {
     return cloneValue(visible[0])
   },
 
+  /**
+   * Busca síncrona para o diálogo de Nova OS (modalidade Garantia):
+   * ativos da planta aprovada, ou de todo o cliente quando não há planta.
+   * A abertura de OS é restrita a gestor/comercial (visão completa).
+   */
+  listForClientSync(filter: { plantId?: string; clientId?: string }): Asset[] {
+    const result = store.assets.filter((asset) => {
+      if (filter.plantId) return asset.plantId === filter.plantId
+      if (filter.clientId) return plantById(asset.plantId)?.clientId === filter.clientId
+      return true
+    })
+    return cloneValue(result)
+  },
+
   /** Lista de controladores da mesma planta, para ligar sensores. */
   async listControllers(plantId: string, excludeId?: string): Promise<AssetView[]> {
     await simulateLatency()

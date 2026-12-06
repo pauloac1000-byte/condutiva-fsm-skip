@@ -222,10 +222,81 @@ export interface Asset {
   createdAt: string
 }
 
+/**
+ * Modalidade do atendimento da OS — separação do atendimento em 8 tipos fixos.
+ */
+export type ServiceModality =
+  | 'Garantia'
+  | 'Serviços Extras'
+  | 'Instalação Técnica'
+  | 'Atendimento Técnico'
+  | 'Visita Comercial'
+  | 'Homologação & Desenvolvimento'
+  | 'Atendimento Remoto'
+  | 'Contrato de Serviço'
+
+/** As 8 modalidades, na ordem de exibição. */
+export const MODALITY_OPTIONS: ServiceModality[] = [
+  'Garantia',
+  'Serviços Extras',
+  'Instalação Técnica',
+  'Atendimento Técnico',
+  'Visita Comercial',
+  'Homologação & Desenvolvimento',
+  'Atendimento Remoto',
+  'Contrato de Serviço',
+]
+
+/**
+ * Modalidades avulsas: o prazo é o combinado com o cliente na proposta,
+ * sem SLA contratual.
+ */
+export const AGREED_DEADLINE_MODALITIES: ServiceModality[] = [
+  'Serviços Extras',
+  'Instalação Técnica',
+  'Atendimento Técnico',
+  'Visita Comercial',
+  'Homologação & Desenvolvimento',
+  'Atendimento Remoto',
+]
+
+/** SLA por prioridade, em horas úteis (existe apenas em contratos). */
+export interface ContractSla {
+  priority: Priority
+  /** Primeira resposta, em horas úteis. */
+  firstResponseHours: number
+  /** Solução, em horas úteis. */
+  resolutionHours: number
+}
+
+/** Contrato de serviço: nova unidade de negócios da Condutiva. */
+export interface Contract {
+  id: string
+  clientId: string
+  /** Plantas do cliente cobertas pelo contrato. */
+  plantIds: string[]
+  /** Vigência, no formato AAAA-MM-DD. */
+  startsAt: string
+  endsAt: string
+  /** Valor mensal (R$). */
+  monthlyValue: number
+  /** Visitas preventivas por ano. */
+  preventiveVisitsPerYear: number
+  /** SLA por prioridade (primeira resposta e solução, em horas úteis). */
+  sla: ContractSla[]
+  createdAt: string
+}
+
 export interface ServiceOrder {
   id: string
   clientId: string
   type: ServiceType
+  /** Modalidade do atendimento (uma das 8 opções fixas). */
+  modality?: ServiceModality
+  /** Contrato de serviço vinculado (apenas modalidade "Contrato de Serviço"). */
+  contractId?: string
+  /** Prazo combinado com o cliente na proposta (modalidades avulsas). */
+  proposalDeadline?: string
   status: OrderStatus
   priority: Priority
   technicianId?: string
@@ -379,6 +450,7 @@ export const exampleData: {
   assets: Asset[]
   team: TeamMember[]
   serviceCatalog: ServiceCatalogItem[]
+  contracts: Contract[]
 } = {
   users: {
     gestor: {
@@ -844,6 +916,7 @@ export const exampleData: {
       id: 'OS-2024-041',
       clientId: 'cli-01',
       type: 'Instalação de Sensores',
+      modality: 'Instalação Técnica',
       status: 'Aberta',
       priority: 'Alta',
       technicianId: 'tec-01',
@@ -865,6 +938,8 @@ export const exampleData: {
       id: 'OS-2024-042',
       clientId: 'cli-02',
       type: 'Comissionamento de Automação',
+      modality: 'Contrato de Serviço',
+      contractId: 'ctr-01',
       status: 'Agendada',
       priority: 'Média',
       technicianId: 'tec-02',
@@ -886,6 +961,7 @@ export const exampleData: {
       id: 'OS-2024-043',
       clientId: 'cli-03',
       type: 'Manutenção de Painel Elétrico',
+      modality: 'Atendimento Técnico',
       status: 'Em Execução',
       priority: 'Crítica',
       technicianId: 'tec-03',
@@ -907,6 +983,7 @@ export const exampleData: {
       id: 'OS-2024-044',
       clientId: 'cli-04',
       type: 'Calibração',
+      modality: 'Garantia',
       status: 'Aguardando Peça',
       priority: 'Alta',
       technicianId: 'tec-04',
@@ -928,6 +1005,8 @@ export const exampleData: {
       id: 'OS-2024-045',
       clientId: 'cli-05',
       type: 'Laudo Técnico',
+      modality: 'Serviços Extras',
+      proposalDeadline: localDate(-2),
       status: 'Concluída',
       priority: 'Média',
       technicianId: 'tec-01',
@@ -951,6 +1030,8 @@ export const exampleData: {
       id: 'OS-2024-046',
       clientId: 'cli-07',
       type: 'Manutenção de Painel Elétrico',
+      modality: 'Contrato de Serviço',
+      contractId: 'ctr-02',
       status: 'Concluída',
       priority: 'Alta',
       technicianId: 'tec-03',
@@ -973,6 +1054,8 @@ export const exampleData: {
       id: 'OS-2024-047',
       clientId: 'cli-02',
       type: 'Calibração',
+      modality: 'Contrato de Serviço',
+      contractId: 'ctr-01',
       status: 'Concluída',
       priority: 'Baixa',
       technicianId: 'tec-02',
@@ -995,6 +1078,7 @@ export const exampleData: {
       id: 'OS-2024-048',
       clientId: 'cli-09',
       type: 'Laudo Técnico',
+      modality: 'Visita Comercial',
       status: 'Cancelada',
       priority: 'Baixa',
       technicianId: 'tec-05',
@@ -1015,6 +1099,7 @@ export const exampleData: {
       id: 'OS-2024-049',
       clientId: 'cli-06',
       type: 'Comissionamento de Automação',
+      modality: 'Atendimento Técnico',
       status: 'Aberta',
       priority: 'Crítica',
       technicianId: 'tec-02',
@@ -1035,6 +1120,8 @@ export const exampleData: {
       id: 'OS-2024-050',
       clientId: 'cli-07',
       type: 'Manutenção de Painel Elétrico',
+      modality: 'Contrato de Serviço',
+      contractId: 'ctr-02',
       status: 'Agendada',
       priority: 'Média',
       technicianId: 'tec-06',
@@ -1056,6 +1143,7 @@ export const exampleData: {
       id: 'OS-2024-051',
       clientId: 'cli-01',
       type: 'Instalação de Sensores',
+      modality: 'Instalação Técnica',
       status: 'Em Execução',
       priority: 'Alta',
       technicianId: 'tec-07',
@@ -1077,6 +1165,7 @@ export const exampleData: {
       id: 'OS-2024-052',
       clientId: 'cli-05',
       type: 'Manutenção de Painel Elétrico',
+      modality: 'Atendimento Técnico',
       status: 'Concluída',
       priority: 'Média',
       technicianId: 'tec-06',
@@ -1098,6 +1187,7 @@ export const exampleData: {
       id: 'OS-2024-053',
       clientId: 'cli-04',
       type: 'Comissionamento de Automação',
+      modality: 'Homologação & Desenvolvimento',
       status: 'Concluída',
       priority: 'Alta',
       technicianId: 'tec-05',
@@ -1120,6 +1210,7 @@ export const exampleData: {
       id: 'OS-2024-054',
       clientId: 'cli-03',
       type: 'Instalação de Sensores',
+      modality: 'Instalação Técnica',
       status: 'Concluída',
       priority: 'Média',
       technicianId: 'tec-01',
@@ -1142,6 +1233,8 @@ export const exampleData: {
       id: 'OS-2024-055',
       clientId: 'cli-08',
       type: 'Calibração',
+      modality: 'Serviços Extras',
+      proposalDeadline: localDate(5),
       status: 'Aguardando Peça',
       priority: 'Média',
       technicianId: 'tec-02',
@@ -1163,6 +1256,7 @@ export const exampleData: {
       id: 'OS-2024-056',
       clientId: 'cli-06',
       type: 'Laudo Técnico',
+      modality: 'Atendimento Remoto',
       status: 'Aberta',
       priority: 'Baixa',
       technicianId: 'tec-05',
@@ -1179,6 +1273,7 @@ export const exampleData: {
       id: 'OS-2024-057',
       clientId: 'cli-08',
       type: 'Instalação de Sensores',
+      modality: 'Instalação Técnica',
       status: 'Concluída',
       priority: 'Alta',
       technicianId: 'tec-04',
@@ -2113,6 +2208,56 @@ export const exampleData: {
       assignedProfiles: ['parceiro'],
       archived: false,
       createdAt: localDate(-280),
+    },
+  ],
+  contracts: [
+    {
+      id: 'ctr-01',
+      clientId: 'cli-02',
+      plantIds: ['plt-003', 'plt-004'],
+      startsAt: localDate(-150),
+      endsAt: localDate(215),
+      monthlyValue: 4800,
+      preventiveVisitsPerYear: 4,
+      sla: [
+        { priority: 'Crítica', firstResponseHours: 2, resolutionHours: 8 },
+        { priority: 'Alta', firstResponseHours: 4, resolutionHours: 16 },
+        { priority: 'Média', firstResponseHours: 8, resolutionHours: 40 },
+        { priority: 'Baixa', firstResponseHours: 24, resolutionHours: 80 },
+      ],
+      createdAt: localDate(-150),
+    },
+    {
+      id: 'ctr-02',
+      clientId: 'cli-07',
+      plantIds: ['plt-012'],
+      startsAt: localDate(-90),
+      endsAt: localDate(275),
+      monthlyValue: 6200,
+      preventiveVisitsPerYear: 6,
+      sla: [
+        { priority: 'Crítica', firstResponseHours: 4, resolutionHours: 12 },
+        { priority: 'Alta', firstResponseHours: 8, resolutionHours: 24 },
+        { priority: 'Média', firstResponseHours: 16, resolutionHours: 48 },
+        { priority: 'Baixa', firstResponseHours: 32, resolutionHours: 96 },
+      ],
+      createdAt: localDate(-90),
+    },
+    {
+      id: 'ctr-03',
+      clientId: 'cli-01',
+      plantIds: ['plt-001', 'plt-002'],
+      startsAt: localDate(-40),
+      endsAt: localDate(325),
+      monthlyValue: 3900,
+      preventiveVisitsPerYear: 2,
+      sla: [
+        { priority: 'Crítica', firstResponseHours: 4, resolutionHours: 24 },
+        { priority: 'Alta', firstResponseHours: 8, resolutionHours: 48 },
+        { priority: 'Média', firstResponseHours: 24, resolutionHours: 72 },
+        { priority: 'Baixa', firstResponseHours: 48, resolutionHours: 120 },
+      ],
+      createdAt: localDate(-40),
     },
   ],
 }
