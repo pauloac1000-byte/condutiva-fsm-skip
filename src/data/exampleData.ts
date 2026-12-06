@@ -422,6 +422,8 @@ export interface ServiceOrder {
       }
     >
   >
+  /** Resultado da triagem remota, quando a OS passou por ela. */
+  remoteTriage?: RemoteTriageRecord
 }
 
 export interface Proposal {
@@ -524,6 +526,191 @@ export const REPORT_ACTIVITY_TYPES: ReportActivityType[] = [
 /** Entregáveis obrigatórios em TODOS os tipos de serviço. */
 export const BASE_DELIVERABLES = ['Relatório de serviço', 'Evidência de aceite do cliente'] as const
 
+/* ------------------------------------------------------------------ */
+/* Triagem remota                                                      */
+/* ------------------------------------------------------------------ */
+
+/** Resultado possível da triagem remota de uma OS. */
+export type TriageOutcome = 'Resolvido remotamente' | 'Precisa de visita' | 'Precisa de peça'
+
+/** Registro do resultado da triagem remota gravado na OS. */
+export interface RemoteTriageRecord {
+  outcome: TriageOutcome
+  recordedAt: string
+  recordedBy: string
+  /** Respostas do roteiro marcadas como respondidas. */
+  answers?: Array<{ question: string; answer: string }>
+  /** Observações gerais da triagem. */
+  note?: string
+}
+
+/** Pergunta do roteiro de triagem por tipo de equipamento. */
+export interface TriageQuestion {
+  id: string
+  question: string
+  /** Texto de ajuda/resposta esperada, para conduzir a ligação com o cliente. */
+  help: string
+  kind: 'sim-nao' | 'multipla-escolha' | 'texto'
+  /** Opções quando kind é "multipla-escolha". */
+  options?: string[]
+}
+
+/** Pergunta de triagem sim/não (atalho de criação). */
+function simNao(id: string, question: string, help: string): TriageQuestion {
+  return { id, question, help, kind: 'sim-nao' }
+}
+
+/**
+ * Roteiro de perguntas de triagem remota por tipo de equipamento, para o
+ * cliente responder por telefone ou vídeo.
+ */
+export const TRIAGE_SCRIPTS: Record<AssetType, TriageQuestion[]> = {
+  'Sensor de Umidade': [
+    {
+      id: 'su-1',
+      question: 'Qual valor o controlador está exibindo para este sensor?',
+      help: 'Peça para o operador ler a tela do controlador e comparar com o valor esperado do produto.',
+      kind: 'multipla-escolha',
+      options: [
+        'Leitura fixa em 0%',
+        'Leitura fixa em 100%',
+        'Leitura oscilando',
+        'Leitura plausível',
+      ],
+    },
+    simNao(
+      'su-2',
+      'O conector do sensor está firmemente encaixado, sem oxidação visível?',
+      'Ajude o cliente a localizar o conector na sonda; folga ou oxidação costuma causar leitura fixa em 0%.',
+    ),
+    simNao(
+      'su-3',
+      'A leitura de outro sensor ligado ao mesmo controlador está normal?',
+      'Isolamento do problema: se outro sensor está normal, a causa tende a ser do sensor ou do cabo, não do controlador.',
+    ),
+    simNao(
+      'su-4',
+      'Há resíduo de produto, umidade em excesso ou dano visível na sonda?',
+      'Resíduo na sonda é causa frequente de leitura congelada; pode ser resolvido com orientação de limpeza por vídeo.',
+    ),
+  ],
+  Controlador: [
+    {
+      id: 'ctl-1',
+      question: 'Qual mensagem ou código de alarme aparece no display do controlador?',
+      help: 'Anote o código exibido — ele indica o bloco de falha (comunicação, sensor ou saída).',
+      kind: 'texto',
+    },
+    simNao(
+      'ctl-2',
+      'O controlador reiniciou sozinho nas últimas 24 horas?',
+      'Reinícios indicam queda de alimentação ou falha de programa; confira também a versão do programa exibida.',
+    ),
+    {
+      id: 'ctl-3',
+      question: 'Qual versão de programa está exibida no controlador?',
+      help: 'Ex.: "Consec 7.1". Versão defasada explica falhas de comunicação já corrigidas pela fábrica.',
+      kind: 'texto',
+    },
+    simNao(
+      'ctl-4',
+      'Há falha de comunicação registrada com sensores ou com o supervisório?',
+      'Falha de barramento (Modbus) costuma afetar vários sensores ao mesmo tempo.',
+    ),
+  ],
+  'Painel Elétrico': [
+    simNao(
+      'pe-1',
+      'O disjuntor geral ou alguma proteção do painel desarmou?',
+      'O rearme só deve ser tentado após confirmar ausência de cheiro de queimado ou ruído anormal.',
+    ),
+    simNao(
+      'pe-2',
+      'Há cheiro de queimado, ruído ou aquecimento visível no painel?',
+      'Com qualquer sinal de superaquecimento, NÃO religue: encaminhe visita imediatamente.',
+    ),
+    {
+      id: 'pe-3',
+      question: 'Quais equipamentos ficaram sem alimentação após o evento?',
+      help: 'Mapear a carga afetada dimensiona a urgência e a equipe necessária para a visita.',
+      kind: 'texto',
+    },
+    simNao(
+      'pe-4',
+      'O painel é redundante e a carga já foi transferida para o painel reserva?',
+      'Com redundância ativa, a visita pode ser programada sem parada de produção.',
+    ),
+  ],
+  Supervisório: [
+    simNao(
+      'sc-1',
+      'As telas do supervisório carregam normalmente?',
+      'Se não carregam, o problema pode ser na estação local (rede ou PC) e não no servidor de telemetria.',
+    ),
+    {
+      id: 'sc-2',
+      question: 'A telemetria está offline para todos os pontos ou apenas para alguns?',
+      help: 'Todos offline indica falha de comunicação central; pontos isolados indicam falha de campo.',
+      kind: 'multipla-escolha',
+      options: ['Todos os pontos', 'Apenas alguns pontos', 'Não sei informar'],
+    },
+    {
+      id: 'sc-3',
+      question: 'Houve atualização de programa, firmware ou mudança na rede recentemente?',
+      help: 'Mudanças recentes na rede (roteador, firewall) costumam derrubar a telemetria.',
+      kind: 'texto',
+    },
+    simNao(
+      'sc-4',
+      'Outros sistemas na mesma rede continuam funcionando?',
+      'Se a rede local está no ar, teste reiniciar o serviço de telemetria com supervisão remota.',
+    ),
+  ],
+  Outro: [
+    {
+      id: 'ou-1',
+      question: 'Descreva com suas palavras o sintoma observado.',
+      help: 'Peça detalhes: quando começou, com que frequência e em qual condição de operação.',
+      kind: 'texto',
+    },
+    simNao(
+      'ou-2',
+      'O problema começou após alguma intervenção, queda de energia ou atualização?',
+      'Eventos recentes quase sempre apontam a causa raiz.',
+    ),
+    {
+      id: 'ou-3',
+      question: 'Há código de erro ou alarme visível no equipamento?',
+      help: 'Anote o código exatamente como aparece no painel ou na tela.',
+      kind: 'texto',
+    },
+    simNao(
+      'ou-4',
+      'O equipamento ainda executa a função principal?',
+      'Se opera com restrição, a visita pode ser programada; se parou por completo, avalie urgência.',
+    ),
+  ],
+}
+
+/**
+ * Solução aplicada em uma OS anterior — base de conhecimento da triagem
+ * remota (mesmo modelo de equipamento + sintoma semelhante).
+ */
+export interface AssetTriageSolution {
+  id: string
+  /** Número da OS anterior que originou a solução. */
+  orderNumber: string
+  assetType: AssetType
+  model: string
+  /** Sintoma relatado na OS anterior. */
+  symptom: string
+  /** Solução aplicada e verificada. */
+  appliedSolution: string
+  /** A OS anterior foi resolvida sem deslocamento? */
+  resolvedRemotely: boolean
+  resolvedAt: string
+}
+
 function localDate(daysFromToday = 0): string {
   const date = new Date()
   date.setHours(12, 0, 0, 0)
@@ -560,6 +747,8 @@ export const exampleData: {
   team: TeamMember[]
   serviceCatalog: ServiceCatalogItem[]
   contracts: Contract[]
+  /** Base de conhecimento da triagem remota: soluções de OS anteriores. */
+  triageSolutions: AssetTriageSolution[]
 } = {
   users: {
     gestor: {
@@ -1446,6 +1635,53 @@ export const exampleData: {
       ]),
     },
     {
+      // OS que demonstra a triagem remota: sensor SG4200 com leitura travada,
+      // ativo ast-002 (histórico próprio na linha do tempo do ativo).
+      id: 'OS-2024-059',
+      clientId: 'cli-01',
+      type: 'Manutenção de Painel Elétrico',
+      modality: 'Contrato de Serviço',
+      contractId: 'ctr-04',
+      status: 'Em triagem',
+      priority: 'Alta',
+      origin: 'Telefone',
+      technicianId: 'tec-01',
+      openedAt: localDate(-1),
+      deadline: localDate(4),
+      value: 3200,
+      location: 'Unidade de secagem — Rio Verde/GO',
+      description:
+        'Sensor de umidade com leitura travada em 0% na entrada do secador; operador relata valor fixo.',
+      internalNotes: 'Cliente disponível por telefone e vídeo para triagem remota.',
+      assetId: 'ast-002',
+      validationPending: false,
+      history: history('059', [
+        [-1, 8, 'foi aberta', 'Renato A.'],
+        [-1, 10, 'entrou em triagem remota', 'Marina C.'],
+      ]),
+    },
+    {
+      // OS que demonstra a triagem remota de controlador: reinícios sozinhos.
+      id: 'OS-2024-060',
+      clientId: 'cli-06',
+      type: 'Manutenção de Painel Elétrico',
+      modality: 'Contrato de Serviço',
+      contractId: 'ctr-04',
+      status: 'Em triagem',
+      priority: 'Média',
+      origin: 'WhatsApp',
+      openedAt: localDate(0),
+      deadline: localDate(8),
+      value: 2700,
+      location: 'Linha de ração 2 — Jundiaí/SP',
+      description:
+        'Controlador da aeração reiniciando sozinho durante a operação das linhas de ração.',
+      internalNotes: 'Triagem remota antes de definir visita.',
+      assetId: 'ast-012',
+      validationPending: false,
+      history: history('060', [[0, 9, 'foi aberta e entrou em triagem remota', 'Marina C.']]),
+    },
+    {
       id: 'OS-2024-058',
       clientId: 'cli-01',
       type: 'Instalação de Sensores',
@@ -1987,6 +2223,108 @@ export const exampleData: {
       createdAt: '2024-02-08T14:00:00',
     },
   ],
+  // Base de conhecimento da triagem remota: soluções verificadas de OS
+  // anteriores, por modelo de equipamento + sintoma semelhante.
+  triageSolutions: [
+    {
+      id: 'sol-001',
+      orderNumber: 'OS-2024-031',
+      assetType: 'Sensor de Umidade',
+      model: 'SG4200 6 fios cilíndrico',
+      symptom: 'Sensor de umidade com leitura travada em 0% na entrada do secador.',
+      appliedSolution:
+        'Reencaixe do conector M12 e limpeza da sonda orientada por vídeo; leitura normalizada sem deslocamento.',
+      resolvedRemotely: true,
+      resolvedAt: localDate(-95),
+    },
+    {
+      id: 'sol-002',
+      orderNumber: 'OS-2024-027',
+      assetType: 'Sensor de Umidade',
+      model: 'SG4200 6 fios cilíndrico',
+      symptom: 'Leitura do sensor oscilando durante a secagem do lote.',
+      appliedSolution:
+        'Ajuste de parametrização do filtro de leitura no controlador via acesso remoto; oscilação cessou.',
+      resolvedRemotely: true,
+      resolvedAt: localDate(-120),
+    },
+    {
+      id: 'sol-003',
+      orderNumber: 'OS-2024-019',
+      assetType: 'Sensor de Umidade',
+      model: 'SG4200 6 fios cilíndrico',
+      symptom: 'Sensor com leitura travada em 0% após limpeza do silo.',
+      appliedSolution:
+        'Substituição da sonda em campo — cabo rompido interno; visita técnica com troca de peça.',
+      resolvedRemotely: false,
+      resolvedAt: localDate(-150),
+    },
+    {
+      id: 'sol-004',
+      orderNumber: 'OS-2024-023',
+      assetType: 'Controlador',
+      model: 'CG1300 com Consec 7.1',
+      symptom: 'Controlador reiniciando sozinho durante a operação do secador.',
+      appliedSolution:
+        'Atualização de programa para a versão corrente via acesso remoto; falha corrigida sem visita.',
+      resolvedRemotely: true,
+      resolvedAt: localDate(-75),
+    },
+    {
+      id: 'sol-005',
+      orderNumber: 'OS-2024-014',
+      assetType: 'Controlador',
+      model: 'CG1300 com Consec 7.1',
+      symptom: 'Falha de comunicação Modbus com o supervisório.',
+      appliedSolution:
+        'Reconfiguração do barramento e terminação orientada por telefone; comunicação restabelecida.',
+      resolvedRemotely: true,
+      resolvedAt: localDate(-110),
+    },
+    {
+      id: 'sol-006',
+      orderNumber: 'OS-2024-011',
+      assetType: 'Controlador',
+      model: 'CG1300 com Consec 7.1',
+      symptom: 'Controlador não liga após queda de energia.',
+      appliedSolution: 'Fonte de alimentação queimada; troca em campo com peça de reposição.',
+      resolvedRemotely: false,
+      resolvedAt: localDate(-140),
+    },
+    {
+      id: 'sol-007',
+      orderNumber: 'OS-2024-035',
+      assetType: 'Painel Elétrico',
+      model: 'CCM-250 Redundante',
+      symptom: 'Falha intermitente no CCM com desarme aleatório de proteções.',
+      appliedSolution:
+        'Reaperto de bornes e inspeção térmica em visita programada; pontos de aquecimento corrigidos.',
+      resolvedRemotely: false,
+      resolvedAt: localDate(-90),
+    },
+    {
+      id: 'sol-008',
+      orderNumber: 'OS-2024-022',
+      assetType: 'Painel Elétrico',
+      model: 'CCM-250 Redundante',
+      symptom: 'Disjuntor geral desarmou após pico da bomba principal.',
+      appliedSolution:
+        'Rearme orientado por telefone após checagem de temperatura e odor; operação normalizada sem visita.',
+      resolvedRemotely: true,
+      resolvedAt: localDate(-100),
+    },
+    {
+      id: 'sol-009',
+      orderNumber: 'OS-2024-016',
+      assetType: 'Supervisório',
+      model: 'SC-200 Telemetria',
+      symptom: 'Telemetria offline para todos os pontos da ETA.',
+      appliedSolution:
+        'Reinício do serviço de telemetria com supervisão remota e validação de firewall; online em 40 minutos.',
+      resolvedRemotely: true,
+      resolvedAt: localDate(-85),
+    },
+  ],
   team: [
     // Internos — Sul e Sudeste
     {
@@ -2494,6 +2832,22 @@ export const exampleData: {
         { priority: 'Baixa', firstResponseHours: 48, resolutionHours: 120 },
       ],
       createdAt: localDate(-40),
+    },
+    {
+      id: 'ctr-04',
+      clientId: 'cli-06',
+      plantIds: ['plt-009'],
+      startsAt: localDate(-60),
+      endsAt: localDate(300),
+      monthlyValue: 2700,
+      preventiveVisitsPerYear: 4,
+      sla: [
+        { priority: 'Crítica', firstResponseHours: 4, resolutionHours: 12 },
+        { priority: 'Alta', firstResponseHours: 8, resolutionHours: 24 },
+        { priority: 'Média', firstResponseHours: 16, resolutionHours: 48 },
+        { priority: 'Baixa', firstResponseHours: 32, resolutionHours: 96 },
+      ],
+      createdAt: localDate(-60),
     },
   ],
 }
