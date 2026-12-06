@@ -257,6 +257,15 @@ export function OfflineExecutionPanel({ orderId }: { orderId: string }) {
           `Causa raiz: ${rootCause}${rootCauseNote.trim() ? ` — ${rootCauseNote.trim()}` : ''}. ` +
           `Solução aplicada: ${solution}${solutionNote.trim() ? ` — ${solutionNote.trim()}` : ''}.`,
       })
+      // Registro de execução: ao sincronizar, chama orderService.registerExecution
+      // (a OS vai para "Em conferência" — nada muda no fluxo dos 12 status).
+      await handleSave('checkin-execucao', 'checkin', 'Registro de execução', {
+        rootCause,
+        rootCauseNote: rootCauseNote.trim(),
+        solution,
+        solutionNote: solutionNote.trim(),
+        stepsCompleted: completedSteps.length,
+      })
     })()
   }
 
@@ -570,13 +579,7 @@ export function OfflineExecutionPanel({ orderId }: { orderId: string }) {
           <Button
             type="button"
             className="w-full sm:w-auto"
-            disabled={
-              saving !== null ||
-              !rootCause.trim() ||
-              !solution.trim() ||
-              !orderPhotos.antes.savedAt ||
-              !orderPhotos.depois.savedAt
-            }
+            disabled={saving !== null}
             onClick={handleCompleteExecution}
           >
             {saving !== null ? (

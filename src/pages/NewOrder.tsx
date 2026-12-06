@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { clientService } from '@/services/clientService'
 import { OrderClientAutocomplete, type SuggestedClientData } from '@/pages/OrderClientAutocomplete'
 import { SuggestedRegistrationPanel } from '@/pages/OrderSuggestedRegistration'
 import { ServiceFieldsCard } from '@/pages/NewOrderServiceFields'
@@ -267,6 +268,18 @@ export default function NewOrder() {
             )}
           </CardContent>
         </Card>
+
+        {pendingRegistration && !applied && (
+          <SuggestedRegistrationPanel
+            registration={pendingRegistration}
+            onApproved={(data) => {
+              setApplied(data)
+              setClientSearch(data.clientName)
+              setPendingRegistration(undefined)
+            }}
+            onDiscard={() => setPendingRegistration(undefined)}
+          />
+        )}
 
         <ServiceFieldsCard
           applied={applied}

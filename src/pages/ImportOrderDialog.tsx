@@ -14,6 +14,8 @@ import {
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { SuggestedRegistrationPanel } from '@/pages/OrderSuggestedRegistration'
+import type { SuggestedClientData } from '@/services/clientService'
 import {
   Dialog,
   DialogContent,
@@ -44,6 +46,10 @@ export function ImportOrderDialog({ open, onOpenChange, onApprove }: ImportOrder
   const [fileName, setFileName] = useState('')
   const [extracting, setExtracting] = useState(false)
   const [extractionNotice, setExtractionNotice] = useState('')
+  /** Cadastro do cliente (e planta) APROVADO no painel de revisão. */
+  const [approvedClient, setApprovedClient] = useState<SuggestedClientData | undefined>(undefined)
+  /** Sugestão de cadastro descartada: segue sem gravar cliente novo. */
+  const [registrationDiscarded, setRegistrationDiscarded] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const analysis = useMemo(() => {
@@ -55,11 +61,18 @@ export function ImportOrderDialog({ open, onOpenChange, onApprove }: ImportOrder
 
   const parsed = analysis?.parsed
 
+  /** Aprovação do cadastro sugerido ainda pendente no painel de revisão? */
+  const registrationPending = Boolean(
+    analysis?.draft.suggestedRegistration && !approvedClient && !registrationDiscarded,
+  )
+
   function reset() {
     setRawText('')
     setAnalyzed(false)
     setFileName('')
     setExtractionNotice('')
+    setApprovedClient(undefined)
+    setRegistrationDiscarded(false)
   }
 
   async function handleFile(event: React.ChangeEvent<HTMLInputElement>) {
@@ -93,7 +106,14 @@ export function ImportOrderDialog({ open, onOpenChange, onApprove }: ImportOrder
 
   function handleApprove() {
     if (!analysis) return
-    onApprove(analysis.draft)
+    // Cadastro aprovado no painel de revisão prevalece sobre a sugestão bruta.
+    // Descartado ou pendente, a sugestão NÃO segue adiante: sem aprovação não
+    // há gravação de cliente/planta em nenhum outro ponto do fluxo.
+    onApprove({
+      ...analysis.draft,
+      appliedClient: approvedClient ?? analysis.draft.appliedClient,
+      suggestedRegistration: approvedClient ? undefined : analysis.draft.suggestedRegistration,
+    })
     reset()
     onOpenChange(false)
   }
@@ -169,6 +189,8 @@ export function ImportOrderDialog({ open, onOpenChange, onApprove }: ImportOrder
               onChange={(event) => {
                 setRawText(event.target.value)
                 setAnalyzed(false)
+                setApprovedClient(undefined)
+                setRegistrationDiscarded(false)
               }}
               placeholder="Cole aqui o texto completo do relatório de serviço…"
               rows={10}
@@ -267,6 +289,20 @@ export function ImportOrderDialog({ open, onOpenChange, onApprove }: ImportOrder
           )}
         </div>
 
+        {analysis?.draft.suggestedRegistration && !registrationDiscarded && (
+          <SuggestedRegistrationPanel
+            registration={analysis.draft.suggestedRegistration}
+            onApproved={(data) => setApprovedClient(data)}
+            onDiscard={() => setRegistrationDiscarded(true)}
+          />
+        )}
+        {registrationDiscarded && (
+          <p role="status" className="text-xs text-amber-700">
+            Sugestão de cadastro descartada: a OS seguirá sem cliente novo gravado — selecione o
+            cliente no cadastro depois, no formulário da OS.
+          </p>
+        )}
+
         <DialogFooter className="gap-2">
           <Button
             type="button"
@@ -289,7 +325,7 @@ export function ImportOrderDialog({ open, onOpenChange, onApprove }: ImportOrder
             Analisar texto
           </Button>
           {analyzed && (
-            <Button type="button" onClick={handleApprove}>
+            <Button type="button" disabled={registrationPending} onClick={handleApprove}>
               <Check className="size-4" aria-hidden="true" />
               Aprovar e usar na OS
             </Button>

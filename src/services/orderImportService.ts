@@ -1,4 +1,4 @@
-import type { Priority, ReportActivityType, SEGMENT_OPTIONS } from '@/data/exampleData'
+import { SEGMENT_OPTIONS, type Priority, type ReportActivityType } from '@/data/exampleData'
 import {
   clientService,
   type ClientInput,
