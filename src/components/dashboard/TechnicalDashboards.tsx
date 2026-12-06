@@ -90,7 +90,9 @@ function TechnicianOrderActions({
   actions: DashboardActions
 }) {
   const status = nextStatus(order)
-  const actionable = status === 'Em Execução' || status === 'Concluída'
+  // O técnico só INICIA a execução ("a caminho" → "em execução") — quem encerra
+  // e conclui é o Líder Técnico/Gestor, na conferência dos entregáveis.
+  const actionable = status === 'Em execução'
   if (!actionable || !status) return null
   return (
     <Button

@@ -25,7 +25,7 @@ import { OrderDetailDialog } from '@/pages/OrderDetailDialog'
 import { MODALITY_OPTIONS, PRIORITY_OPTIONS, priorityLabel } from '@/data/exampleData'
 import type { OrderStatus, Priority, ServiceModality } from '@/data/exampleData'
 import { ORDER_STATUS_OPTIONS } from '@/services/orderLifecycle'
-import type { Technician } from '@/services/teamService'
+import type { TeamMemberView } from '@/services/teamService'
 import { orderService, type ServiceOrder } from '@/services/orderService'
 import { clientService, type Client } from '@/services/clientService'
 import { teamService } from '@/services/teamService'
@@ -75,7 +75,7 @@ export default function OrdersPage() {
   const [clientFilter, setClientFilter] = useState<'todos' | string>('todos')
   const [technicianFilter, setTechnicianFilter] = useState<'todos' | string>('todos')
   const [clients, setClients] = useState<Client[]>([])
-  const [technicians, setTechnicians] = useState<Technician[]>([])
+  const [technicians, setTechnicians] = useState<TeamMemberView[]>([])
   const [importOpen, setImportOpen] = useState(false)
   const [detailOrderId, setDetailOrderId] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
@@ -91,7 +91,7 @@ export default function OrdersPage() {
       try {
         const [result, clientList] = await Promise.all([
           orderService.list(),
-          clientService.list().catch(() => [] as Client[]),
+          Promise.resolve(clientService.list()).catch(() => [] as Client[]),
         ])
         if (active) {
           setOrders(result)

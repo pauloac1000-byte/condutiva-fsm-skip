@@ -15,6 +15,10 @@ import {
   type SimulatedUser,
 } from '@/services/sessionService'
 import { teamService, type Technician } from '@/services/teamService'
+import {
+  CLOSED_STATUSES as LIFECYCLE_CLOSED,
+  ORDER_STATUS_OPTIONS,
+} from '@/services/orderLifecycle'
 
 export type DashboardPeriod = 7 | 30 | 90
 export type MetricFormat = 'number' | 'currency' | 'percent' | 'days'
@@ -103,7 +107,7 @@ export interface DashboardData {
   }
 }
 
-const CLOSED_STATUSES: OrderStatus[] = ['Concluída', 'Cancelada']
+const CLOSED_STATUSES: OrderStatus[] = LIFECYCLE_CLOSED
 const PRIORITY_WEIGHT: Record<Priority, number> = { Baixa: 1, Média: 2, Alta: 3, Crítica: 4 }
 
 function parseDate(value: string): Date {
@@ -335,14 +339,7 @@ export const dashboardService = {
         bucket.revenue = 0
       })
     }
-    const statusLabels: OrderStatus[] = [
-      'Aberta',
-      'Agendada',
-      'Em Execução',
-      'Aguardando Peça',
-      'Concluída',
-      'Cancelada',
-    ]
+    const statusLabels: OrderStatus[] = ORDER_STATUS_OPTIONS
     const serviceLabels = [
       'Instalação de Sensores',
       'Comissionamento de Automação',
@@ -412,7 +409,7 @@ export const dashboardService = {
         {
           id: 'running',
           label: 'Em Execução',
-          value: orders.filter((order) => order.status === 'Em Execução').length,
+          value: orders.filter((order) => order.status === 'Em execução').length,
           format: 'number',
           hint: 'em campo agora',
           tone: 'primary',
@@ -428,7 +425,7 @@ export const dashboardService = {
         {
           id: 'parts',
           label: 'Peças Pendentes',
-          value: orders.filter((order) => order.status === 'Aguardando Peça').length,
+          value: orders.filter((order) => order.status === 'Aguardando peça').length,
           format: 'number',
           hint: 'aguardando material',
           tone: 'warning',
@@ -536,7 +533,7 @@ export const dashboardService = {
       attentionOrders: sortedQueue
         .filter(
           (order) =>
-            isLate(order) || order.priority === 'Crítica' || order.status === 'Aguardando Peça',
+            isLate(order) || order.priority === 'Crítica' || order.status === 'Aguardando peça',
         )
         .slice(0, 6)
         .map((order) => enrichOrder(order, clients, technicians, access)),

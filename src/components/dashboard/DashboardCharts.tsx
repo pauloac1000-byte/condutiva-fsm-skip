@@ -13,16 +13,11 @@ import {
 
 import { EmptyState, SectionCard, formatCurrency } from '@/components/dashboard/DashboardPrimitives'
 import { cn } from '@/lib/utils'
+import { STATUS_CHART_COLORS } from '@/services/orderLifecycle'
 import type { DashboardData } from '@/services/dashboardService'
 
-const STATUS_COLORS: Record<string, string> = {
-  Aberta: '#6B6B6B',
-  Agendada: '#111311',
-  'Em Execução': '#B9D232',
-  'Aguardando Peça': '#E0A100',
-  Concluída: '#2E7D32',
-  Cancelada: '#A9ACA2',
-}
+// Cores por status vêm do ciclo de vida (12 status) — fonte única no orderLifecycle.
+const STATUS_COLORS: Record<string, string> = STATUS_CHART_COLORS
 const SERIES_COLORS = ['#B9D232', '#4D7C0F', '#111311', '#E0A100', '#2E7D32', '#C62828']
 
 const tooltipStyle = {

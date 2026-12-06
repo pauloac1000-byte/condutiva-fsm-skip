@@ -1073,7 +1073,7 @@ export const exampleData: {
       clientId: 'cli-03',
       type: 'Manutenção de Painel Elétrico',
       modality: 'Atendimento Técnico',
-      status: 'Em Execução',
+      status: 'Em execução',
       priority: 'Crítica',
       origin: 'Telefone',
       technicianId: 'tec-03',
@@ -1305,7 +1305,7 @@ export const exampleData: {
       validationPending: false,
       history: history('051', [
         [-6, 9, 'foi aberta', 'Paula N.'],
-        [0, 7, 'avançou para Em Execução', 'Camila D.'],
+        [0, 7, 'avançou para Em execução', 'Camila D.'],
       ]),
     },
     {
@@ -1385,7 +1385,7 @@ export const exampleData: {
       type: 'Calibração',
       modality: 'Serviços Extras',
       proposalDeadline: localDate(5),
-      status: 'Aguardando Peça',
+      status: 'Aguardando peça',
       priority: 'Média',
       origin: 'WhatsApp',
       technicianId: 'tec-02',
@@ -1400,7 +1400,7 @@ export const exampleData: {
       validationPending: false,
       history: history('055', [
         [-6, 13, 'foi aberta', 'Paula N.'],
-        [-1, 11, 'avançou para Aguardando Peça', 'Aline F.'],
+        [-1, 11, 'avançou para Aguardando peça', 'Aline F.'],
       ]),
     },
     {
