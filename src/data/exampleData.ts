@@ -46,6 +46,16 @@ export interface SimulatedUser {
 
 export type ClientSegment = 'Concreto' | 'Ração' | 'Cimento' | 'Química' | 'Mineração' | 'Agro'
 
+/** Segmentos atendidos pela Condutiva (opções do formulário de cliente). */
+export const SEGMENT_OPTIONS: ClientSegment[] = [
+  'Concreto',
+  'Ração',
+  'Cimento',
+  'Química',
+  'Mineração',
+  'Agro',
+]
+
 export interface Client {
   id: string
   /** Razão social. */

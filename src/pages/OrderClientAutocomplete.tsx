@@ -184,7 +184,7 @@ export function OrderClientAutocomplete({
     if (!open) return
     listRef.current
       ?.querySelectorAll('[data-suggestion-item]')
-      [highlighted]?.scrollIntoView({ block: 'nearest' })
+      ?.[highlighted]?.scrollIntoView({ block: 'nearest' })
   }, [highlighted, open])
 
   const pendingFields = useMemo(() => {

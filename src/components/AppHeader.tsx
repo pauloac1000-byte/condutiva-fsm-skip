@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import {
   Bell,
   Check,
   CheckCheck,
   ChevronDown,
   CircleAlert,
+  FilePlus2,
   Menu,
   ShieldCheck,
   UserRound,
@@ -41,6 +43,7 @@ interface AppHeaderProps {
 
 export function AppHeader({ onOpenMenu, alertsVersion, onAlertsChanged }: AppHeaderProps) {
   const { profile, user, period, setPeriod, setProfile, loading } = useProfile()
+  const location = useLocation()
   const { toast } = useToast()
   const [profiles, setProfiles] = useState<SimulatedUser[]>([])
   const [alerts, setAlerts] = useState<OperationalAlert[]>([])
@@ -154,6 +157,19 @@ export function AppHeader({ onOpenMenu, alertsVersion, onAlertsChanged }: AppHea
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
+          {(profile === 'gestor' || profile === 'comercial') &&
+            location.pathname !== '/ordens/nova' && (
+              <Button
+                asChild
+                className="hidden min-h-9 gap-1.5 px-3 text-xs font-semibold md:inline-flex"
+              >
+                <Link to="/ordens/nova">
+                  <FilePlus2 className="size-4" aria-hidden="true" />
+                  Nova OS
+                </Link>
+              </Button>
+            )}
+
           {profile !== 'tecnico' && profile !== 'parceiro' && (
             <div
               className="hidden rounded-lg border border-border bg-card p-1 md:flex"

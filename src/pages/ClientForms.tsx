@@ -359,7 +359,7 @@ export function PlantFormDialog({
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const firstFieldRef = useRef<HTMLSelectElement>(null)
+  const firstFieldRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (open) {

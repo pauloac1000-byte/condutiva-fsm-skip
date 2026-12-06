@@ -15,6 +15,7 @@ import {
   stripFinancial,
   type AccessContext,
 } from '@/services/accessControl'
+import { ValidationError, clientService, type SuggestedClientData } from '@/services/clientService'
 import { cloneValue, simulateLatency, todayKey } from '@/services/serviceUtils'
 
 export type { OrderStatus, Priority, ServiceOrder }
@@ -23,6 +24,15 @@ export interface OrderFilters {
   technicianId?: string
   statuses?: OrderStatus[]
   validationPending?: boolean
+}
+
+/** Entrada da abertura manual de OS com os dados do cliente JÁ APROVADOS. */
+export interface CreateManualOrderInput {
+  type: ServiceType
+  description: string
+  value?: number
+  /** Dados aprovados no painel "Aprovar dados sugeridos" do autocomplete. */
+  approvedClient: SuggestedClientData
 }
 
 function findVisibleOrder(id: string, context: AccessContext): ServiceOrder {
@@ -154,6 +164,80 @@ export const orderService = {
     requireOrderMutation(context, order, 'aprovar a execução de')
     order.validationPending = false
     appendHistory(order, 'teve a execução do parceiro aprovada', author)
+    return stripFinancial(cloneValue(order), context)
+  },
+
+  /**
+   * Abre uma OS manualmente, gravando nela os dados do cliente e da planta
+   * JÁ APROVADOS no painel "Aprovar dados sugeridos" do autocomplete.
+   * A gravação só acontece aqui — depois da aprovação explícita de quem
+   * elabora o cadastro (Gestor ou Comercial).
+   */
+  async createManual(input: CreateManualOrderInput): Promise<ServiceOrder> {
+    await simulateLatency()
+    const context = currentAccessContext()
+    if (context.profile !== 'gestor' && context.profile !== 'comercial') {
+      throw new PermissionDeniedError(
+        'Apenas o Gestor ou o Comercial pode abrir uma ordem de serviço.',
+      )
+    }
+    if (!input.approvedClient) {
+      throw new ValidationError(
+        'Aprove os dados do cliente no painel de revisão antes de gravar a OS.',
+      )
+    }
+
+    const approved = input.approvedClient
+    const client = clientService.findById(approved.clientId)
+    const plant =
+      approved.plantId && client
+        ? clientService.plantsByClient(client.id).find((p) => p.id === approved.plantId)
+        : undefined
+
+    const today = todayKey()
+    const deadline = new Date()
+    deadline.setHours(12, 0, 0, 0)
+    deadline.setDate(deadline.getDate() + 15)
+    const deadlineKey = [
+      deadline.getFullYear(),
+      String(deadline.getMonth() + 1).padStart(2, '0'),
+      String(deadline.getDate()).padStart(2, '0'),
+    ].join('-')
+
+    const orderId = nextOrderId()
+    const order: ServiceOrder = {
+      id: orderId,
+      clientId: client?.id ?? '',
+      type: input.type,
+      status: 'Aberta',
+      priority: 'Média',
+      openedAt: today,
+      deadline: deadlineKey,
+      value: input.value ?? 0,
+      location: plant
+        ? `${plant.city}/${plant.state}`
+        : client
+          ? `${client.city}/${client.state}`
+          : 'Local a definir',
+      clientName: approved.clientName,
+      clientCnpj: approved.cnpj,
+      clientErpCode: approved.erpCode,
+      plantId: approved.plantId,
+      plantName: approved.plantName,
+      plantAddress: approved.plantAddress,
+      description: input.description,
+      internalNotes: `Cliente e planta aprovados no cadastro por ${context.userName}.`,
+      validationPending: false,
+      history: [
+        {
+          id: `${orderId}-H1`,
+          date: new Date().toISOString(),
+          event: 'foi aberta com os dados do cliente aprovados no cadastro',
+          author: context.userName,
+        },
+      ],
+    }
+    exampleData.orders.push(order)
     return stripFinancial(cloneValue(order), context)
   },
 

@@ -6,6 +6,7 @@ import Layout from '@/components/Layout'
 import { ProfileProvider } from '@/contexts/ProfileContext'
 import ClientsPage from '@/pages/Clients'
 import Index from '@/pages/Index'
+import NewOrder from '@/pages/NewOrder'
 
 export default function App() {
   const [dataVersion, setDataVersion] = useState(0)
@@ -40,6 +41,14 @@ export default function App() {
             element={
               <Layout alertsVersion={dataVersion} onAlertsChanged={refreshData}>
                 <ClientsPage onDataChanged={refreshData} />
+              </Layout>
+            }
+          />
+          <Route
+            path="/ordens/nova"
+            element={
+              <Layout alertsVersion={dataVersion} onAlertsChanged={refreshData}>
+                <NewOrder />
               </Layout>
             }
           />
