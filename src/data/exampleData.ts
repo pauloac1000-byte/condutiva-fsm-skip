@@ -383,6 +383,71 @@ export interface UsedPartItem {
   quantity: number
 }
 
+/* ------------------------------------------------------------------ */
+/* Relatório de serviço (RS)                                           */
+/* ------------------------------------------------------------------ */
+
+/** Tipo de tempo marcado em cada registro do diário do relatório. */
+export type ReportTimeType = 'deslocamento' | 'integração e espera do cliente' | 'execução'
+
+/** Registro de um dia do diário do relatório (com tipo de tempo marcado). */
+export interface ReportJournalEntry {
+  id: string
+  description: string
+  timeType: ReportTimeType
+}
+
+/** Dia do diário do relatório; exibido como "dd/MM/aaaa (Dia-da-semana)". */
+export interface ReportJournalDay {
+  id: string
+  /** Data do dia, no formato AAAA-MM-DD. */
+  date: string
+  entries: ReportJournalEntry[]
+}
+
+/** Foto/figura do relatório, exibida como "Fig.N: <legenda>". */
+export interface ReportFigure {
+  id: string
+  caption: string
+  /** Imagem (dataURL JPEG quando disponível para embutir no PDF). */
+  dataUrl?: string
+}
+
+/** Estado do Relatório de Serviço na OS. */
+export type ServiceReportStatus = 'rascunho' | 'confirmado' | 'devolvido'
+
+/**
+ * Modelo do Relatório de Serviço (RS): gerado a partir dos registros da OS
+ * ou importado de um relatório feito no Plantec. Confirmado, trava a edição
+ * do técnico; correção só via devolução do Líder Técnico.
+ */
+export interface ServiceReportModel {
+  /** Numeração RS-AAAA-0001 (atribuída na geração/declaração). */
+  number: string
+  title: string
+  clientName: string
+  plantName: string
+  periodStart?: string
+  periodEnd?: string
+  technicianName: string
+  orderNumber: string
+  activities: string[]
+  equipment: string[]
+  journal: ReportJournalDay[]
+  figures: ReportFigure[]
+  clientConsiderations?: string
+  signerName?: string
+  signerRole?: string
+  signatureDataUrl?: string
+  status: ServiceReportStatus
+  confirmedBy?: string
+  confirmedAt?: string
+  /** Justificativa da devolução pelo Líder Técnico (técnico vê em vermelho). */
+  returnReason?: string
+  returnedBy?: string
+  returnedAt?: string
+}
+
 /**
  * Opção de aceite incontestável do cliente: assinatura direta no aparelho
  * (primeira opção, sem internet) ou aceite por e-mail (segunda opção, quando
@@ -537,8 +602,15 @@ export interface ServiceOrder {
    * e-mail com aprovação do Líder). O último registro válido é o aceite.
    */
   acceptanceHistory?: AcceptanceRecord[]
-  /** Pendências abertas na OS (ex.: ressalva do aceite) e suas tratativas. */
+  /** Pendências abertas na OS (ex.: ressalva do aceite) e suas tratativas.
+   */
   pendencies?: OrderPendency[]
+  /**
+   * Relatório de Serviço (RS) da OS: gerado pela OS ou importado do Plantec.
+   * Confirmado, é anexado ao entregável "Relatório de serviço" e trava a
+   * edição; correção somente via devolução do Líder Técnico.
+   */
+  serviceReport?: ServiceReportModel
   /** Resultado da triagem remota, quando a OS passou por ela. */
   remoteTriage?: RemoteTriageRecord
 }
