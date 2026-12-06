@@ -71,7 +71,13 @@ interface RequiredOrderPhoto extends StepPhoto {
   dataUrl: string
 }
 
-export function OfflineExecutionPanel({ orderId }: { orderId: string }) {
+export function OfflineExecutionPanel({
+  orderId,
+  onSynced,
+}: {
+  orderId: string
+  onSynced?: () => void
+}) {
   const { toast } = useToast()
   const { online, pendingCount, pendingItems, syncNow, refreshCount } = useOfflineSync()
   const [bundle, setBundle] = useState<DownloadedOrder | null>(null)
@@ -617,7 +623,10 @@ export function OfflineExecutionPanel({ orderId }: { orderId: string }) {
               className="gap-2"
               disabled={!online || pendingCount === 0}
               onClick={() => {
-                void syncNow()
+                void (async () => {
+                  const result = await syncNow()
+                  if (result.synced > 0) onSynced?.()
+                })()
               }}
             >
               <CloudUpload className="h-4 w-4" aria-hidden />

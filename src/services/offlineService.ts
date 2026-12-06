@@ -16,6 +16,7 @@ import {
   offlineQueue,
   offlinePhotos,
   isOfflineStorageAvailable,
+  SYNC_KIND_LABELS,
   type DownloadedOrder,
   type SyncItemKind,
   type SyncQueueItem,
@@ -31,7 +32,7 @@ import { orderDeliverablesService } from './orderDeliverables'
 
 export type { SyncItemKind, SyncQueueItem, DownloadedOrder }
 
-export { SYNC_KIND_LABELS } from './offlineDb'
+export { SYNC_KIND_LABELS }
 
 /** Perfis que podem baixar OS da semana para o aparelho. */
 export const OFFLINE_DOWNLOAD_PROFILES = ['gestor', 'lider', 'tecnico', 'parceiro'] as const
@@ -392,9 +393,12 @@ async function applySyncItem(item: SyncQueueItem): Promise<boolean> {
     case 'aceite': {
       // Entregáveis: relatório e aceite são chaves fixas; o laudo cai no item
       // do sensor correspondente (laudo:<assetId>) quando conhecido.
-      const targetId =
-        item.kind === 'laudo' ? (laudoItemIdFor(item.orderId) ?? 'laudo:geral') : item.kind
-      await attachIfKnown(item, targetId, String(item.payload.fileName ?? item.payload.text ?? ''))
+      let targetId: string = item.kind
+      if (item.kind === 'laudo') {
+        targetId = (await laudoItemIdFor(item.orderId)) ?? 'laudo:geral'
+      }
+      const evidence = String(item.payload.fileName ?? item.payload.text ?? '')
+      await attachIfKnown(item, targetId, evidence)
       break
     }
     case 'foto': {
