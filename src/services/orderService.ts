@@ -25,6 +25,11 @@ import {
   type AccessContext,
 } from '@/services/accessControl'
 import { ValidationError, clientService, type SuggestedClientData } from '@/services/clientService'
+import {
+  CLOSED_STATUSES,
+  DELIVERABLE_GATED_STATUSES,
+  STATUS_CHART_COLORS,
+} from '@/services/orderLifecycle'
 import { notifyNewProposalOrder } from '@/services/alertService'
 import { cloneValue, simulateLatency, todayKey } from '@/services/serviceUtils'
 
@@ -57,9 +62,52 @@ export interface OrderProposalInfo {
 
 export interface OrderFilters {
   technicianId?: string
+  clientId?: string
   statuses?: OrderStatus[]
   validationPending?: boolean
   modality?: ServiceModality
+}
+
+/**
+ * Entradas obrigatórias do relatório de serviço (regra do prompt 21):
+ * toda OS precisa destas evidências conferidas antes de ser concluída;
+ * com calibração na OS, soma-se o laudo de calibração por sensor.
+ */
+export const REQUIRED_DELIVERABLES = [
+  { id: 'relatorio-servico', label: 'Relatório de serviço' },
+  { id: 'aceite-cliente', label: 'Evidência de aceite do cliente' },
+  { id: 'laudo-calibracao', label: 'Laudo de calibração por sensor' },
+] as const
+
+export type DeliverableId = (typeof REQUIRED_DELIVERABLES)[number]['id']
+
+/** Estado de conferência dos entregáveis obrigatórios da OS. */
+export interface DeliverableState {
+  id: DeliverableId
+  label: string
+  checked: boolean
+  checkedBy?: string
+  checkedAt?: string
+}
+
+/** Entregáveis exigidos por ESTA OS (laudo de calibração só quando calibra). */
+export function requiredDeliverablesFor(order: ServiceOrder): DeliverableState[] {
+  const needsCalibration =
+    (order.activities?.includes('calibração') ?? false) || Boolean(order.product?.trim())
+  return REQUIRED_DELIVERABLES.filter(
+    (item) => needsCalibration || item.id !== 'laudo-calibracao',
+  ).map((item) => ({
+    id: item.id,
+    label: item.label,
+    checked: Boolean(order.deliverables?.[item.id]?.checked),
+    checkedBy: order.deliverables?.[item.id]?.checkedBy,
+    checkedAt: order.deliverables?.[item.id]?.checkedAt,
+  }))
+}
+
+/** Todos os entregáveis obrigatórios desta OS estão conferidos? */
+export function deliverablesComplete(order: ServiceOrder): boolean {
+  return requiredDeliverablesFor(order).every((item) => item.checked)
 }
 
 /** Entrada da abertura manual de OS com os dados do cliente JÁ APROVADOS. */
@@ -114,6 +162,16 @@ function appendHistory(order: ServiceOrder, event: string, author: string): void
     event,
     author,
   })
+}
+
+const DELIVERABLE_LABELS: Record<string, string> = {
+  'relatorio-servico': 'Relatório de serviço',
+  'aceite-cliente': 'Evidência de aceite do cliente',
+  'laudo-calibracao': 'Laudo de calibração por sensor',
+}
+
+function labelForDeliverable(id: DeliverableId): string {
+  return DELIVERABLE_LABELS[id] ?? id
 }
 
 /**
@@ -175,6 +233,7 @@ export const orderService = {
     const orders = exampleData.orders.filter((order) => {
       if (!canViewOrder(context, order)) return false
       if (filters.technicianId && order.technicianId !== filters.technicianId) return false
+      if (filters.clientId && order.clientId !== filters.clientId) return false
       if (filters.statuses && !filters.statuses.includes(order.status)) return false
       if (filters.modality && order.modality !== filters.modality) return false
       if (
@@ -195,18 +254,87 @@ export const orderService = {
     return orderView(order, context)
   },
 
+  /**
+   * Muda o status da OS registrando no histórico {data, hora, usuário} e a
+   * transição status anterior → novo. Regras:
+   * - os entregáveis obrigatórios são exigidos para ir a "Concluída" ou
+   *   "Faturada" (a conferência ocorre em "Em conferência");
+   * - só o Líder Técnico ou o Gestor concluem (recusa clara para os demais).
+   */
   async updateStatus(id: string, status: OrderStatus, author: string): Promise<ServiceOrder> {
     await simulateLatency()
     const context = currentAccessContext()
     const order = findVisibleOrder(id, context)
     requireOrderMutation(context, order, 'alterar o status de')
+    if (order.status === status) return orderView(order, context)
+    const closing = DELIVERABLE_GATED_STATUSES.includes(status)
+    if (closing) {
+      if (context.profile !== 'gestor' && context.profile !== 'lider') {
+        throw new PermissionDeniedError(
+          'Apenas o Líder Técnico ou o Gestor pode concluir uma ordem de serviço.',
+        )
+      }
+      if (status === 'Faturada' && order.status !== 'Concluída') {
+        throw new ValidationError('Conclua a ordem de serviço antes de faturá-la.')
+      }
+      if (!deliverablesComplete(order)) {
+        const missing = requiredDeliverablesFor(order)
+          .filter((item) => !item.checked)
+          .map((item) => item.label)
+          .join(', ')
+        throw new ValidationError(
+          `Não é possível concluir: entregáveis obrigatórios pendentes de conferência (${missing}). ` +
+            'Marque-os como conferidos na seção Entregáveis da ordem.',
+        )
+      }
+    }
+    const previousStatus = order.status
     order.status = status
     if (status === 'Concluída') {
       order.concludedAt = new Date().toISOString().slice(0, 10)
+      for (const item of requiredDeliverablesFor(order)) {
+        if (!order.deliverables[item.id]) {
+          order.deliverables[item.id] = { checked: false }
+        }
+      }
     } else if (order.concludedAt) {
       order.concludedAt = undefined
     }
-    appendHistory(order, `avançou para ${status}`, author)
+    appendHistory(
+      order,
+      `mudou o status de ${previousStatus} para ${status}`,
+      author || context.userName,
+    )
+    return orderView(order, context)
+  },
+
+  /**
+   * Marca (ou desmarca) um entregável obrigatório como conferido. A conferência
+   * é registrada com data, hora e usuário, e o histórico guarda o evento.
+   */
+  async setDeliverableChecked(
+    id: string,
+    deliverableId: DeliverableId,
+    checked: boolean,
+    author: string,
+  ): Promise<ServiceOrder> {
+    await simulateLatency()
+    const context = currentAccessContext()
+    const order = findVisibleOrder(id, context)
+    requireOrderMutation(context, order, 'conferir entregáveis de')
+    const known = REQUIRED_DELIVERABLES.some((item) => item.id === deliverableId)
+    if (!known) throw new ValidationError('Entregável desconhecido.')
+    const deliverable = (order.deliverables ??= {})
+    deliverable[deliverableId] = {
+      checked,
+      checkedBy: checked ? author || context.userName : undefined,
+      checkedAt: checked ? new Date().toISOString() : undefined,
+    }
+    appendHistory(
+      order,
+      `${checked ? 'conferiu' : 'desmarcou'} o entregável "${labelForDeliverable(deliverableId)}"`,
+      author || context.userName,
+    )
     return orderView(order, context)
   },
 
@@ -242,10 +370,15 @@ export const orderService = {
     const context = currentAccessContext()
     const order = findVisibleOrder(id, context)
     requireOrderMutation(context, order, 'registrar execução em')
-    order.status = 'Concluída'
-    order.concludedAt = new Date().toISOString().slice(0, 10)
+    // Quem executa NÃO conclui: a execução registrada vai para "Em conferência"
+    // e a conclusão é do Líder Técnico/Gestor, após conferir os entregáveis.
+    order.status = 'Em conferência'
     order.validationPending = true
-    appendHistory(order, 'registrou execução; aguardando validação do Líder Técnico', author)
+    appendHistory(
+      order,
+      'registrou a execução; ordem enviada para conferência dos entregáveis',
+      author || context.userName,
+    )
     return orderView(order, context)
   },
 

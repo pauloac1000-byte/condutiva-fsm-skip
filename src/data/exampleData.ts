@@ -3,10 +3,16 @@ export type ProfileRole = (typeof PROFILE_ROLES)[number]
 
 export type OrderStatus =
   | 'Aberta'
+  | 'Em triagem'
   | 'Agendada'
-  | 'Em Execução'
-  | 'Aguardando Peça'
+  | 'A caminho'
+  | 'Em execução'
+  | 'Aguardando peça'
+  | 'Aguardando entregáveis'
+  | 'Em conferência'
+  | 'Devolvida para correção'
   | 'Concluída'
+  | 'Faturada'
   | 'Cancelada'
 export type Priority = 'Baixa' | 'Média' | 'Alta' | 'Crítica'
 export type ServiceType =
@@ -401,6 +407,21 @@ export interface ServiceOrder {
   internalNotes: string
   validationPending: boolean
   history: HistoryEntry[]
+  /**
+   * Conferência dos entregáveis obrigatórios (relatório de serviço, aceite do
+   * cliente e laudo de calibração por sensor quando a OS tem calibração).
+   * A conferência é pré-requisito para concluir a OS.
+   */
+  deliverables?: Partial<
+    Record<
+      'relatorio-servico' | 'aceite-cliente' | 'laudo-calibracao',
+      {
+        checked: boolean
+        checkedBy?: string
+        checkedAt?: string
+      }
+    >
+  >
 }
 
 export interface Proposal {
@@ -1067,7 +1088,7 @@ export const exampleData: {
       validationPending: false,
       history: history('043', [
         [-5, 8, 'foi aberta', 'Renato A.'],
-        [0, 8, 'avançou para Em Execução', 'Diego M.'],
+        [0, 8, 'avançou para Em execução', 'Diego M.'],
       ]),
     },
     {
@@ -1075,7 +1096,7 @@ export const exampleData: {
       clientId: 'cli-04',
       type: 'Calibração',
       modality: 'Garantia',
-      status: 'Aguardando Peça',
+      status: 'Aguardando entregáveis',
       priority: 'Alta',
       origin: 'E-mail',
       technicianId: 'tec-04',
@@ -1088,9 +1109,14 @@ export const exampleData: {
       internalNotes: 'Sonda SU-400 reservada no estoque central.',
       assetId: 'ast-007',
       validationPending: false,
+      deliverables: {
+        'relatorio-servico': { checked: false },
+        'aceite-cliente': { checked: false },
+        'laudo-calibracao': { checked: false },
+      },
       history: history('044', [
         [-8, 11, 'foi aberta', 'Paula N.'],
-        [-2, 16, 'avançou para Aguardando Peça', 'Fernanda R.'],
+        [-2, 16, 'avançou para Aguardando entregáveis', 'Fernanda R.'],
       ]),
     },
     {
@@ -1113,9 +1139,21 @@ export const exampleData: {
       internalNotes: 'Laudo enviado ao contato técnico.',
       assetId: 'ast-016',
       validationPending: false,
+      deliverables: {
+        'relatorio-servico': {
+          checked: true,
+          checkedBy: 'Carlos M.',
+          checkedAt: `${localDate(-3)}T17:00:00`,
+        },
+        'aceite-cliente': {
+          checked: true,
+          checkedBy: 'Carlos M.',
+          checkedAt: `${localDate(-3)}T17:05:00`,
+        },
+      },
       history: history('045', [
         [-7, 9, 'foi aberta', 'Paula N.'],
-        [-4, 8, 'avançou para Em Execução', 'Carlos M.'],
+        [-4, 8, 'avançou para Em execução', 'Carlos M.'],
         [-3, 17, 'foi concluída', 'Carlos M.'],
       ]),
     },
@@ -1138,6 +1176,18 @@ export const exampleData: {
       internalNotes: 'Conclusão com um dia de atraso por liberação da planta.',
       assetId: 'ast-008',
       validationPending: false,
+      deliverables: {
+        'relatorio-servico': {
+          checked: true,
+          checkedBy: 'Diego M.',
+          checkedAt: `${localDate(-10)}T18:00:00`,
+        },
+        'aceite-cliente': {
+          checked: true,
+          checkedBy: 'Diego M.',
+          checkedAt: `${localDate(-10)}T18:05:00`,
+        },
+      },
       history: history('046', [
         [-16, 13, 'foi aberta', 'Renato A.'],
         [-10, 18, 'foi concluída', 'Diego M.'],
