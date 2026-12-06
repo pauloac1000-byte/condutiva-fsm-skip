@@ -355,6 +355,29 @@ export interface AdditionalItem {
   decidedAt?: string
 }
 
+/** Estado de um item do quadro de entregáveis da OS. */
+export type DeliverableItemStatus = 'Pendente' | 'Anexado' | 'Validado' | 'Devolvido'
+
+/** Item do quadro de entregáveis, persistido na própria OS. */
+export interface DeliverableItemState {
+  status: DeliverableItemStatus
+  attachedBy?: string
+  attachedAt?: string
+  validatedBy?: string
+  validatedAt?: string
+  /** Justificativa da devolução (o técnico vê em vermelho o motivo). */
+  returnReason?: string
+  returnedBy?: string
+  returnedAt?: string
+}
+
+/** Peça usada na execução da OS, registrada antes do envio para conferência. */
+export interface UsedPartItem {
+  id: string
+  name: string
+  quantity: number
+}
+
 export interface ServiceOrder {
   id: string
   clientId: string
@@ -422,6 +445,18 @@ export interface ServiceOrder {
       }
     >
   >
+  /**
+   * Quadro de entregáveis da OS: relatório de serviço e evidência de aceite
+   * sempre; um laudo por sensor calibrado quando a OS tem calibração. Cada
+   * item tem status Pendente, Anexado, Validado ou Devolvido (com motivo).
+   */
+  deliverableItems?: Record<string, DeliverableItemState>
+  /** Peças usadas na execução (registradas antes do envio). */
+  partsUsed?: UsedPartItem[]
+  /** Horas trabalhadas (registradas antes do envio). */
+  workHours?: number
+  /** Passos do checklist já concluídos na execução. */
+  checklistDone?: string[]
   /** Resultado da triagem remota, quando a OS passou por ela. */
   remoteTriage?: RemoteTriageRecord
 }
