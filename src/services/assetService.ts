@@ -39,6 +39,8 @@ export interface AssetView extends Asset {
   clientName: string
   plantName: string
   clientState: string
+  /** Nome legível do controlador ligado (sensores); indefinido quando não há. */
+  controllerName?: string
 }
 
 /** Item da linha do tempo de um ativo: uma ordem de serviço feita nele. */
@@ -110,11 +112,15 @@ function filterByAccess(assets: AssetView[], context: AccessContext): AssetView[
 function enrich(asset: Asset): AssetView {
   const plant = plantById(asset.plantId)
   const client = plant ? exampleData.clients.find((c) => c.id === plant.clientId) : undefined
+  const controller = asset.controllerId
+    ? store.assets.find((a) => a.id === asset.controllerId)
+    : undefined
   return {
     ...cloneValue(asset),
     clientName: client?.name ?? 'Cliente não encontrado',
     plantName: plant?.name ?? 'Planta não encontrada',
     clientState: plant?.state ?? '',
+    controllerName: controller ? `${controller.model} (${controller.serialNumber})` : undefined,
   }
 }
 

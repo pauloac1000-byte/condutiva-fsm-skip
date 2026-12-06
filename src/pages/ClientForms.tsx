@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -58,10 +57,7 @@ const UF_OPTIONS = [
   'TO',
 ]
 
-interface FieldError {
-  message: string
-}
-
+/** Mensagem de erro abaixo de um campo de formulário. */
 function FieldErrorText({ message }: { message?: string }) {
   if (!message) return null
   return (
@@ -325,6 +321,8 @@ export function ClientFormDialog({ open, onOpenChange, onSaved }: ClientFormDial
     </Dialog>
   )
 }
+
+export { FieldErrorText as FieldError }
 
 interface PlantFormDialogProps {
   open: boolean
@@ -629,5 +627,3 @@ export function PlantFormDialog({
     </Dialog>
   )
 }
-
-export type { FieldError }
