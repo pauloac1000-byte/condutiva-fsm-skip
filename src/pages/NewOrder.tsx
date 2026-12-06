@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { OrderClientAutocomplete, type SuggestedClientData } from '@/pages/OrderClientAutocomplete'
+import { SuggestedRegistrationPanel } from '@/pages/OrderSuggestedRegistration'
 import { ServiceFieldsCard } from '@/pages/NewOrderServiceFields'
 import { orderService } from '@/services/orderService'
 import type { ImportedOrderDraft } from '@/services/orderImportService'
@@ -51,6 +52,8 @@ export default function NewOrder() {
   const [value, setValue] = useState('')
   const [saving, setSaving] = useState(false)
   const [errors, setErrors] = useState(EMPTY_ERRORS)
+  const [pendingRegistration, setPendingRegistration] =
+    useState<ImportedOrderDraft['suggestedRegistration']>()
 
   // Pré-preenche o formulário com o rascunho aprovado no diálogo "Importar OS"
   // (nunca grava nada: o operador revisa antes de gravar pela camada de serviços).
@@ -60,6 +63,11 @@ export default function NewOrder() {
     if (draft.appliedClient) {
       setApplied(draft.appliedClient)
       setClientSearch(draft.appliedClient.clientName)
+      setPendingRegistration(undefined)
+    }
+    if (draft.suggestedRegistration) {
+      setPendingRegistration(draft.suggestedRegistration)
+      setClientSearch(draft.suggestedRegistration.client.name)
     }
     if (draft.description) setDescription(draft.description)
     if (draft.priority) setPriority(draft.priority)
@@ -78,7 +86,7 @@ export default function NewOrder() {
     modality !== '' && AGREED_DEADLINE_MODALITIES.includes(modality as ServiceModality)
 
   const canSubmit = Boolean(
-    applied &&
+    (applied || pendingRegistration) &&
     type &&
     description.trim() &&
     modality &&
@@ -118,8 +126,10 @@ export default function NewOrder() {
 
   function validate(): boolean {
     const next = { ...EMPTY_ERRORS }
-    if (!applied) {
-      next.client = 'Busque o cliente no cadastro e aprove os dados sugeridos antes de gravar a OS.'
+    if (!applied && !pendingRegistration) {
+      next.client =
+        'Busque o cliente no cadastro e aprove os dados sugeridos — ou aprove o cadastro ' +
+        'extraído do PDF — antes de gravar a OS.'
     }
     if (!type) next.type = 'Informe o tipo de serviço.'
     if (!description.trim()) next.description = 'Informe a descrição do serviço.'
@@ -147,10 +157,43 @@ export default function NewOrder() {
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
     if (saving) return
-    if (!validate() || !applied) return
+    if (!validate()) return
+    if (!applied && !pendingRegistration) return
     setSaving(true)
     try {
       const numericValue = value.trim() ? Number(value.replace(',', '.')) : undefined
+      // Cliente do PDF ainda sem cadastro: grava cliente e planta (já
+      // revisados no painel abaixo) e aplica os dados criados à OS.
+      let approvedClient = applied
+      if (!approvedClient && pendingRegistration) {
+        const client = await clientService.create({
+          ...pendingRegistration.client,
+          erpCode: pendingRegistration.client.erpCode ?? '',
+          segment: pendingRegistration.client.segment ?? 'Outros',
+        })
+        const plant = await clientService.createPlant({
+          ...pendingRegistration.plant,
+          clientId: client.id,
+          accessHours: pendingRegistration.plant.accessHours ?? '',
+          securityRequirements: pendingRegistration.plant.securityRequirements ?? '',
+        })
+        approvedClient = {
+          clientId: client.id,
+          clientName: client.name,
+          cnpj: client.cnpj,
+          erpCode: client.erpCode,
+          segment: client.segment,
+          contact: client.contact,
+          phone: client.phone,
+          plantId: plant.id,
+          plantName: plant.name,
+          plantAddress: plant.address,
+          plantCity: plant.city,
+          plantState: plant.state,
+          accessHours: plant.accessHours,
+          securityRequirements: plant.securityRequirements,
+        }
+      }
       const order = await orderService.createManual({
         type: type as ServiceType,
         description: description.trim(),
@@ -164,7 +207,7 @@ export default function NewOrder() {
         product: product.trim() || undefined,
         priority,
         origin,
-        approvedClient: applied,
+        approvedClient: approvedClient!,
       })
       toast({
         title: `Ordem ${order.id} criada com os dados do cliente aprovados.`,

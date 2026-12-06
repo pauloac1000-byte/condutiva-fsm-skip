@@ -1,5 +1,10 @@
-import type { Priority, ReportActivityType } from '@/data/exampleData'
-import { clientService, type SuggestedClientData } from '@/services/clientService'
+import type { Priority, ReportActivityType, SEGMENT_OPTIONS } from '@/data/exampleData'
+import {
+  clientService,
+  type ClientInput,
+  type PlantInput,
+  type SuggestedClientData,
+} from '@/services/clientService'
 import { assetService, type Asset } from '@/services/assetService'
 import type { Plant, Client } from '@/services/clientService'
 import type { ParsedOrder } from '@/services/orderImportParser'
@@ -20,9 +25,24 @@ export interface ImportMatch {
   assetUnmatched: string[]
 }
 
+/** Proposta de cadastro de cliente (e planta) extraída do PDF importado. */
+export interface SuggestedRegistration {
+  client: Omit<ClientInput, 'erpCode' | 'segment'> & { erpCode?: string; segment?: string }
+  plant: Omit<PlantInput, 'clientId' | 'accessHours' | 'securityRequirements'> & {
+    accessHours?: string
+    securityRequirements?: string
+  }
+}
+
 /** Rascunho aprovado no painel de importação, enviado ao formulário de OS. */
 export interface ImportedOrderDraft {
   appliedClient?: SuggestedClientData
+  /**
+   * Cadastro proposto quando o cliente/planta do PDF não existe no sistema.
+   * NADA é gravado automaticamente: o NewOrder mostra o painel de revisão e
+   * só grava o cliente/planta quando o operador aprovar lá.
+   */
+  suggestedRegistration?: SuggestedRegistration
   /** Nome do solicitante quando NÃO casou com o cadastro (só informativo). */
   clientNotFoundName?: string
   plantNotFoundName?: string
@@ -165,6 +185,43 @@ export function suggestedClientFrom(match: ImportMatch): SuggestedClientData | u
   }
 }
 
+/**
+ * Proposta de CADASTRO (cliente + planta) pré-preenchida com os dados
+ * extraídos do PDF — usada quando o cliente ainda não existe no sistema.
+ * Só vira gravação depois da aprovação no painel de revisão do NewOrder.
+ */
+export function suggestedRegistrationFrom(
+  parsed: ParsedOrder,
+  match: ImportMatch,
+): SuggestedRegistration | undefined {
+  if (match.clientMatch || !parsed.clientName) return undefined
+  const segment = SEGMENT_OPTIONS.includes(parsed.segment as never) ? parsed.segment : undefined
+  const client = {
+    name: parsed.clientName,
+    cnpj: parsed.cnpj ? formatCnpjDigits(parsed.cnpj) : '',
+    segment,
+    city: parsed.city,
+    state: parsed.state,
+    contact: parsed.contactName,
+    phone: parsed.phone,
+  }
+  const plant = {
+    name: parsed.plantName ?? parsed.clientName,
+    address: [parsed.plantAddress, parsed.plantNeighborhood].filter(Boolean).join(', '),
+    city: parsed.city,
+    state: parsed.state,
+    cep: parsed.cep,
+    accessHours: parsed.accessHours,
+  }
+  return { client, plant }
+}
+
+function formatCnpjDigits(cnpj: string): string {
+  const digits = cnpj.replace(/\D/g, '')
+  if (digits.length !== 14) return cnpj
+  return digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')
+}
+
 /** Rascunho completo do painel de aprovação, para alimentar o formulário de OS. */
 export function draftFromImport(parsed: ParsedOrder, match: ImportMatch): ImportedOrderDraft {
   const sectionsForActivities = [
@@ -177,6 +234,7 @@ export function draftFromImport(parsed: ParsedOrder, match: ImportMatch): Import
     .join('\n')
   return {
     appliedClient: suggestedClientFrom(match),
+    suggestedRegistration: suggestedRegistrationFrom(parsed, match),
     clientNotFoundName: match.clientMatch ? undefined : parsed.clientName,
     plantNotFoundName: match.plantMatch ? undefined : parsed.plantName,
     description: parsed.description,

@@ -1,11 +1,15 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { extractPdfText } from '@/services/pdfTextExtractor'
 import {
   AlertTriangle,
   Check,
   ClipboardPaste,
   FileText,
+  Loader2,
   PackageSearch,
+  Paperclip,
   Sparkles,
+  Upload,
   X,
 } from 'lucide-react'
 
@@ -37,6 +41,10 @@ interface ImportOrderDialogProps {
 export function ImportOrderDialog({ open, onOpenChange, onApprove }: ImportOrderDialogProps) {
   const [rawText, setRawText] = useState('')
   const [analyzed, setAnalyzed] = useState(false)
+  const [fileName, setFileName] = useState('')
+  const [extracting, setExtracting] = useState(false)
+  const [extractionNotice, setExtractionNotice] = useState('')
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const analysis = useMemo(() => {
     if (!analyzed) return null
@@ -50,6 +58,37 @@ export function ImportOrderDialog({ open, onOpenChange, onApprove }: ImportOrder
   function reset() {
     setRawText('')
     setAnalyzed(false)
+    setFileName('')
+    setExtractionNotice('')
+  }
+
+  async function handleFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setFileName(file.name)
+    setExtractionNotice('')
+    setExtracting(true)
+    try {
+      const extraction = await extractPdfText(file)
+      if (extraction.scanned) {
+        setRawText('')
+        setAnalyzed(false)
+        setExtractionNotice(
+          'Não foi possível extrair texto deste PDF — ele parece ser uma imagem (digitalizado). ' +
+            'Cole o texto do relatório no campo abaixo para importar os dados.',
+        )
+        return
+      }
+      setRawText(extraction.text)
+      setAnalyzed(false)
+      setExtractionNotice(
+        `Texto extraído de "${file.name}" (${extraction.charCount} caracteres). ` +
+          'Confira os dados sugeridos antes de aprovar.',
+      )
+    } finally {
+      setExtracting(false)
+    }
   }
 
   function handleApprove() {
@@ -74,12 +113,54 @@ export function ImportOrderDialog({ open, onOpenChange, onApprove }: ImportOrder
             Importar OS
           </DialogTitle>
           <DialogDescription>
-            Cole o texto do relatório de serviço (ex.: “RELATÓRIO DE SERVIÇO - Nº 3.060”). Os dados
-            sugeridos só entram na OS depois da sua aprovação — nada é gravado automaticamente.
+            Anexe o PDF da OS (ex.: “OS 1234” / “RELATÓRIO DE SERVIÇO - Nº 3.060”) ou cole o texto.
+            Os dados sugeridos — inclusive cliente e planta — só entram na OS depois da sua
+            aprovação: nada é gravado automaticamente.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="import-order-file">Upload do PDF da OS</Label>
+            <input
+              ref={fileInputRef}
+              id="import-order-file"
+              type="file"
+              accept="application/pdf,.pdf"
+              className="sr-only"
+              onChange={(event) => void handleFile(event)}
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={extracting}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {extracting ? (
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Upload className="size-4" aria-hidden="true" />
+                )}
+                {extracting ? 'Extraindo texto…' : 'Anexar PDF da OS'}
+              </Button>
+              {fileName && !extracting && (
+                <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Paperclip className="size-3.5" aria-hidden="true" />
+                  {fileName}
+                </span>
+              )}
+            </div>
+            {extractionNotice && (
+              <p
+                role="status"
+                className={`text-xs ${extractionNotice.startsWith('Não foi possível') ? 'text-amber-700' : 'text-[#4D7C0F]'}`}
+              >
+                {extractionNotice}
+              </p>
+            )}
+          </div>
+
           <div className="space-y-1.5">
             <Label htmlFor="import-order-text">Texto do relatório</Label>
             <Textarea
@@ -147,6 +228,26 @@ export function ImportOrderDialog({ open, onOpenChange, onApprove }: ImportOrder
                     ))}
                   </ul>
                 </div>
+              )}
+              {analysis && !analysis.match.clientMatch && (
+                <div className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs">
+                  <p className="flex items-center gap-1.5 font-semibold text-amber-700">
+                    <AlertTriangle className="size-3.5" aria-hidden="true" />
+                    Cliente ainda não cadastrado
+                  </p>
+                  <p className="mt-0.5 text-foreground">
+                    Ao aprovar, o cadastro do cliente{parsed?.plantName ? ' e da planta' : ''} será
+                    proposto já preenchido com os dados extraídos
+                    {parsed?.cnpj ? ' (CNPJ ' + formatCnpj(parsed.cnpj) + ')' : ''} — revise antes
+                    de gravar.
+                  </p>
+                </div>
+              )}
+              {analysis && analysis.match.clientMatch && !analysis.match.plantMatch && (
+                <p className="text-xs text-amber-700">
+                  Planta “{parsed?.plantName ?? 'não identificada'}” ainda não cadastrada para este
+                  cliente — ao aprovar, o cadastro da planta será proposto já preenchido.
+                </p>
               )}
               {analysis && analysis.match.assetUnmatched.length > 0 && (
                 <p className="text-xs text-muted-foreground">

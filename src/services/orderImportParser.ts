@@ -34,6 +34,12 @@ export interface ParsedOrder {
   openedAt?: string
   /** Previsão de entrega (AAAA-MM-DD). */
   deliveryDate?: string
+  /** Contato no cliente (nome, quando citado). */
+  contactName?: string
+  /** Horário de acesso à planta (ex.: "07h às 17h"). */
+  accessHours?: string
+  /** Segmento do cliente, quando citado no texto. */
+  segment?: string
   /** Técnico responsável citado no modelo. */
   technicianName?: string
   /** Conteúdo da seção "Serviço a ser executado: Objetivo e abrangência". */
@@ -208,9 +214,19 @@ export function parseOrderText(rawText: string): ParsedOrder {
     return parsed
   }
 
-  // Número do relatório: "RELATÓRIO DE SERVIÇO - Nº 3.060".
+  // Número do relatório: "RELATÓRIO DE SERVIÇO - Nº 3.060" ou "OS 1234".
   const numberMatch = text.match(/N[ºo°]\s*([\d.]+)/i)
+  const osMatch = text.match(/\bOS\s*n?[ºo°]?\s*(\d{2,7})\b/i)
   if (numberMatch) parsed.reportNumber = numberMatch[1].replace(/\./g, '')
+  else if (osMatch) parsed.reportNumber = osMatch[1]
+
+  // Contato no cliente e horário de acesso (quando citados).
+  const contact = afterLabel(text, ['contato:', 'responsável:'])
+  if (contact) parsed.contactName = titleCase(contact)
+  const accessHours = afterLabel(text, ['horário de acesso:', 'horario de acesso:'])
+  if (accessHours) parsed.accessHours = accessHours
+  const segment = afterLabel(text, ['segmento:'])
+  if (segment) parsed.segment = segment
 
   // CNPJ do cliente (não o da Condutiva no cabeçalho: pega o do bloco
   // "Identificação do Cliente", que vem depois no texto).
