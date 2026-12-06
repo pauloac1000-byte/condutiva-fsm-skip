@@ -12,6 +12,21 @@ const DB_VERSION = 1
 const STORE_ORDERS = 'ordens-baixadas'
 const STORE_QUEUE = 'fila-sync'
 
+/**
+ * Rótulos pt-BR dos tipos de item da fila. Vive aqui (e não no offlineService)
+ * porque o alertService lê estes rótulos e o offlineService importa o
+ * alertService — manter em offlineDb quebra o ciclo de importação.
+ */
+export const SYNC_KIND_LABELS: Record<SyncItemKind, string> = {
+  checkin: 'Check-in',
+  checklist: 'Checklist',
+  medicao: 'Medição',
+  foto: 'Foto',
+  laudo: 'Laudo',
+  relatorio: 'Relatório',
+  aceite: 'Aceite do cliente',
+}
+
 const MEDIA_DB_NAME = 'condutiva-fsm-media'
 const MEDIA_STORE = 'fotos'
 

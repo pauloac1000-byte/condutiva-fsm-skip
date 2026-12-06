@@ -6,10 +6,13 @@ import {
   CheckCheck,
   ChevronDown,
   CircleAlert,
+  CloudUpload,
   FilePlus2,
   Menu,
   ShieldCheck,
   UserRound,
+  Wifi,
+  WifiOff,
 } from 'lucide-react'
 
 import logo from '@/assets/logo-condutiva-fsm-d909b.png'
@@ -28,6 +31,8 @@ import { cn } from '@/lib/utils'
 import { alertService, type OperationalAlert } from '@/services/alertService'
 import { sessionService, type SimulatedUser } from '@/services/sessionService'
 import { useProfile, type DashboardPeriod } from '@/contexts/ProfileContext'
+import { useOfflineSync } from '@/hooks/useOfflineSync'
+import { SYNC_KIND_LABELS } from '@/services/offlineService'
 
 const severityClasses = {
   info: 'bg-[#6B6B6B]',
@@ -48,6 +53,7 @@ export function AppHeader({ onOpenMenu, alertsVersion, onAlertsChanged }: AppHea
   const [profiles, setProfiles] = useState<SimulatedUser[]>([])
   const [alerts, setAlerts] = useState<OperationalAlert[]>([])
   const [alertsLoading, setAlertsLoading] = useState(true)
+  const { online, pendingCount, pendingItems, syncing, syncNow } = useOfflineSync()
 
   useEffect(() => {
     let active = true
@@ -193,6 +199,97 @@ export function AppHeader({ onOpenMenu, alertsVersion, onAlertsChanged }: AppHea
               ))}
             </div>
           )}
+
+          {/* Estado de conexão (discreto) + fila de sincronização offline */}
+          <div className="flex items-center gap-2">
+            <span
+              className={cn(
+                'hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium sm:flex',
+                online
+                  ? 'border-border bg-card text-muted-foreground'
+                  : 'border-[#E0A100]/40 bg-[#E0A100]/10 text-[#8A6100]',
+              )}
+            >
+              {online ? (
+                <Wifi className="size-3.5" aria-hidden="true" />
+              ) : (
+                <WifiOff className="size-3.5" aria-hidden="true" />
+              )}
+              {online ? 'Online' : 'Offline'}
+            </span>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="relative"
+                  aria-label={
+                    pendingCount > 0
+                      ? `${pendingCount} registro${pendingCount === 1 ? '' : 's'} pendente${pendingCount === 1 ? '' : 's'} de sincronização`
+                      : 'Sincronização offline: nada pendente'
+                  }
+                >
+                  <CloudUpload aria-hidden="true" />
+                  {pendingCount > 0 && (
+                    <span className="absolute -right-1.5 -top-1.5 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-[#B9D232] px-1 text-[0.625rem] font-bold text-[#2F3A05] ring-2 ring-background">
+                      {pendingCount}
+                    </span>
+                  )}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-[min(24rem,calc(100vw-2rem))] p-0">
+                <div className="flex items-center justify-between gap-3 px-4 py-3">
+                  <div>
+                    <DropdownMenuLabel className="p-0 text-sm">
+                      Sincronização offline
+                    </DropdownMenuLabel>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {pendingCount === 0
+                        ? 'Nada pendente de envio.'
+                        : `${pendingCount} registro${pendingCount === 1 ? '' : 's'} pendente${pendingCount === 1 ? '' : 's'} de envio.`}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-auto py-1 text-xs"
+                    disabled={!online || pendingCount === 0 || syncing}
+                    onClick={() => void syncNow()}
+                  >
+                    <CloudUpload className="mr-1.5 size-4" aria-hidden="true" />
+                    {syncing ? 'Enviando…' : 'Sincronizar'}
+                  </Button>
+                </div>
+                <DropdownMenuSeparator className="m-0" />
+                {pendingCount === 0 ? (
+                  <p className="px-4 py-6 text-center text-xs text-muted-foreground">
+                    Registros salvos no aparelho aparecem aqui para envio.
+                  </p>
+                ) : (
+                  <div className="max-h-[min(20rem,60vh)] overflow-y-auto p-2">
+                    {pendingItems.map((item) => (
+                      <div key={item.id} className="mb-1 rounded-lg p-3 hover:bg-muted/70">
+                        <p className="text-sm font-semibold text-foreground">
+                          {SYNC_KIND_LABELS[item.kind]}
+                        </p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          OS {item.orderId} · salvo às{' '}
+                          {new Date(item.savedAt).toLocaleTimeString('pt-BR', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}{' '}
+                          por {item.savedBy}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

@@ -2,7 +2,7 @@ import { exampleData, type OperationalAlert } from '@/data/exampleData'
 import { currentAccessContext } from '@/services/accessControl'
 import { cloneValue, simulateLatency } from '@/services/serviceUtils'
 import { certificationAlertDrafts, certificationAlertText } from '@/services/teamService'
-import { SYNC_KIND_LABELS } from '@/services/offlineService'
+import { SYNC_KIND_LABELS } from '@/services/offlineDb'
 
 export type { OperationalAlert }
 

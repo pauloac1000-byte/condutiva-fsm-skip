@@ -8,7 +8,6 @@
  * apenas orderService.updateStatus/registerExecution quando já seria permitido
  * online, e nunca muda status por conta própria.
  */
-import { fileToDataUrl } from './offlineDb'
 import { cloneValue } from '@/services/serviceUtils'
 
 import {
@@ -30,16 +29,7 @@ import { notifyConflictResolvedByTechnician } from './alertService'
 
 export type { SyncItemKind, SyncQueueItem, DownloadedOrder }
 
-/** Rótulos pt-BR dos tipos de item da fila. */
-export const SYNC_KIND_LABELS: Record<SyncItemKind, string> = {
-  checkin: 'Check-in',
-  checklist: 'Checklist',
-  medicao: 'Medição',
-  foto: 'Foto',
-  laudo: 'Laudo',
-  relatorio: 'Relatório',
-  aceite: 'Aceite do cliente',
-}
+export { SYNC_KIND_LABELS } from './offlineDb'
 
 /** Perfis que podem baixar OS da semana para o aparelho. */
 export const OFFLINE_DOWNLOAD_PROFILES = ['gestor', 'lider', 'tecnico', 'parceiro'] as const
@@ -220,6 +210,12 @@ export const offlineService = {
     return (await offlineOrders.get(orderId)) !== undefined
   },
 
+  /** Pacote completo da OS baixada (ficha, histórico, checklist, conhecimento). */
+  async getDownloaded(orderId: string): Promise<DownloadedOrder | undefined> {
+    if (!isOfflineStorageAvailable()) return undefined
+    return offlineOrders.get(orderId)
+  },
+
   /** Remove uma OS baixada do aparelho. */
   async removeDownload(orderId: string): Promise<void> {
     await offlineOrders.remove(orderId)
@@ -232,6 +228,8 @@ export const offlineService = {
   /**
    * Salva um registro de campo no aparelho (offline) e o enfileira para
    * sincronização. Não aplica nada agora — a fila resolve ao voltar o sinal.
+   * Quando a OS mudou online depois do download, a versão do técnico prevalece
+   * e o Gestor/Líder recebe o alerta "Conflito" no sino.
    */
   async saveOffline(
     orderId: string,
@@ -257,11 +255,14 @@ export const offlineService = {
       })
     }
     await offlineQueue.put(item)
+    if (await willConflict(item)) {
+      notifyConflictResolvedByTechnician(orderId, kind, context.userName)
+    }
     return item
   },
 
-  /** Itens pendentes de envio (fila de sincronização). */
-  async pending(): Promise<SyncQueueItem[]> {
+  /** Itens pendentes de envio (lista no cabeçalho). */
+  async listPending(): Promise<SyncQueueItem[]> {
     if (!isOfflineStorageAvailable()) return []
     const items = await offlineQueue.all()
     return items.sort((a, b) => a.savedAt.localeCompare(b.savedAt))
@@ -314,25 +315,50 @@ export const offlineService = {
   },
 }
 
+/** Última data de evento do histórico da OS ('' quando não há eventos). */
+function lastHistoryDateOf(order: ServiceOrder): string {
+  const history = order.history ?? []
+  return history.length ? String(history[history.length - 1]?.date ?? '') : ''
+}
+
+/**
+ * Houve mudança na OS online depois do momento `sinceIso`? (critério de
+ * conflito compartilhado por saveOffline e applySyncItem.)
+ */
+async function hasServerChangeSince(orderId: string, sinceIso: string): Promise<boolean> {
+  const current = await orderService
+    .list({})
+    .then((orders) => orders.find((order) => order.id === orderId))
+  if (!current) return false
+  const lastHistoryDate = lastHistoryDateOf(current)
+  return lastHistoryDate !== '' && lastHistoryDate.localeCompare(sinceIso, undefined) > 0
+}
+
+/**
+ * Conflito iminente: a OS mudou online depois do momento em que o técnico
+ * baixou (ou salvou) — vale para avisar já no saveOffline.
+ */
+async function willConflict(item: SyncQueueItem): Promise<boolean> {
+  const downloaded = await offlineOrders.get(item.orderId)
+  const sinceIso = downloaded?.downloadedAt ?? item.savedAt
+  return hasServerChangeSince(item.orderId, sinceIso)
+}
+
 /**
  * Aplica um item da fila pela camada de serviços. Devolve true quando houve
  * conflito (a OS mudou online desde o download) — nesse caso a versão do
  * técnico prevalece e o gestor é avisado.
  */
 async function applySyncItem(item: SyncQueueItem): Promise<boolean> {
-  const downloaded = await offlineOrders.get(item.orderId)
-  const downloadedAt = downloaded?.downloadedAt ?? item.savedAt
   const current = await orderService
     .list({})
     .then((orders) => orders.find((order) => order.id === item.orderId))
   if (!current) throw new Error(`Ordem ${item.orderId} não encontrada para sincronizar.`)
 
   // Conflito: houve evento no histórico da OS posterior ao download.
-  const lastHistoryDate = current.history?.length
-    ? String(current.history[current.history.length - 1]?.date ?? '')
-    : ''
-  const hasConflict =
-    lastHistoryDate !== '' && lastHistoryDate.localeCompare(downloadedAt, undefined) > 0
+  const downloaded = await offlineOrders.get(item.orderId)
+  const downloadedAt = downloaded?.downloadedAt ?? item.savedAt
+  const hasConflict = await hasServerChangeSince(item.orderId, downloadedAt)
 
   switch (item.kind) {
     case 'checkin':
@@ -351,7 +377,6 @@ async function applySyncItem(item: SyncQueueItem): Promise<boolean> {
           : item.kind === 'laudo'
             ? 'laudo-calibracao'
             : 'relatorio-servico'
-      const photoId = item.photoDataUrl ? item.id : undefined
       await orderService.setDeliverableChecked(item.orderId, deliverableId, true, item.savedBy)
       break
     }

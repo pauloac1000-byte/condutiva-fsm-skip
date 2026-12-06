@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ClipboardPaste, Eye, FilePlus2, Loader2, Search } from 'lucide-react'
+import { ClipboardPaste, Download, Eye, FilePlus2, Loader2, Search, WifiOff } from 'lucide-react'
 
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useToast } from '@/hooks/use-toast'
 import {
   Select,
   SelectContent,
@@ -29,6 +31,8 @@ import type { TeamMemberView } from '@/services/teamService'
 import { orderService, type ServiceOrder } from '@/services/orderService'
 import { clientService, type Client } from '@/services/clientService'
 import { teamService } from '@/services/teamService'
+import { offlineService, OFFLINE_DOWNLOAD_PROFILES } from '@/services/offlineService'
+import { currentProfile } from '@/services/accessControl'
 import type { ImportedOrderDraft } from '@/services/orderImportService'
 import { cn } from '@/lib/utils'
 
@@ -65,6 +69,7 @@ function isOverdue(order: ServiceOrder): boolean {
 
 export default function OrdersPage() {
   const navigate = useNavigate()
+  const { toast } = useToast()
   const [orders, setOrders] = useState<ServiceOrder[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -79,6 +84,11 @@ export default function OrdersPage() {
   const [importOpen, setImportOpen] = useState(false)
   const [detailOrderId, setDetailOrderId] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+  const [downloadedIds, setDownloadedIds] = useState<Set<string>>(new Set())
+  const [downloading, setDownloading] = useState(false)
+  const canDownload = OFFLINE_DOWNLOAD_PROFILES.includes(
+    currentProfile() as (typeof OFFLINE_DOWNLOAD_PROFILES)[number],
+  )
 
   useEffect(() => {
     document.title = 'Ordens de serviço | Condutiva FSM'
@@ -115,6 +125,50 @@ export default function OrdersPage() {
       active = false
     }
   }, [reloadKey])
+
+  // Quais ordens estão disponíveis offline (badge "Offline" na linha).
+  const refreshDownloaded = useCallback(async () => {
+    try {
+      const entries = await offlineService.listDownloaded()
+      setDownloadedIds(new Set(entries.map((entry) => entry.orderId)))
+    } catch {
+      setDownloadedIds(new Set())
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!canDownload) return
+    void refreshDownloaded()
+  }, [canDownload, refreshDownloaded, reloadKey])
+
+  async function handleDownloadWeek() {
+    setDownloading(true)
+    try {
+      const count = await offlineService.downloadWeekOrders()
+      await refreshDownloaded()
+      toast({
+        title:
+          count === 0
+            ? 'Nenhuma OS da semana para baixar'
+            : `${count} OS baixada${count === 1 ? '' : 's'} para o aparelho`,
+        description:
+          count === 0
+            ? 'Não há ordens agendadas para os próximos 7 dias ou em execução.'
+            : 'Agora você pode executá-las sem internet, na tela de detalhes.',
+      })
+    } catch (downloadError) {
+      toast({
+        title: 'Falha ao baixar OS da semana',
+        description:
+          downloadError instanceof Error
+            ? downloadError.message
+            : 'Tente novamente quando houver conexão.',
+        variant: 'destructive',
+      })
+    } finally {
+      setDownloading(false)
+    }
+  }
 
   const filtered = useMemo(() => {
     const term = normalize(search)
@@ -165,6 +219,21 @@ export default function OrdersPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {canDownload && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={downloading || loading}
+              onClick={() => void handleDownloadWeek()}
+            >
+              {downloading ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Download className="size-4" aria-hidden="true" />
+              )}
+              Baixar OS da semana
+            </Button>
+          )}
           <Button type="button" variant="outline" onClick={() => setImportOpen(true)}>
             <ClipboardPaste className="size-4" aria-hidden="true" />
             Importar OS
@@ -318,6 +387,15 @@ export default function OrdersPage() {
                   <TableRow key={order.id}>
                     <TableCell className="whitespace-nowrap font-mono text-sm font-semibold text-foreground">
                       {order.id}
+                      {downloadedIds.has(order.id) && (
+                        <Badge
+                          variant="outline"
+                          className="ml-2 gap-1 font-sans text-xs text-[#4D7C0F]"
+                        >
+                          <WifiOff className="size-3" aria-hidden="true" />
+                          Offline
+                        </Badge>
+                      )}
                     </TableCell>
                     <TableCell>
                       <span className="block font-medium text-foreground">
