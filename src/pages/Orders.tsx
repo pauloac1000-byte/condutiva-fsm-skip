@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ClipboardPaste, FilePlus2, Loader2, Search } from 'lucide-react'
+import { ClipboardPaste, Eye, FilePlus2, Loader2, Search } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/table'
 import { StatusBadge, formatDate } from '@/components/dashboard/DashboardPrimitives'
 import { ImportOrderDialog } from '@/pages/ImportOrderDialog'
+import { OrderDetailDialog } from '@/pages/OrderDetailDialog'
 import { MODALITY_OPTIONS, PRIORITY_OPTIONS, priorityLabel } from '@/data/exampleData'
 import type { OrderStatus, Priority, ServiceModality } from '@/data/exampleData'
 import { orderService, type ServiceOrder } from '@/services/orderService'
@@ -77,6 +78,8 @@ export default function OrdersPage() {
   const [modalityFilter, setModalityFilter] = useState<'todas' | ServiceModality>('todas')
   const [priorityFilter, setPriorityFilter] = useState<'todas' | Priority>('todas')
   const [importOpen, setImportOpen] = useState(false)
+  const [detailOrderId, setDetailOrderId] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     document.title = 'Ordens de serviço | Condutiva FSM'
@@ -101,7 +104,7 @@ export default function OrdersPage() {
     return () => {
       active = false
     }
-  }, [])
+  }, [reloadKey])
 
   const filtered = useMemo(() => {
     const term = normalize(search)
@@ -243,6 +246,9 @@ export default function OrdersPage() {
                   <TableHead>Prioridade</TableHead>
                   <TableHead>Abertura</TableHead>
                   <TableHead>Prazo</TableHead>
+                  <TableHead className="text-right">
+                    <span className="sr-only">Ações</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -302,6 +308,17 @@ export default function OrdersPage() {
                     >
                       {formatDate(order.deadline)}
                     </TableCell>
+                    <TableCell className="text-right">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setDetailOrderId(order.id)}
+                      >
+                        <Eye className="mr-1.5 size-4" aria-hidden="true" />
+                        Detalhes
+                      </Button>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -314,6 +331,14 @@ export default function OrdersPage() {
         open={importOpen}
         onOpenChange={setImportOpen}
         onApprove={handleImportApproved}
+      />
+      <OrderDetailDialog
+        orderId={detailOrderId}
+        open={detailOrderId !== null}
+        onOpenChange={(open) => {
+          if (!open) setDetailOrderId(null)
+        }}
+        onOrderChanged={() => setReloadKey((key) => key + 1)}
       />
     </div>
   )

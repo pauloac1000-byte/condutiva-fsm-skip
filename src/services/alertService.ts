@@ -70,7 +70,7 @@ function visibleAlerts(profile: string): OperationalAlert[] {
  * Cria o alerta de "Proposta aceita" para o Líder Técnico quando uma OS é
  * aberta a partir de uma proposta. Usado pelo orderService.createFromProposal.
  */
-function notifyNewProposalOrder(orderId: string, proposalId: string, author: string): void {
+export function notifyNewProposalOrder(orderId: string, proposalId: string, author: string): void {
   exampleData.alerts.unshift({
     id: `alerta-proposta-${orderId}`,
     type: 'Proposta',

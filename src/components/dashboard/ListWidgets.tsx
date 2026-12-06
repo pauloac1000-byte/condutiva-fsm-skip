@@ -265,7 +265,7 @@ export function ProposalTable({
                           disabled={busyProposalId === proposal.id}
                         >
                           <FilePlus2 className="mr-1.5 size-4" aria-hidden="true" />
-                          Abrir OS
+                          Proposta aceita
                         </Button>
                       )}
                     </TableCell>
