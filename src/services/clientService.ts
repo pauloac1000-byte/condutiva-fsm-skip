@@ -1,10 +1,28 @@
-import { exampleData, type Client, type Plant } from '@/data/exampleData'
+import { exampleData, type Client, type Plant, type ServiceType } from '@/data/exampleData'
 import { currentAccessContext } from '@/services/accessControl'
 import { cloneValue, simulateLatency } from '@/services/serviceUtils'
 
 export { SEGMENT_OPTIONS } from '@/data/exampleData'
 
-export type { Client, Plant }
+export type { Client, Plant, ServiceType }
+
+/** Dados do cliente aprovados no painel "Aprovar dados sugeridos" do autocomplete da OS. */
+export interface SuggestedClientData {
+  clientId: string
+  clientName: string
+  cnpj: string
+  erpCode: string
+  segment: string
+  contact: string
+  phone: string
+  plantId?: string
+  plantName?: string
+  plantAddress?: string
+  plantCity?: string
+  plantState?: string
+  accessHours?: string
+  securityRequirements?: string
+}
 
 export class ValidationError extends Error {
   constructor(message: string) {

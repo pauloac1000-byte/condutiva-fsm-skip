@@ -52,7 +52,7 @@ export const proposalService = {
   async getFunnel(): Promise<Array<{ stage: ProposalStage; count: number; value: number }>> {
     await simulateLatency()
     const context = currentAccessContext()
-    const proposals = visibleProposals(context.profile)
+    const proposals = visibleProposals(context)
     return stages.map((stage) => {
       const matching = proposals.filter((proposal) => proposal.stage === stage)
       const value = matching.reduce((total, proposal) => total + proposal.value, 0)

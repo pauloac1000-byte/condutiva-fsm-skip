@@ -18,7 +18,7 @@ import {
 import { ValidationError, clientService, type SuggestedClientData } from '@/services/clientService'
 import { cloneValue, simulateLatency, todayKey } from '@/services/serviceUtils'
 
-export type { OrderStatus, Priority, ServiceOrder }
+export type { OrderStatus, Priority, ServiceOrder, ServiceType }
 
 export interface OrderFilters {
   technicianId?: string

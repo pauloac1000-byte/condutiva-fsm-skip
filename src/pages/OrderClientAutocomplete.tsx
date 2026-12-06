@@ -4,25 +4,12 @@ import { Check, MapPin, Search, ShieldCheck, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { clientService } from '@/services/clientService'
+import { clientService, type SuggestedClientData } from '@/services/clientService'
 import { cn } from '@/lib/utils'
 
-export interface SuggestedClientData {
-  clientId: string
-  clientName: string
-  cnpj: string
-  erpCode: string
-  segment: string
-  contact: string
-  phone: string
-  plantId?: string
-  plantName?: string
-  plantAddress?: string
-  plantCity?: string
-  plantState?: string
-  accessHours?: string
-  securityRequirements?: string
-}
+// SuggestedClientData vive em src/services/clientService.ts (fonte única do tipo)
+// e é reexportado aqui para as telas continuarem importando deste módulo.
+export type { SuggestedClientData } from '@/services/clientService'
 
 export type ClientFieldKey =
   | 'clientName'
