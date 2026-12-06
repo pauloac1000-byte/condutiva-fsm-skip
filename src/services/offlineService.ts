@@ -9,6 +9,7 @@
  * online, e nunca muda status por conta própria.
  */
 import { fileToDataUrl } from './offlineDb'
+import { cloneValue } from '@/services/serviceUtils'
 
 import {
   offlineOrders,
@@ -23,7 +24,7 @@ import { orderService } from './orderService'
 import { triageService } from './triageService'
 import { serviceCatalogService } from './serviceCatalogService'
 import { assetService } from './assetService'
-import { exampleData } from '../data/exampleData'
+import { TRIAGE_SCRIPTS, exampleData } from '../data/exampleData'
 import { currentAccessContext } from './accessControl'
 import { notifyConflictResolvedByTechnician } from './alertService'
 
@@ -116,11 +117,25 @@ async function buildBundle(orderId: string): Promise<DownloadBundle> {
     checklist = []
   }
 
-  // Base de conhecimento: roteiros de triagem + soluções aplicadas do ativo.
+  // Base de conhecimento offline: roteiros de triagem (TRIAGE_SCRIPTS por
+  // tipo de ativo) + soluções aplicadas em OS anteriores (triageSolutions).
   let knowledge: Array<Record<string, unknown>> = []
   try {
-    const solutions = await triageService.knowledgeFor(order.assetId ?? undefined, order.type)
-    knowledge = solutions as unknown as Array<Record<string, unknown>>
+    const asset = order.assetId
+      ? exampleData.assets.find((item) => item.id === order.assetId)
+      : undefined
+    const script = asset ? (TRIAGE_SCRIPTS[asset.type] ?? TRIAGE_SCRIPTS.Outro) : []
+    const solutions = exampleData.triageSolutions.filter(
+      (solution) => (asset ? solution.model === asset.model : false) || !asset,
+    )
+    knowledge = [
+      ...solutions.map((solution) => ({ kind: 'solucao' as const, ...cloneValue(solution) })),
+      ...script.map((question, index) => ({
+        kind: 'roteiro' as const,
+        ordem: index + 1,
+        ...cloneValue(question),
+      })),
+    ]
   } catch {
     knowledge = []
   }
@@ -132,7 +147,15 @@ async function buildBundle(orderId: string): Promise<DownloadBundle> {
     ? (exampleData.plants.find((p) => p.id === order.plantId) ?? null)
     : null
 
-  return { order, asset, history, checklist, knowledge, client, plant }
+  return {
+    order: cloneValue(order) as unknown as Record<string, unknown>,
+    asset,
+    history,
+    checklist,
+    knowledge,
+    client: client ? (cloneValue(client) as unknown as Record<string, unknown>) : null,
+    plant: plant ? (cloneValue(plant) as unknown as Record<string, unknown>) : null,
+  }
 }
 
 export const offlineService = {
@@ -314,11 +337,7 @@ async function applySyncItem(item: SyncQueueItem): Promise<boolean> {
   switch (item.kind) {
     case 'checkin':
       // Check-in = registro de execução de campo (mesma chamada do online).
-      await orderService.registerExecution(item.orderId, {
-        summary: String(item.payload.summary ?? 'Check-in registrado em campo (offline).'),
-        hours: typeof item.payload.hours === 'number' ? item.payload.hours : undefined,
-        measurements: Array.isArray(item.payload.measurements) ? item.payload.measurements : [],
-      })
+      await orderService.registerExecution(item.orderId, item.savedBy)
       break
     case 'checklist':
     case 'medicao':
@@ -333,23 +352,17 @@ async function applySyncItem(item: SyncQueueItem): Promise<boolean> {
             ? 'laudo-calibracao'
             : 'relatorio-servico'
       const photoId = item.photoDataUrl ? item.id : undefined
-      await orderService.updateDeliverable(item.orderId, deliverableId, {
-        checked: true,
-        checkedAt: item.savedAt,
-        photoId,
-        note: typeof item.payload.note === 'string' ? item.payload.note : undefined,
-      })
+      await orderService.setDeliverableChecked(item.orderId, deliverableId, true, item.savedBy)
       break
     }
     case 'foto': {
       // Fotos viram evidência anexada ao relatório (photoId guardado offline).
-      const photoId = item.photoDataUrl ? item.id : undefined
-      await orderService.updateDeliverable(item.orderId, 'relatorio-servico', {
-        checked: true,
-        checkedAt: item.savedAt,
-        photoId,
-        note: typeof item.payload.note === 'string' ? item.payload.note : 'Foto anexada offline.',
-      })
+      await orderService.setDeliverableChecked(
+        item.orderId,
+        'relatorio-servico',
+        true,
+        item.savedBy,
+      )
       break
     }
     default:

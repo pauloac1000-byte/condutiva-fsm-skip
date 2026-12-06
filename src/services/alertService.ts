@@ -2,6 +2,7 @@ import { exampleData, type OperationalAlert } from '@/data/exampleData'
 import { currentAccessContext } from '@/services/accessControl'
 import { cloneValue, simulateLatency } from '@/services/serviceUtils'
 import { certificationAlertDrafts, certificationAlertText } from '@/services/teamService'
+import { SYNC_KIND_LABELS } from '@/services/offlineService'
 
 export type { OperationalAlert }
 
@@ -77,6 +78,31 @@ export function notifyNewProposalOrder(orderId: string, proposalId: string, auth
     severity: 'info',
     title: 'Proposta aceita — OS aberta',
     description: `${orderId} foi aberta a partir da proposta ${proposalId} por ${author}.`,
+    date: new Date().toISOString(),
+    read: false,
+  })
+}
+
+/**
+ * Alerta de conflito de sincronização offline: a OS mudou online depois do
+ * download do técnico, mas a versão dele prevaleceu. Gestor e Líder já veem
+ * todos os alertas em visibleAlerts — basta inserir o registro aqui.
+ * Usado pelo offlineService ao sincronizar a fila offline.
+ */
+export function notifyConflictResolvedByTechnician(
+  orderId: string,
+  kind: string,
+  savedBy: string,
+): void {
+  const kindLabel = SYNC_KIND_LABELS[kind as keyof typeof SYNC_KIND_LABELS] ?? kind
+  exampleData.alerts.unshift({
+    id: `alerta-conflito-${orderId}`,
+    type: 'Conflito',
+    severity: 'warning',
+    title: `Conflito offline em ${orderId}`,
+    description:
+      `${savedBy} sincronizou "${kindLabel}" salvo offline em ${orderId}, ` +
+      'mas a ordem mudou online depois do download. A versão do técnico prevaleceu — revise os dados.',
     date: new Date().toISOString(),
     read: false,
   })
