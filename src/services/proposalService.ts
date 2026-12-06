@@ -1,8 +1,21 @@
 import { exampleData, type Proposal, type ProposalStage } from '@/data/exampleData'
-import { currentAccessContext, stripFinancial } from '@/services/accessControl'
+import type { ServiceOrder } from '@/services/orderService'
+import { currentAccessContext, stripFinancial, type AccessContext } from '@/services/accessControl'
 import { cloneValue, simulateLatency } from '@/services/serviceUtils'
 
 export type { Proposal, ProposalStage }
+
+/**
+ * Indica se a proposta já teve uma OS aberta a partir dela.
+ * A abertura é registrada pelo orderService na descrição/notas internas da ordem.
+ */
+export function proposalHasOpenOrder(proposalId: string): boolean {
+  return exampleData.orders.some(
+    (order) =>
+      order.internalNotes?.includes(`proposta ${proposalId}`) ||
+      order.description?.includes(`proposta ${proposalId}`),
+  )
+}
 
 const stages: ProposalStage[] = [
   'Contato',
@@ -18,13 +31,11 @@ const stages: ProposalStage[] = [
  * - gestor: todas
  * - lider/tecnico/parceiro: nenhuma (o funil comercial não faz parte da operação de campo)
  */
-function visibleProposals(profile: string): Proposal[] {
-  if (profile === 'comercial') {
-    return exampleData.proposals.filter(
-      (proposal) => proposal.owner === exampleData.users[profile].name,
-    )
+function visibleProposals(context: AccessContext): Proposal[] {
+  if (context.profile === 'comercial') {
+    return exampleData.proposals.filter((proposal) => proposal.owner === context.userName)
   }
-  if (profile === 'gestor') return exampleData.proposals
+  if (context.profile === 'gestor') return exampleData.proposals
   return []
 }
 
@@ -32,9 +43,10 @@ export const proposalService = {
   async list(): Promise<Proposal[]> {
     await simulateLatency()
     const context = currentAccessContext()
-    return cloneValue(visibleProposals(context.profile)).map((proposal) =>
-      stripFinancial(proposal, context),
-    )
+    return cloneValue(visibleProposals(context)).map((proposal) => ({
+      ...stripFinancial(proposal, context),
+      hasOpenedOrder: proposalHasOpenOrder(proposal.id),
+    }))
   },
 
   async getFunnel(): Promise<Array<{ stage: ProposalStage; count: number; value: number }>> {

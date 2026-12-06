@@ -128,7 +128,8 @@ export default function Index({ dataVersion, onDataChanged }: IndexProps) {
     dashboard = <ManagerDashboard data={data} user={user} period={period} actions={actions} />
   else if (profile === 'lider')
     dashboard = <LeaderDashboard data={data} user={user} actions={actions} />
-  else if (profile === 'comercial') dashboard = <CommercialDashboard data={data} user={user} />
+  else if (profile === 'comercial')
+    dashboard = <CommercialDashboard data={data} user={user} onDataChanged={onDataChanged} />
   else if (profile === 'tecnico')
     dashboard = <TechnicianDashboard data={data} user={user} actions={actions} />
   else dashboard = <PartnerDashboard data={data} user={user} actions={actions} />

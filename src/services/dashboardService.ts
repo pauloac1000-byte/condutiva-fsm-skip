@@ -76,6 +76,8 @@ export interface ProposalView {
   stage: ProposalStage
   probability: number
   owner: string
+  /** Indica se já existe OS aberta a partir desta proposta. */
+  hasOpenedOrder: boolean
 }
 
 export interface DashboardData {
@@ -384,6 +386,7 @@ export const dashboardService = {
       stage: proposal.stage,
       probability: proposal.probability,
       owner: proposal.owner,
+      hasOpenedOrder: 'hasOpenedOrder' in proposal ? Boolean(proposal.hasOpenedOrder) : false,
     }))
 
     let kpis: KpiMetric[] = []
@@ -435,6 +438,8 @@ export const dashboardService = {
     }
 
     if (profile === 'comercial') {
+      // `orders` já vem filtrado pelo orderService: apenas as OS abertas pelo próprio Comercial.
+      roleOrders = allEnriched.filter((order) => !CLOSED_STATUSES.includes(order.status))
       const openProposals = proposals.filter((proposal) => proposal.stage !== 'Fechada')
       const won = proposals.filter((proposal) => proposal.stage === 'Fechada').length
       kpis = [

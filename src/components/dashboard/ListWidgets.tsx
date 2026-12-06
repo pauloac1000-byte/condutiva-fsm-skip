@@ -1,4 +1,13 @@
-import { BellRing, Check, CircleAlert, Clock3, MapPin, ShieldAlert, UserRound } from 'lucide-react'
+import {
+  BellRing,
+  Check,
+  CircleAlert,
+  Clock3,
+  FilePlus2,
+  MapPin,
+  ShieldAlert,
+  UserRound,
+} from 'lucide-react'
 
 import {
   EmptyState,
@@ -173,7 +182,16 @@ export function AgendaTimeline({
   )
 }
 
-export function ProposalTable({ proposals }: { proposals: ProposalView[] }) {
+export function ProposalTable({
+  proposals,
+  onOpenOrder,
+  busyProposalId,
+}: {
+  proposals: ProposalView[]
+  onOpenOrder?: (proposalId: string) => void
+  busyProposalId?: string | null
+}) {
+  const canOpenOrder = Boolean(onOpenOrder)
   return (
     <SectionCard
       title="Propostas em Andamento"
@@ -198,6 +216,11 @@ export function ProposalTable({ proposals }: { proposals: ProposalView[] }) {
                 <TableHead scope="col">Estágio</TableHead>
                 <TableHead scope="col">Probabilidade</TableHead>
                 <TableHead scope="col">Responsável</TableHead>
+                {canOpenOrder && (
+                  <TableHead scope="col" className="text-right">
+                    <span className="sr-only">Ações</span>
+                  </TableHead>
+                )}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -227,6 +250,26 @@ export function ProposalTable({ proposals }: { proposals: ProposalView[] }) {
                     </div>
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-sm">{proposal.owner}</TableCell>
+                  {canOpenOrder && (
+                    <TableCell className="text-right">
+                      {proposal.hasOpenedOrder ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4D7C0F]">
+                          <Check className="size-4" aria-hidden="true" />
+                          OS aberta
+                        </span>
+                      ) : (
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => onOpenOrder?.(proposal.id)}
+                          disabled={busyProposalId === proposal.id}
+                        >
+                          <FilePlus2 className="mr-1.5 size-4" aria-hidden="true" />
+                          Abrir OS
+                        </Button>
+                      )}
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>
