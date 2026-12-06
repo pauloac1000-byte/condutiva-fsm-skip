@@ -1,18 +1,44 @@
 import { exampleData, type OperationalAlert } from '@/data/exampleData'
 import { currentAccessContext } from '@/services/accessControl'
 import { cloneValue, simulateLatency } from '@/services/serviceUtils'
+import { certificationAlertDrafts, certificationAlertText } from '@/services/teamService'
 
 export type { OperationalAlert }
 
 /**
+ * Alertas de certificação gerados da equipe (não ficam em exampleData):
+ * - vencida: severidade danger
+ * - vence em ≤ 30 dias: severidade warning
+ * O id é estável (alerta-cert-<id da certificação>), então o estado de
+ * leitura não se duplica a cada render.
+ */
+function certificationAlerts(): OperationalAlert[] {
+  return certificationAlertDrafts().map((draft) => {
+    const text = certificationAlertText(draft)
+    return {
+      id: `alerta-cert-${draft.certId}`,
+      type: 'Equipe' as const,
+      severity: draft.severity,
+      title: text.title,
+      description: text.description,
+      date: `${draft.expiresAt}T08:00:00`,
+      read: false,
+      teamProfile: draft.loginProfile,
+    }
+  })
+}
+
+/**
  * Alertas visíveis por perfil:
- * - gestor e lider: todos (operação e estoque são da alçada deles)
- * - tecnico e parceiro: apenas os que citam as próprias ordens (SLA/garantia)
+ * - gestor e lider: todos (operação, estoque e equipe são da alçada deles)
+ * - tecnico e parceiro: apenas os que citam as próprias ordens ou a própria pessoa
  * - comercial: apenas os de SLA das ordens que ele acompanha
  */
 function visibleAlerts(profile: string): OperationalAlert[] {
-  const all = [...exampleData.alerts].sort((a, b) => b.date.localeCompare(a.date))
-  if (profile === 'gestor' || profile === 'lider') return all
+  const base = [...exampleData.alerts, ...certificationAlerts()].sort((a, b) =>
+    b.date.localeCompare(a.date),
+  )
+  if (profile === 'gestor' || profile === 'lider') return base
   const myOrderIds = new Set(
     exampleData.orders
       .filter((order) => order.technicianId === exampleData.users[profile].technicianId)
@@ -25,7 +51,10 @@ function visibleAlerts(profile: string): OperationalAlert[] {
       )
       .map((order) => order.id),
   )
-  return all.filter((alert) => {
+  return base.filter((alert) => {
+    if (alert.type === 'Equipe') {
+      return alert.teamProfile === profile
+    }
     const orderInTitle = [...myOrderIds, ...relatedOrders].find((orderId) =>
       alert.title.includes(orderId),
     )
@@ -34,6 +63,13 @@ function visibleAlerts(profile: string): OperationalAlert[] {
     }
     return orderInTitle !== undefined
   })
+}
+
+/** Guarda de leitura dos alertas de certificação (sobrevive ao re-render). */
+const readCertificationAlertIds = new Set<string>()
+
+function isCertificationAlert(alert: OperationalAlert): boolean {
+  return alert.id.startsWith('alerta-cert-')
 }
 
 export const alertService = {
@@ -46,7 +82,12 @@ export const alertService = {
   async listUnread(): Promise<OperationalAlert[]> {
     await simulateLatency()
     const context = currentAccessContext()
-    return cloneValue(visibleAlerts(context.profile).filter((alert) => !alert.read))
+    return cloneValue(
+      visibleAlerts(context.profile).filter(
+        (alert) =>
+          !alert.read && !(isCertificationAlert(alert) && readCertificationAlertIds.has(alert.id)),
+      ),
+    )
   },
 
   async markAsRead(id: string): Promise<OperationalAlert> {
@@ -54,6 +95,10 @@ export const alertService = {
     const context = currentAccessContext()
     const alert = visibleAlerts(context.profile).find((item) => item.id === id)
     if (!alert) throw new Error('Alerta não encontrado ou sem permissão para alterá-lo.')
+    if (isCertificationAlert(alert)) {
+      readCertificationAlertIds.add(alert.id)
+      return cloneValue({ ...alert, read: true })
+    }
     alert.read = true
     return cloneValue(alert)
   },
@@ -62,7 +107,11 @@ export const alertService = {
     await simulateLatency()
     const context = currentAccessContext()
     visibleAlerts(context.profile).forEach((alert) => {
-      alert.read = true
+      if (isCertificationAlert(alert)) {
+        readCertificationAlertIds.add(alert.id)
+      } else {
+        alert.read = true
+      }
     })
   },
 }

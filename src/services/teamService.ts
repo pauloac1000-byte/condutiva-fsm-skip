@@ -1,6 +1,7 @@
 import { currentAccessContext, PermissionDeniedError, type AccessContext } from './accessControl'
 import { cloneValue, simulateLatency } from './serviceUtils'
 import {
+  ASSET_TYPE_OPTIONS,
   exampleData,
   UF_OPTIONS,
   type AssetType,
@@ -10,8 +11,8 @@ import {
   type TeamSkill,
 } from '../data/exampleData'
 
-export { UF_OPTIONS }
-export type { TeamCertification, TeamMember, TeamSkill }
+export { ASSET_TYPE_OPTIONS, UF_OPTIONS }
+export type { AssetType, TeamCertification, TeamMember, TeamSkill }
 
 /** Dados de entrada do formulário de pessoa da equipe. */
 export interface TeamMemberInput {
@@ -185,20 +186,40 @@ function validate(input: TeamMemberInput): void {
   }
 }
 
-const ASSET_TYPES: AssetType[] = [
-  'Sensor de Umidade',
-  'Controlador',
-  'Painel Elétrico',
-  'Supervisório',
-  'Outro',
-]
+const ASSET_TYPES = ASSET_TYPE_OPTIONS
+
+/**
+ * Compatibilidade com o Painel: visão de técnico disponível para
+ * reatribuição de ordens (derivada da equipe, sem custos).
+ */
+export interface Technician {
+  id: string
+  name: string
+  type: 'Interno' | 'Parceiro'
+  /** Especialidade derivada da habilidade de maior nível. */
+  specialty: string
+  utilization: number
+  activeOrders: number
+  email: string
+}
+
+const SPECIALTY_BY_SKILL: Record<AssetType, string> = {
+  'Sensor de Umidade': 'Sensores de Umidade',
+  Controlador: 'Automação Industrial',
+  'Painel Elétrico': 'Painéis Elétricos',
+  Supervisório: 'Automação Industrial',
+  Outro: 'Automação Industrial',
+}
 
 /** Resultado do cálculo de alertas de certificação (consumido pelo alertService). */
 export interface CertificationAlertDraft {
   memberId: string
   memberName: string
   loginProfile?: ProfileRole
+  certId: string
   certType: string
+  /** Validade da certificação (AAAA-MM-DD). */
+  expiresAt: string
   /** Dias restantes; ≤ 0 significa vencida. */
   daysLeft: number
   severity: 'warning' | 'danger'
@@ -219,7 +240,9 @@ export function certificationAlertDrafts(): CertificationAlertDraft[] {
         memberId: member.id,
         memberName: member.name,
         loginProfile: member.loginProfile,
+        certId: cert.id,
         certType: cert.type,
+        expiresAt: cert.expiresAt,
         daysLeft,
         severity: daysLeft <= 0 ? 'danger' : 'warning',
       })
@@ -344,9 +367,10 @@ export const teamService = {
     member.type = clean.type
     member.baseCity = clean.baseCity.trim()
     member.states = [...new Set(clean.states)]
-    member.costPerHour = clean.costPerHour
-    member.costPerKm = clean.costPerKm
-    member.travelDayRate = clean.travelDayRate
+    // Perfis que não enxergam custos enviam undefined: preserva o valor atual.
+    member.costPerHour = clean.costPerHour ?? member.costPerHour
+    member.costPerKm = clean.costPerKm ?? member.costPerKm
+    member.travelDayRate = clean.travelDayRate ?? member.travelDayRate
     member.phone = clean.phone.trim()
     member.email = clean.email.trim().toLowerCase()
     member.loginProfile = clean.loginProfile
@@ -373,6 +397,50 @@ export const teamService = {
     const member = store.team.find((item) => item.id === id)
     if (!member) throw new TeamValidationError('Pessoa da equipe não encontrada.')
     member.active = active
+    return applyViewRestrictions(member, context)
+  },
+
+  /**
+   * Técnicos disponíveis para reatribuição de ordens (usado pelo Painel).
+   * Derivado da equipe ativa, sem expor custos nem matriz completa.
+   */
+  async listAvailable(): Promise<Technician[]> {
+    await simulateLatency()
+    return store.team
+      .filter((member) => member.active)
+      .map((member) => {
+        const topSkill = [...member.skills].sort((a, b) => b.level - a.level)[0]
+        return {
+          id: member.id,
+          name: member.name,
+          type: member.type,
+          specialty: topSkill
+            ? (SPECIALTY_BY_SKILL[topSkill.type] ?? 'Automação Industrial')
+            : 'Automação Industrial',
+          utilization: 0,
+          activeOrders: 0,
+          email: member.email,
+        }
+      })
+  },
+
+  /**
+   * Pessoa da equipe vinculada ao perfil de login simulado (Técnico e
+   * Parceiro Externo usam isto para casar com as próprias ordens).
+   */
+  async getByUserId(profile: ProfileRole): Promise<TeamMemberView | null> {
+    await simulateLatency()
+    const context = currentAccessContext()
+    requireTeamView(context)
+    if (
+      context.profile !== profile &&
+      context.profile !== 'gestor' &&
+      context.profile !== 'lider'
+    ) {
+      throw new PermissionDeniedError('Você não tem permissão para ver esta pessoa da equipe.')
+    }
+    const member = store.team.find((item) => item.loginProfile === profile)
+    if (!member) return null
     return applyViewRestrictions(member, context)
   },
 }
