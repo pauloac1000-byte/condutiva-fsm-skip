@@ -21,6 +21,11 @@ import {
 import { useProfile } from '@/contexts/ProfileContext'
 import { useToast } from '@/hooks/use-toast'
 import { PermissionDeniedError } from '@/services/accessControl'
+import { ValidationError } from '@/services/clientService'
+import { triageService } from '@/services/triageService'
+import { TriagePanel } from '@/pages/OrderTriagePanel'
+import type { TriageContextData, TriageResultRecord } from '@/services/triageService'
+import type { TriageOutcome } from '@/data/exampleData'
 import {
   orderService,
   type AdditionalItem,
@@ -131,8 +136,66 @@ export function OrderDetailDialog({
   const [busyItem, setBusyItem] = useState(false)
   const [itemDescription, setItemDescription] = useState('')
   const [itemHours, setItemHours] = useState('')
+  const [triage, setTriage] = useState<TriageContextData | null>(null)
+  const [triageLoading, setTriageLoading] = useState(false)
+  const [triageBusy, setTriageBusy] = useState(false)
+  const [triageAnswers, setTriageAnswers] = useState<Record<string, string>>({})
+  const [triageNote, setTriageNote] = useState('')
 
   const canDecideItems = profile === 'comercial' || profile === 'gestor'
+  // A triagem é operada por Gestor e Líder Técnico; o Comercial acompanha
+  // somente leitura; técnico e parceiro nem veem o painel.
+  const canOperateTriage = profile === 'gestor' || profile === 'lider'
+  const seesTriage = canOperateTriage || profile === 'comercial'
+
+  const reloadTriage = useCallback(async () => {
+    if (!orderId) return
+    setTriageLoading(true)
+    try {
+      setTriage(await triageService.getContext(orderId))
+    } catch {
+      setTriage(null)
+    } finally {
+      setTriageLoading(false)
+    }
+  }, [orderId])
+
+  async function handleRecordTriage(outcome: TriageOutcome) {
+    if (!orderId) return
+    setTriageBusy(true)
+    try {
+      const answers = Object.entries(triageAnswers)
+        .filter(([, answer]) => answer.trim() !== '')
+        .map(([questionId, answer]) => {
+          const question = triage?.script.find((item) => item.id === questionId)
+          return {
+            question: question?.question ?? questionId,
+            answer,
+          }
+        })
+      const result: TriageResultRecord = await triageService.recordResult(orderId, {
+        outcome,
+        answers,
+        note: triageNote.trim() || undefined,
+      })
+      toast({ title: `Triagem registrada: ${result.outcome}.` })
+      await reload()
+      await reloadTriage()
+      onOrderChanged()
+    } catch (error) {
+      toast({
+        title:
+          error instanceof PermissionDeniedError
+            ? error.message
+            : error instanceof ValidationError
+              ? error.message
+              : 'Não foi possível registrar o resultado da triagem.',
+        variant: 'destructive',
+      })
+    } finally {
+      setTriageBusy(false)
+    }
+  }
 
   const reload = useCallback(async () => {
     if (!orderId) return
@@ -153,14 +216,22 @@ export function OrderDetailDialog({
   }, [orderId])
 
   useEffect(() => {
-    if (open && orderId) void reload()
+    if (open && orderId) {
+      void reload()
+      if (profile === 'gestor' || profile === 'lider' || profile === 'comercial') {
+        void reloadTriage()
+      }
+    }
     if (!open) {
       setOrder(null)
       setProposal(null)
       setItemDescription('')
       setItemHours('')
+      setTriage(null)
+      setTriageAnswers({})
+      setTriageNote('')
     }
-  }, [open, orderId, reload])
+  }, [open, orderId, reload, reloadTriage, profile])
 
   async function handleDecide(itemId: string, decision: 'Aprovado' | 'Recusado') {
     if (!orderId) return
@@ -340,6 +411,22 @@ export function OrderDetailDialog({
                 </div>
               </form>
             </section>
+
+            {seesTriage && order.status === 'Em triagem' && (
+              <TriagePanel
+                triage={triage}
+                loading={triageLoading}
+                canOperate={canOperateTriage}
+                busy={triageBusy}
+                answers={triageAnswers}
+                note={triageNote}
+                onAnswerChange={(questionId, answer) =>
+                  setTriageAnswers((current) => ({ ...current, [questionId]: answer }))
+                }
+                onNoteChange={setTriageNote}
+                onRecord={(outcome) => void handleRecordTriage(outcome)}
+              />
+            )}
 
             <section aria-labelledby="order-history-heading">
               <h3

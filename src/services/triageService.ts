@@ -28,8 +28,8 @@ export interface AssetTriageHistoryItem {
   status: ServiceOrder['status']
   openedAt: string
   description: string
-  /** Solução aplicada registrada na OS anterior, quando houver. */
-  appliedSolution?: string
+  /** Último evento do histórico da OS anterior, quando houver. */
+  lastEvent?: string
 }
 
 /** Ativo + histórico + soluções semelhantes para a tela de triagem. */
@@ -43,7 +43,7 @@ export interface TriageContextData {
     controllerModel?: string
   }
   history: AssetTriageHistoryItem[]
-  matches: TriageSolutionMatch[]
+  matches: AssetTriageSolution[]
   script: TriageQuestion[]
   scriptType: AssetType
 }
@@ -132,7 +132,7 @@ function findAsset(assetId: string): Asset {
   return asset
 }
 
-function assetTriageContext(order: ServiceOrder, context: AccessContext): TriageContextData {
+function assetTriageContext(order: ServiceOrder): TriageContextData {
   const asset = findAsset(order.assetId ?? '')
   const controller = asset.controllerId
     ? exampleData.assets.find((item) => item.id === asset.controllerId)
@@ -145,12 +145,12 @@ function assetTriageContext(order: ServiceOrder, context: AccessContext): Triage
       .sort((a, b) => b.openedAt.localeCompare(a.openedAt))
       .map((item) => ({
         id: item.id,
-        number: item.number,
+        number: item.id,
         type: item.type,
         status: item.status,
         openedAt: item.openedAt,
         description: item.description,
-        appliedSolution: item.appliedSolution,
+        lastEvent: item.history.at(-1)?.event,
       })),
   )
 
@@ -251,7 +251,7 @@ export const triageService = {
     const order = exampleData.orders.find((item) => item.id === orderId)
     if (!order) throw new ValidationError('Ordem de serviço não encontrada.')
     requireTriageOperator(order, context)
-    return assetTriageContext(order, context)
+    return assetTriageContext(order)
   },
 
   /**
@@ -312,6 +312,6 @@ export const triageService = {
         author: record.recordedBy,
       })
     }
-    return { ...record, orderId: order.id }
+    return { ...cloneValue(record), orderId: order.id }
   },
 }
