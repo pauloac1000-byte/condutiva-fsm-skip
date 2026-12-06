@@ -7,6 +7,8 @@ import { ProfileProvider } from '@/contexts/ProfileContext'
 import ClientsPage from '@/pages/Clients'
 import Index from '@/pages/Index'
 import NewOrder from '@/pages/NewOrder'
+import { AssetsPage } from '@/pages/Assets'
+import { AssetDetailPage } from '@/pages/AssetDetail'
 
 export default function App() {
   const [dataVersion, setDataVersion] = useState(0)
@@ -41,6 +43,22 @@ export default function App() {
             element={
               <Layout alertsVersion={dataVersion} onAlertsChanged={refreshData}>
                 <ClientsPage onDataChanged={refreshData} />
+              </Layout>
+            }
+          />
+          <Route
+            path="/ativos"
+            element={
+              <Layout alertsVersion={dataVersion} onAlertsChanged={refreshData}>
+                <AssetsPage />
+              </Layout>
+            }
+          />
+          <Route
+            path="/ativos/:id"
+            element={
+              <Layout alertsVersion={dataVersion} onAlertsChanged={refreshData}>
+                <AssetDetailPage />
               </Layout>
             }
           />

@@ -46,6 +46,23 @@ export interface SimulatedUser {
 
 export type ClientSegment = 'Concreto' | 'Ração' | 'Cimento' | 'Química' | 'Mineração' | 'Agro'
 
+/** Tipos de ativo Condutiva instalados em campo. */
+export type AssetType =
+  | 'Sensor de Umidade'
+  | 'Controlador'
+  | 'Painel Elétrico'
+  | 'Supervisório'
+  | 'Outro'
+
+/** Opções do formulário de ativo (mesma ordem exibida na tela). */
+export const ASSET_TYPE_OPTIONS: AssetType[] = [
+  'Sensor de Umidade',
+  'Controlador',
+  'Painel Elétrico',
+  'Supervisório',
+  'Outro',
+]
+
 /** Segmentos atendidos pela Condutiva (opções do formulário de cliente). */
 export const SEGMENT_OPTIONS: ClientSegment[] = [
   'Concreto',
@@ -106,6 +123,29 @@ export interface HistoryEntry {
   author: string
 }
 
+/**
+ * Ativo Condutiva instalado em um cliente/planta (sensor, controlador,
+ * painel elétrico, supervisório ou outro equipamento).
+ */
+export interface Asset {
+  id: string
+  plantId: string
+  type: AssetType
+  /** Modelo e variante, ex.: "SG4200 6 fios cilíndrico". */
+  model: string
+  serialNumber: string
+  installedAt: string
+  warrantyUntil?: string
+  /** Versão de programa/firmware, ex.: "Consec 7.1". */
+  programVersion?: string
+  /** Obrigatório para sensor de umidade: onde está instalado na planta. */
+  installationPoint?: string
+  /** Obrigatório para sensor de umidade: controlador ao qual está ligado. */
+  controllerId?: string
+  notes?: string
+  createdAt: string
+}
+
 export interface ServiceOrder {
   id: string
   clientId: string
@@ -126,6 +166,8 @@ export interface ServiceOrder {
   plantId?: string
   plantName?: string
   plantAddress?: string
+  /** Ativo Condutiva objeto da OS (histórico do ativo). */
+  assetId?: string
   description: string
   internalNotes: string
   validationPending: boolean
@@ -195,6 +237,7 @@ export const exampleData: {
   proposals: Proposal[]
   schedule: ScheduleItem[]
   alerts: OperationalAlert[]
+  assets: Asset[]
 } = {
   users: {
     gestor: {
@@ -671,6 +714,7 @@ export const exampleData: {
       description: 'Instalação de oito sensores de umidade no secador principal.',
       internalNotes: 'Confirmar protocolo Modbus antes da visita.',
       validationPending: false,
+      assetId: 'ast-001',
       history: history('041', [
         [-2, 9, 'foi aberta', 'Paula N.'],
         [-1, 15, 'foi priorizada como Alta', 'Marina C.'],
@@ -690,6 +734,7 @@ export const exampleData: {
       location: 'Planta 2 — Campinas/SP',
       description: 'Comissionamento da nova linha de envase.',
       internalNotes: 'Janela de parada confirmada das 8h às 14h.',
+      assetId: 'ast-005',
       validationPending: false,
       history: history('042', [
         [-4, 10, 'foi aberta', 'Paula N.'],
@@ -710,6 +755,7 @@ export const exampleData: {
       location: 'Galpão B — Sorocaba/SP',
       description: 'Diagnóstico de falha intermitente no CCM.',
       internalNotes: 'Cliente opera com painel redundante até a liberação.',
+      assetId: 'ast-006',
       validationPending: false,
       history: history('043', [
         [-5, 8, 'foi aberta', 'Renato A.'],
@@ -730,6 +776,7 @@ export const exampleData: {
       location: 'ETA Norte — Uberlândia/MG',
       description: 'Calibração de transmissores e troca de sonda.',
       internalNotes: 'Sonda SU-400 reservada no estoque central.',
+      assetId: 'ast-007',
       validationPending: false,
       history: history('044', [
         [-8, 11, 'foi aberta', 'Paula N.'],
@@ -751,6 +798,7 @@ export const exampleData: {
       location: 'Armazém 3 — Cascavel/PR',
       description: 'Laudo de conformidade do sistema de medição.',
       internalNotes: 'Laudo enviado ao contato técnico.',
+      assetId: 'ast-016',
       validationPending: false,
       history: history('045', [
         [-7, 9, 'foi aberta', 'Paula N.'],
@@ -773,6 +821,7 @@ export const exampleData: {
       location: 'Moinho de clínquer — Joinville/SC',
       description: 'Retrofit de proteções do painel do moinho de clínquer.',
       internalNotes: 'Conclusão com um dia de atraso por liberação da planta.',
+      assetId: 'ast-008',
       validationPending: false,
       history: history('046', [
         [-16, 13, 'foi aberta', 'Renato A.'],
@@ -794,6 +843,7 @@ export const exampleData: {
       location: 'Laboratório — Campinas/SP',
       description: 'Calibração anual de quatro sensores.',
       internalNotes: 'Certificados anexados ao dossiê do cliente.',
+      assetId: 'ast-017',
       validationPending: false,
       history: history('047', [
         [-29, 10, 'foi aberta', 'Paula N.'],
@@ -833,6 +883,7 @@ export const exampleData: {
       location: 'Linha de mistura — Jundiaí/SP',
       description: 'Partida assistida do sistema de dosagem.',
       internalNotes: 'Aguardando confirmação de acesso da engenharia.',
+      assetId: 'ast-012',
       validationPending: false,
       history: history('049', [
         [-4, 8, 'foi aberta', 'Paula N.'],
@@ -853,6 +904,7 @@ export const exampleData: {
       location: 'Forno de clínquer 2 — Joinville/SC',
       description: 'Revisão preventiva de painel elétrico.',
       internalNotes: 'Parceiro autorizado para intervenção supervisionada.',
+      assetId: 'ast-009',
       validationPending: false,
       history: history('050', [
         [-3, 11, 'foi aberta', 'Marina C.'],
@@ -873,6 +925,7 @@ export const exampleData: {
       location: 'Silo 7 — Rio Verde/GO',
       description: 'Substituição e parametrização de sensores.',
       internalNotes: 'Validar leituras com o laboratório do cliente.',
+      assetId: 'ast-002',
       validationPending: false,
       history: history('051', [
         [-6, 9, 'foi aberta', 'Paula N.'],
@@ -915,6 +968,7 @@ export const exampleData: {
       location: 'EEE Central — Uberlândia/MG',
       description: 'Comissionamento de telemetria e supervisório.',
       internalNotes: 'Operação assistida concluída.',
+      assetId: 'ast-011',
       validationPending: false,
       history: history('053', [
         [-54, 8, 'foi aberta', 'Renato A.'],
@@ -936,6 +990,7 @@ export const exampleData: {
       location: 'Forno 2 — Sorocaba/SP',
       description: 'Instrumentação de umidade na matéria-prima.',
       internalNotes: 'Treinamento da operação realizado.',
+      assetId: 'ast-018',
       validationPending: false,
       history: history('054', [
         [-78, 9, 'foi aberta', 'Paula N.'],
@@ -956,6 +1011,7 @@ export const exampleData: {
       location: 'Usina de concreto — Londrina/PR',
       description: 'Troca de módulo e calibração de leitura.',
       internalNotes: 'Módulo de reposição chega em dois dias.',
+      assetId: 'ast-013',
       validationPending: false,
       history: history('055', [
         [-6, 13, 'foi aberta', 'Paula N.'],
@@ -993,6 +1049,7 @@ export const exampleData: {
       location: 'Obra do Reservatório Sul — Londrina/PR',
       description: 'Instalação de sensores na usina de concreto.',
       internalNotes: 'Telemetria validada com o centro de controle.',
+      assetId: 'ast-013',
       validationPending: false,
       history: history('057', [
         [-11, 9, 'foi aberta', 'Marina C.'],
@@ -1220,6 +1277,242 @@ export const exampleData: {
       description: 'Painel da AgroVale completa 12 meses nesta semana.',
       date: localDateTime(-4, 11),
       read: false,
+    },
+  ],
+  assets: [
+    // AgroVale Sementes (cli-01) — Silos Centro-Oeste, Rio Verde/GO
+    {
+      id: 'ast-001',
+      plantId: 'plt-002',
+      type: 'Controlador',
+      model: 'CG1300 com Consec 7.1',
+      serialNumber: 'CG1300-84120',
+      installedAt: '2022-03-14',
+      warrantyUntil: '2025-03-14',
+      programVersion: 'Consec 7.1',
+      notes: 'Controlador do secador principal dos Silos Centro-Oeste.',
+      createdAt: '2024-01-10T09:00:00',
+    },
+    {
+      id: 'ast-002',
+      plantId: 'plt-002',
+      type: 'Sensor de Umidade',
+      model: 'SG4200 6 fios cilíndrico',
+      serialNumber: 'SG42-77104',
+      installedAt: '2022-03-14',
+      warrantyUntil: '2025-03-14',
+      installationPoint: 'Entrada do secador',
+      controllerId: 'ast-001',
+      createdAt: '2024-01-10T09:05:00',
+    },
+    {
+      id: 'ast-003',
+      plantId: 'plt-002',
+      type: 'Sensor de Umidade',
+      model: 'SG4200 6 fios cilíndrico',
+      serialNumber: 'SG42-77118',
+      installedAt: '2022-03-14',
+      warrantyUntil: '2025-03-14',
+      installationPoint: 'Saída do secador',
+      controllerId: 'ast-001',
+      createdAt: '2024-01-10T09:10:00',
+    },
+    // NutriFoods Brasil (cli-02) — Planta Campinas — Fabril
+    {
+      id: 'ast-004',
+      plantId: 'plt-003',
+      type: 'Painel Elétrico',
+      model: 'CCM-320 Auxiliar',
+      serialNumber: 'PNE-33019',
+      installedAt: '2021-08-02',
+      warrantyUntil: '2024-08-02',
+      notes: 'Painel de comando da linha de peletização.',
+      createdAt: '2024-01-11T10:00:00',
+    },
+    {
+      id: 'ast-005',
+      plantId: 'plt-003',
+      type: 'Controlador',
+      model: 'CG1300 com Consec 6.9',
+      serialNumber: 'CG1300-90233',
+      installedAt: '2023-02-20',
+      warrantyUntil: '2026-02-20',
+      programVersion: 'Consec 6.9',
+      notes: 'Controlador da linha de envase nova.',
+      createdAt: '2024-01-11T10:05:00',
+    },
+    // Pedra Forte Mineração (cli-03) — Usina de Britagem Pedra Forte, Sorocaba/SP
+    {
+      id: 'ast-006',
+      plantId: 'plt-005',
+      type: 'Painel Elétrico',
+      model: 'CCM-250 Redundante',
+      serialNumber: 'PNE-41877',
+      installedAt: '2020-11-30',
+      warrantyUntil: '2023-11-30',
+      notes: 'CCM com falha intermitente em diagnóstico.',
+      createdAt: '2024-01-12T11:00:00',
+    },
+    // Águas do Cerrado (cli-04) — ETA Norte, Uberlândia/MG
+    {
+      id: 'ast-007',
+      plantId: 'plt-006',
+      type: 'Sensor de Umidade',
+      model: 'SU-400 Volumétrico',
+      serialNumber: 'SU40-55120',
+      installedAt: '2023-06-12',
+      warrantyUntil: '2026-06-12',
+      installationPoint: 'Entrada de água bruta — calha Parshall',
+      controllerId: 'ast-011',
+      createdAt: '2024-01-12T14:00:00',
+    },
+    {
+      id: 'ast-011',
+      plantId: 'plt-006',
+      type: 'Supervisório',
+      model: 'SC-200 Telemetria',
+      serialNumber: 'SC2-40961',
+      installedAt: '2023-06-12',
+      warrantyUntil: '2026-06-12',
+      programVersion: 'Consec 7.1',
+      notes: 'Supervisório da ETA Norte com telemetria ativa.',
+      createdAt: '2024-01-16T08:30:00',
+    },
+    // Cimento Vale do Sul (cli-07) — Planta de Cimento Joinville
+    {
+      id: 'ast-008',
+      plantId: 'plt-012',
+      type: 'Painel Elétrico',
+      model: 'CPT-100BTU Moinho de Clínquer',
+      serialNumber: 'PNE-50388',
+      installedAt: '2021-04-18',
+      warrantyUntil: '2024-04-18',
+      notes: 'Proteções adequadas em retrofit NR-10 (OS-2024-046).',
+      createdAt: '2024-01-13T09:00:00',
+    },
+    {
+      id: 'ast-009',
+      plantId: 'plt-012',
+      type: 'Painel Elétrico',
+      model: 'CPT-100BTU Forno de Clínquer 2',
+      serialNumber: 'PNE-51002',
+      installedAt: '2021-04-18',
+      warrantyUntil: '2024-04-18',
+      notes: 'Forno de clínquer 2 — revisão preventiva semestral.',
+      createdAt: '2024-01-13T09:05:00',
+    },
+    // Doce Serra Alimentos (cli-06) — Fábrica Jundiaí — Linhas de Ração
+    {
+      id: 'ast-010',
+      plantId: 'plt-009',
+      type: 'Sensor de Umidade',
+      model: 'SG4200 6 fios cilíndrico',
+      serialNumber: 'SG42-80331',
+      installedAt: '2023-09-05',
+      warrantyUntil: '2026-09-05',
+      installationPoint: 'Linha de ração 2 — entrada do secador',
+      controllerId: 'ast-012',
+      createdAt: '2024-01-16T08:00:00',
+    },
+    {
+      id: 'ast-012',
+      plantId: 'plt-009',
+      type: 'Controlador',
+      model: 'CG1300 com Consec 7.1',
+      serialNumber: 'CG1300-77451',
+      installedAt: '2023-09-05',
+      warrantyUntil: '2026-09-05',
+      programVersion: 'Consec 7.1',
+      notes: 'Controlador do sistema de aeração das linhas de ração.',
+      createdAt: '2024-01-16T08:35:00',
+    },
+    // Pré-Moldados Cerrado (cli-08) — Usina de Concreto Londrina
+    {
+      id: 'ast-013',
+      plantId: 'plt-013',
+      type: 'Sensor de Umidade',
+      model: 'SG4200 8 fios plano',
+      serialNumber: 'SG42-81440',
+      installedAt: '2023-11-28',
+      warrantyUntil: '2026-11-28',
+      installationPoint: 'Dosagem de areia — caixa de dosagem 2',
+      controllerId: 'ast-014',
+      createdAt: '2024-01-17T10:00:00',
+    },
+    {
+      id: 'ast-014',
+      plantId: 'plt-013',
+      type: 'Controlador',
+      model: 'CG1300 com Consec 7.0',
+      serialNumber: 'CG1300-81007',
+      installedAt: '2023-11-28',
+      warrantyUntil: '2026-11-28',
+      programVersion: 'Consec 7.0',
+      notes: 'Controlador da usina de concreto de Londrina.',
+      createdAt: '2024-01-17T10:05:00',
+    },
+    // Cooperativa Horizonte (cli-05) — Armazém Graneleiro Horizonte, Cascavel/PR
+    {
+      id: 'ast-015',
+      plantId: 'plt-008',
+      type: 'Outro',
+      model: 'Coletor de Dados M8 Connect',
+      serialNumber: 'CD8-30041',
+      installedAt: '2024-02-01',
+      warrantyUntil: '2026-02-01',
+      notes: 'Coletor de dados para integração com o ERP M8.',
+      createdAt: '2024-02-02T09:00:00',
+    },
+    {
+      id: 'ast-016',
+      plantId: 'plt-008',
+      type: 'Controlador',
+      model: 'CG1300 com Consec 7.1',
+      serialNumber: 'CG1300-90811',
+      installedAt: '2024-02-01',
+      warrantyUntil: '2026-02-01',
+      programVersion: 'Consec 7.1',
+      notes: 'Controlador da balança rodoviária do armazém.',
+      createdAt: '2024-02-02T09:05:00',
+    },
+    // NutriFoods Brasil (cli-02) — Laboratório Campinas
+    {
+      id: 'ast-017',
+      plantId: 'plt-004',
+      type: 'Sensor de Umidade',
+      model: 'SG4200 6 fios cilíndrico',
+      serialNumber: 'SG42-83112',
+      installedAt: '2023-01-09',
+      warrantyUntil: '2026-01-09',
+      installationPoint: 'Câmara climática 1 — laboratório',
+      controllerId: 'ast-005',
+      createdAt: '2024-02-05T10:00:00',
+    },
+    // Pedra Forte Mineração (cli-03) — Usina de Britagem, Forno 2
+    {
+      id: 'ast-018',
+      plantId: 'plt-005',
+      type: 'Sensor de Umidade',
+      model: 'SG4200 6 fios cilíndrico',
+      serialNumber: 'SG42-84577',
+      installedAt: '2023-05-22',
+      warrantyUntil: '2026-05-22',
+      installationPoint: 'Forno 2 — entrada do secador',
+      controllerId: 'ast-006',
+      createdAt: '2024-02-06T11:00:00',
+    },
+    // Águas do Cerrado (cli-04) — ETA Norte, calibração de sonda
+    {
+      id: 'ast-019',
+      plantId: 'plt-006',
+      type: 'Sensor de Umidade',
+      model: 'SU-400 Volumétrico',
+      serialNumber: 'SU40-55318',
+      installedAt: '2024-01-20',
+      warrantyUntil: '2027-01-20',
+      installationPoint: 'Saída de água tratada',
+      controllerId: 'ast-011',
+      createdAt: '2024-02-08T14:00:00',
     },
   ],
 }
