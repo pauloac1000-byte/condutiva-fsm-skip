@@ -101,6 +101,56 @@ export function hasOpenAcceptancePendency(
   return (pendencies ?? []).find((p) => p.source === 'aceite' && !p.resolved) ?? null
 }
 
+/**
+ * Motivos que impedem a conclusão (ou o faturamento) da OS por causa do
+ * aceite: pendência de aceite sem tratativa ou aceite por e-mail aguardando
+ * a aprovação do Líder Técnico. Lista vazia = nada bloqueia o fechamento.
+ * Usada por orderService.updateStatus antes de permitir "Concluída"/"Faturada".
+ */
+export function openAcceptanceBlocks(order: {
+  acceptanceHistory?: AcceptanceRecord[]
+  pendencies?: OrderPendency[]
+}): string[] {
+  const blocks: string[] = []
+  if (effectiveAcceptance(order.acceptanceHistory)?.pendingApproval) {
+    blocks.push('há aceite por e-mail aguardando aprovação do Líder Técnico')
+  }
+  const pendency = hasOpenAcceptancePendency(order.pendencies)
+  if (pendency) {
+    blocks.push(`há pendência de aceite sem tratativa ("${pendency.description}")`)
+  }
+  return blocks
+}
+
+/**
+ * Captura a localização (GPS) do aparelho no momento do aceite, SEM bloquear
+ * o fluxo: resolve { available: false } quando o navegador nega a permissão,
+ * o GPS está indisponível ou há timeout — o aceite é então gravado como
+ * "Localização não disponível" em vez de quebrar a assinatura.
+ */
+export async function captureLocation(): Promise<{
+  available: boolean
+  latitude?: number
+  longitude?: number
+}> {
+  return new Promise((resolve) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      resolve({ available: false })
+      return
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) =>
+        resolve({
+          available: true,
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+        }),
+      () => resolve({ available: false }),
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 },
+    )
+  })
+}
+
 /** Estado agregado do aceite para interface e travas. */
 export function acceptanceStateFor(order: {
   acceptanceHistory?: AcceptanceRecord[]
