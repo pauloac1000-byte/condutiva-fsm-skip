@@ -52,6 +52,8 @@ export interface PlantInput {
   longitude?: number
   accessHours: string
   securityRequirements: string
+  /** E-mail do responsável da planta (destinatário do aceite por e-mail). */
+  contactEmail?: string
 }
 
 /**
@@ -178,6 +180,7 @@ export const clientService = {
       longitude: typeof input.longitude === 'number' ? input.longitude : undefined,
       accessHours: input.accessHours.trim(),
       securityRequirements: input.securityRequirements.trim(),
+      contactEmail: input.contactEmail?.trim() || undefined,
     }
     plants.push(created)
     return cloneValue(created)

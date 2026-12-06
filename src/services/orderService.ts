@@ -34,6 +34,7 @@ import { notifyNewProposalOrder } from '@/services/alertService'
 import { cloneValue, simulateLatency, todayKey } from '@/services/serviceUtils'
 
 import { contractService } from '@/services/contractService'
+import { openAcceptanceBlocks } from '@/services/acceptanceRules'
 
 export type {
   AdditionalItem,
@@ -285,6 +286,15 @@ export const orderService = {
         throw new ValidationError(
           `Não é possível concluir: entregáveis obrigatórios pendentes de conferência (${missing}). ` +
             'Marque-os como conferidos na seção Entregáveis da ordem.',
+        )
+      }
+      // Aceite incontestável: pendência de aceite sem tratativa bloqueia o
+      // fechamento, e aceite por e-mail só vale com aprovação do Líder.
+      const openAcceptanceIssues = openAcceptanceBlocks(order)
+      if (openAcceptanceIssues.length > 0) {
+        throw new ValidationError(
+          `Não é possível concluir: ${openAcceptanceIssues.join('; ')}. ` +
+            'Trate na seção "Aceite do cliente" da ordem.',
         )
       }
     }

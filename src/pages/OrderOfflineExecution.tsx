@@ -16,11 +16,15 @@ import {
   CheckCircle2,
   CloudUpload,
   Loader2,
+  PenLine,
   Ruler,
   Stethoscope,
   Wrench,
   WifiOff,
 } from 'lucide-react'
+
+import { SignaturePad } from '@/components/SignaturePad'
+import { captureLocation } from '@/services/acceptanceRules'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -87,7 +91,7 @@ export function OfflineExecutionPanel({
   const [measurement, setMeasurement] = useState('')
   const [laudoText, setLaudoText] = useState('')
   const [relatorioText, setRelatorioText] = useState('')
-  const [aceiteName, setAceiteName] = useState('')
+
   const [stepMeasurements, setStepMeasurements] = useState<Record<string, string>>({})
   const [stepPhotos, setStepPhotos] = useState<Record<string, StepPhoto>>({})
   const [completedSteps, setCompletedSteps] = useState<string[]>([])
@@ -113,7 +117,17 @@ export function OfflineExecutionPanel({
   const [rootCauseNote, setRootCauseNote] = useState('')
   const [solution, setSolution] = useState<string>('')
   const [solutionNote, setSolutionNote] = useState('')
-  const aceiteInput = useRef<HTMLInputElement | null>(null)
+  const [aceiteSignature, setAceiteSignature] = useState<string | null>(null)
+  const [aceiteConsiderations, setAceiteConsiderations] = useState('')
+  const [aceiteSignerName, setAceiteSignerName] = useState('')
+  const [aceiteSignerRole, setAceiteSignerRole] = useState('')
+  const [aceiteReservations, setAceiteReservations] = useState('')
+
+  /** Localização do aparelho (GPS); vazia quando negada/indisponível — não bloqueia. */
+  async function captureOfflineLocation(): Promise<{ latitude?: number; longitude?: number }> {
+    const location = await captureLocation()
+    return location.available ? { latitude: location.latitude, longitude: location.longitude } : {}
+  }
 
   const steps = useMemo(() => (bundle ? stepsFromBundle(bundle) : []), [bundle])
 
@@ -525,49 +539,97 @@ export function OfflineExecutionPanel({
           </Button>
         </section>
 
-        <section className="space-y-2" aria-label="Evidência de aceite do cliente">
-          <Label htmlFor="off-aceite">Evidência de aceite do cliente</Label>
-          <input
-            ref={aceiteInput}
-            id="off-aceite"
-            type="file"
-            accept="image/*"
-            className="sr-only"
-            onChange={async (event) => {
-              const file = event.target.files?.[0]
-              if (!file) return
-              setAceiteName(file.name)
-            }}
-          />
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => aceiteInput.current?.click()}
-            >
-              Anexar assinatura/foto
-            </Button>
-            {aceiteName && <span className="text-xs text-muted-foreground">{aceiteName}</span>}
+        <section className="space-y-2" aria-label="Aceite do cliente assinado">
+          <Label>Aceite do cliente (assinatura direta)</Label>
+          <p className="text-xs text-muted-foreground">
+            O aceite assinado é gravado com data, hora e localização do aparelho e enviado quando a
+            conexão voltar. Sem assinatura, registre o aceite por e-mail no diálogo da OS.
+          </p>
+          <div className="space-y-1.5">
+            <Label htmlFor="off-aceite-consideracoes">Considerações do cliente</Label>
+            <Textarea
+              id="off-aceite-consideracoes"
+              placeholder="Observações do cliente sobre o serviço executado…"
+              value={aceiteConsiderations}
+              onChange={(event) => setAceiteConsiderations(event.target.value)}
+            />
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="off-aceite-nome">Nome</Label>
+              <Input
+                id="off-aceite-nome"
+                value={aceiteSignerName}
+                onChange={(event) => setAceiteSignerName(event.target.value)}
+                placeholder="Quem assina"
+                autoComplete="off"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="off-aceite-cargo">Cargo/Função</Label>
+              <Input
+                id="off-aceite-cargo"
+                value={aceiteSignerRole}
+                onChange={(event) => setAceiteSignerRole(event.target.value)}
+                placeholder="Ex.: Supervisor de produção"
+                autoComplete="off"
+              />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Assinatura</Label>
+            <SignaturePad onChange={setAceiteSignature} disabled={saving === 'aceite'} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="off-aceite-ressalvas">Ressalvas (opcional)</Label>
+            <Textarea
+              id="off-aceite-ressalvas"
+              placeholder="Ex.: aceito mediante reposição do sensor X até 15/06…"
+              value={aceiteReservations}
+              onChange={(event) => setAceiteReservations(event.target.value)}
+            />
           </div>
           <Button
             type="button"
             size="sm"
             variant="secondary"
-            disabled={saving === 'aceite' || !aceiteName}
+            disabled={
+              saving === 'aceite' ||
+              !aceiteSignature ||
+              aceiteSignerName.trim() === '' ||
+              aceiteSignerRole.trim() === ''
+            }
             onClick={async () => {
-              const file = aceiteInput.current?.files?.[0]
-              if (!file) return
-              await handleSave('aceite', 'aceite', 'Aceite do cliente', {}, file)
-              setAceiteName('')
+              const location = await captureOfflineLocation()
+              await handleSave(
+                'aceite',
+                'aceite',
+                'Aceite do cliente (assinado)',
+                {
+                  method: 'assinatura',
+                  considerations: aceiteConsiderations.trim() || undefined,
+                  signerName: aceiteSignerName.trim(),
+                  signerRole: aceiteSignerRole.trim(),
+                  signatureDataUrl: aceiteSignature,
+                  reservations: aceiteReservations.trim() || undefined,
+                  capturedAt: new Date().toISOString(),
+                  ...location,
+                },
+                undefined,
+              )
+              setAceiteSignature(null)
+              setAceiteConsiderations('')
+              setAceiteSignerName('')
+              setAceiteSignerRole('')
+              setAceiteReservations('')
             }}
           >
             {saving === 'aceite' ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
             ) : (
-              <CheckCircle2 className="h-4 w-4" aria-hidden />
+              <PenLine className="h-4 w-4" aria-hidden />
             )}
-            Salvar aceite
+            Salvar aceite assinado
           </Button>
         </section>
 

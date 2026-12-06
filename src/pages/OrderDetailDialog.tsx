@@ -35,12 +35,14 @@ import { ValidationError } from '@/services/clientService'
 import { OfflineExecutionPanel } from '@/pages/OrderOfflineExecution'
 import { DeliverablesBoard } from '@/pages/OrderDeliverablesBoard'
 import { ExecutionLogForm } from '@/pages/OrderExecutionLogForm'
+import { AcceptanceSection } from '@/pages/OrderAcceptanceSection'
 import {
   deliverableItemsFor,
   executionReviewReadiness,
   orderDeliverablesService,
   type UsedPartItem,
 } from '@/services/orderDeliverables'
+import { orderAcceptanceService } from '@/services/orderAcceptance'
 import { serviceCatalogService } from '@/services/serviceCatalogService'
 import { currentAccessContext } from '@/services/accessControl'
 import { triageService } from '@/services/triageService'
@@ -165,6 +167,7 @@ export function OrderDetailDialog({
   const [busyDeliverableId, setBusyDeliverableId] = useState<string | null>(null)
   const [execLogBusy, setExecLogBusy] = useState(false)
   const [submitBusy, setSubmitBusy] = useState(false)
+  const [acceptanceBusy, setAcceptanceBusy] = useState(false)
   const [typicalParts, setTypicalParts] = useState<string[]>([])
 
   const canDecideItems = profile === 'comercial' || profile === 'gestor'
@@ -408,6 +411,49 @@ export function OrderDetailDialog({
     }
   }
 
+  /** Aprova/reprova o aceite por e-mail (alçada do Líder Técnico/Gestor). */
+  async function handleReviewEmailAcceptance(recordId: string, decision: 'aprovado' | 'reprovado') {
+    if (!orderId) return
+    setAcceptanceBusy(true)
+    try {
+      const author = currentAccessContext().userName
+      await orderAcceptanceService.reviewEmailAcceptance(orderId, recordId, decision, author)
+      toast({
+        title:
+          decision === 'aprovado' ? 'Aceite por e-mail aprovado.' : 'Aceite por e-mail reprovado.',
+      })
+      await reload()
+      onOrderChanged()
+    } catch (error) {
+      toast({
+        title: actionErrorMessage(error, 'Não foi possível avaliar o aceite por e-mail.'),
+        variant: 'destructive',
+      })
+    } finally {
+      setAcceptanceBusy(false)
+    }
+  }
+
+  /** Tratativa que resolve a pendência de aceite (quem executou registra). */
+  async function handleResolveAcceptancePendency(pendencyId: string, resolution: string) {
+    if (!orderId) return
+    setAcceptanceBusy(true)
+    try {
+      const author = currentAccessContext().userName
+      await orderAcceptanceService.resolvePendency(orderId, pendencyId, resolution, author)
+      toast({ title: 'Tratativa registrada e pendência resolvida.' })
+      await reload()
+      onOrderChanged()
+    } catch (error) {
+      toast({
+        title: actionErrorMessage(error, 'Não foi possível registrar a tratativa.'),
+        variant: 'destructive',
+      })
+    } finally {
+      setAcceptanceBusy(false)
+    }
+  }
+
   async function handleDecide(itemId: string, decision: 'Aprovado' | 'Recusado') {
     if (!orderId) return
     setBusyItem(true)
@@ -608,6 +654,36 @@ export function OrderDetailDialog({
                   onAttach={(itemId, fileName) => void handleAttachDeliverable(itemId, fileName)}
                   onValidate={(itemId) => void handleValidateDeliverable(itemId)}
                   onReturn={(itemId, reason) => void handleReturnDeliverable(itemId, reason)}
+                />
+              </div>
+            </section>
+
+            {/* Aceite incontestável do cliente: assinatura direta (1ª opção)
+               ou e-mail (risco maior, aprovação do Líder); ressalvas viram
+               pendências que bloqueiam a conclusão. Regra no serviço. */}
+            <section aria-labelledby="order-acceptance-heading">
+              <h3
+                id="order-acceptance-heading"
+                className="text-sm font-bold uppercase tracking-wide text-muted-foreground"
+              >
+                Aceite do cliente
+              </h3>
+              <div className="mt-3">
+                <AcceptanceSection
+                  order={order}
+                  canCollect={canAttachDeliverables}
+                  canReview={canReviewDeliverables}
+                  busy={acceptanceBusy}
+                  onAcceptanceSaved={() => {
+                    onOrderChanged()
+                    void reload()
+                  }}
+                  onReviewEmail={(recordId, decision) =>
+                    void handleReviewEmailAcceptance(recordId, decision)
+                  }
+                  onResolvePendency={(pendencyId, resolution) =>
+                    void handleResolveAcceptancePendency(pendencyId, resolution)
+                  }
                 />
               </div>
             </section>

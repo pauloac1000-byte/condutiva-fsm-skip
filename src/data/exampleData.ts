@@ -153,6 +153,11 @@ export interface Plant {
   accessHours: string
   /** Exigências de segurança (NRs, integração). */
   securityRequirements: string
+  /**
+   * E-mail do responsável pela planta — destinatário do aceite por e-mail.
+   * Opcional: quando vazio, o técnico informa o e-mail na coleta.
+   */
+  contactEmail?: string
 }
 
 export interface Technician {
@@ -378,6 +383,86 @@ export interface UsedPartItem {
   quantity: number
 }
 
+/**
+ * Opção de aceite incontestável do cliente: assinatura direta no aparelho
+ * (primeira opção, sem internet) ou aceite por e-mail (segunda opção, quando
+ * não houve assinatura — risco maior e exige aprovação do Líder Técnico).
+ */
+export type AcceptanceMethod = 'assinatura' | 'email'
+
+/** Estado de aprovação do aceite por e-mail (alçada do Líder Técnico). */
+export type AcceptanceEmailApproval = 'pendente' | 'aprovado' | 'reprovado'
+
+/** Pendência aberta no aceite (ex.: ressalva do cliente) e sua tratativa. */
+export interface AcceptancePendency {
+  id: string
+  /** Texto da ressalva registrada pelo cliente/técnico. */
+  description: string
+  openedAt: string
+  openedBy: string
+  resolvedAt?: string
+  resolvedBy?: string
+  /** Tratativa/resolução registrada por quem fechou a pendência. */
+  resolution?: string
+}
+
+/**
+ * Registro de aceite do cliente na OS (histórico imutável de tentativas).
+ * Guarda quem, quando, qual opção, motivo, ressalvas, documentos e versão.
+ */
+export interface AcceptanceRecord {
+  id: string
+  method: AcceptanceMethod
+  collectedBy: string
+  collectedAt: string
+  /** Considerações do cliente (texto livre do bloco final do relatório). */
+  clientConsiderations?: string
+  /** Nome e cargo de quem assinou (aceite por assinatura). */
+  signerName?: string
+  signerRole?: string
+  /** DataURL da assinatura desenhada (canvas). */
+  signatureDataUrl?: string
+  /** Momento do registro (data + hora), em ISO. */
+  timestamp: string
+  /** Localização GPS capturada no aceite (ou "localização não disponível"). */
+  locationText: string
+  locationLat?: number
+  locationLng?: number
+  /** Aceite por e-mail: motivo de não ter colhido a assinatura. */
+  emailReason?: string
+  /** Aceite por e-mail: destinatário (contato da planta ou informado). */
+  recipientEmail?: string
+  /** Aceite por e-mail: token único do link de aceite (simulado localmente). */
+  emailToken?: string
+  /** Versão/hash simples do conteúdo aceito (relatório + laudos). */
+  documentsHash?: string
+  /** Documentos enviados/aceitos (ex.: "Relatório de serviço", "Laudo — ..."). */
+  documents?: string[]
+  /** Risco maior: aceite por e-mail exige aprovação do Líder Técnico. */
+  emailApproval?: AcceptanceEmailApproval
+  emailApprovedBy?: string
+  emailApprovedAt?: string
+  /** Ressalva registrada no aceite (vira pendência quando preenchida). */
+  reservations?: string
+  /** Pendência aberta a partir da ressalva (quando houver). */
+  pendencyId?: string
+}
+
+/** Pendência operacional da OS (gerada por ressalva de aceite). */
+export interface OrderPendency {
+  id: string
+  /** Origem da pendência (ex.: "Ressalva do aceite do cliente"). */
+  source: 'aceite'
+  description: string
+  openedAt: string
+  openedBy: string
+  resolvedAt?: string
+  resolvedBy?: string
+  resolution?: string
+  /** true quando a pendência foi tratada e encerrada. */
+  resolved: boolean
+}
+
 export interface ServiceOrder {
   id: string
   clientId: string
@@ -457,6 +542,13 @@ export interface ServiceOrder {
   workHours?: number
   /** Passos do checklist já concluídos na execução. */
   checklistDone?: string[]
+  /**
+   * Histórico de aceite incontestável do cliente (assinatura direta ou
+   * e-mail com aprovação do Líder). O último registro válido é o aceite.
+   */
+  acceptanceHistory?: AcceptanceRecord[]
+  /** Pendências abertas na OS (ex.: ressalva do aceite) e suas tratativas. */
+  pendencies?: OrderPendency[]
   /** Resultado da triagem remota, quando a OS passou por ela. */
   remoteTriage?: RemoteTriageRecord
 }

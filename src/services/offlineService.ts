@@ -29,6 +29,7 @@ import { TRIAGE_SCRIPTS, exampleData } from '../data/exampleData'
 import { currentAccessContext } from './accessControl'
 import { notifyConflictResolvedByTechnician } from './alertService'
 import { orderDeliverablesService } from './orderDeliverables'
+import { orderAcceptanceService, type AcceptanceInput } from './orderAcceptance'
 
 export type { SyncItemKind, SyncQueueItem, DownloadedOrder }
 
@@ -257,6 +258,9 @@ export const offlineService = {
         savedAt: item.savedAt,
       })
     }
+    // Aceite assinado offline: a assinatura (dataURL) é grande e vai no payload
+    // direto da fila — o IndexedDB aguenta, e o sync aplica via camada de
+    // serviços (orderAcceptanceService), que também marca o entregável aceite.
     await offlineQueue.put(item)
     if (await willConflict(item)) {
       notifyConflictResolvedByTechnician(orderId, kind, context.userName)
@@ -389,16 +393,50 @@ async function applySyncItem(item: SyncQueueItem): Promise<boolean> {
       await attachIfKnown(item, 'relatorio', String(item.payload.measurement ?? 'Medição'))
       break
     case 'relatorio':
-    case 'laudo':
-    case 'aceite': {
-      // Entregáveis: relatório e aceite são chaves fixas; o laudo cai no item
-      // do sensor correspondente (laudo:<assetId>) quando conhecido.
+    case 'laudo': {
+      // Entregáveis: relatório é chave fixa; o laudo cai no item do sensor
+      // correspondente (laudo:<assetId>) quando conhecido.
       let targetId: string = item.kind
       if (item.kind === 'laudo') {
         targetId = (await laudoItemIdFor(item.orderId)) ?? 'laudo:geral'
       }
       const evidence = String(item.payload.fileName ?? item.payload.text ?? '')
       await attachIfKnown(item, targetId, evidence)
+      break
+    }
+    case 'aceite': {
+      // Aceite assinado offline: registra o aceite completo (data, hora,
+      // localização, assinatura, ressalvas) pela camada de serviços — que
+      // também marca o entregável "aceite" como anexado e cria a pendência
+      // quando houver ressalva. E-mail não se aplica offline (sem envio).
+      const method = String(item.payload.method ?? 'assinatura')
+      await orderAcceptanceService.registerAcceptance(
+        item.orderId,
+        {
+          method: method === 'email' ? 'email' : 'assinatura',
+          considerations: item.payload.considerations
+            ? String(item.payload.considerations)
+            : undefined,
+          signerName: item.payload.signerName ? String(item.payload.signerName) : undefined,
+          signerRole: item.payload.signerRole ? String(item.payload.signerRole) : undefined,
+          signatureDataUrl: item.payload.signatureDataUrl
+            ? String(item.payload.signatureDataUrl)
+            : undefined,
+          reservations: item.payload.reservations ? String(item.payload.reservations) : undefined,
+          emailReason: item.payload.emailReason ? String(item.payload.emailReason) : undefined,
+          recipientEmail: item.payload.recipientEmail
+            ? String(item.payload.recipientEmail)
+            : undefined,
+          capturedAt: item.savedAt,
+          latitude: typeof item.payload.latitude === 'number' ? item.payload.latitude : undefined,
+          longitude:
+            typeof item.payload.longitude === 'number' ? item.payload.longitude : undefined,
+          documentVersion: item.payload.documentVersion
+            ? String(item.payload.documentVersion)
+            : undefined,
+        } satisfies AcceptanceInput,
+        item.savedBy,
+      )
       break
     }
     case 'foto': {
