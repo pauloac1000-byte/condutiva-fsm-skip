@@ -11,6 +11,7 @@ import {
   Settings,
   Users,
   UsersRound,
+  Wrench,
 } from 'lucide-react'
 
 import logo from '@/assets/logo-condutiva-fsm-d909b.png'
@@ -30,6 +31,7 @@ const navItems = [
   { label: 'Ordens de Serviço', icon: ClipboardList },
   { label: 'Clientes', icon: UsersRound, href: '/clientes' },
   { label: 'Ativos', icon: Package, href: '/ativos' },
+  { label: 'Serviços', icon: Wrench, href: '/servicos' },
   { label: 'Agenda', icon: CalendarDays },
   { label: 'Equipe', icon: Users },
   { label: 'Estoque & Peças', icon: Boxes },

@@ -307,7 +307,7 @@ export const dashboardService = {
       await Promise.all([
         orderService.list(),
         clientService.list(),
-        teamService.list(),
+        teamService.listAvailable(),
         scheduleService.listToday(),
         proposalService.list(),
         proposalService.getFunnel(),

@@ -9,6 +9,7 @@ import Index from '@/pages/Index'
 import NewOrder from '@/pages/NewOrder'
 import { AssetsPage } from '@/pages/Assets'
 import { AssetDetailPage } from '@/pages/AssetDetail'
+import { ServiceCatalogPage } from '@/pages/ServiceCatalog'
 
 export default function App() {
   const [dataVersion, setDataVersion] = useState(0)
@@ -59,6 +60,14 @@ export default function App() {
             element={
               <Layout alertsVersion={dataVersion} onAlertsChanged={refreshData}>
                 <AssetDetailPage />
+              </Layout>
+            }
+          />
+          <Route
+            path="/servicos"
+            element={
+              <Layout alertsVersion={dataVersion} onAlertsChanged={refreshData}>
+                <ServiceCatalogPage />
               </Layout>
             }
           />

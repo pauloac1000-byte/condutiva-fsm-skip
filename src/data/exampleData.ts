@@ -283,6 +283,67 @@ export interface OperationalAlert {
   teamProfile?: ProfileRole
 }
 
+/**
+ * Passo do checklist de execução de um tipo de serviço.
+ * Cada passo pode exigir foto e/ou medição como evidência.
+ */
+export interface ServiceCatalogStep {
+  id: string
+  /** Descrição do passo (texto livre). */
+  text: string
+  /** O passo exige foto como evidência? */
+  requirePhoto: boolean
+  /** O passo exige medição/leitura registrada? */
+  requireMeasurement: boolean
+}
+
+/** Tipo de serviço do catálogo (não confundir com ServiceType das OS). */
+export interface ServiceCatalogItem {
+  id: string
+  name: string
+  /** Descrição curta do escopo do serviço. */
+  description: string
+  /** Duração padrão, em horas. */
+  defaultDurationHours: number
+  /** Habilidade exigida — tipo de equipamento da matriz técnica da equipe. */
+  requiredSkill: AssetType
+  /** Peças típicas consumidas no serviço. */
+  typicalParts: string[]
+  /** Checklist de execução, editável e reordenável. */
+  steps: ServiceCatalogStep[]
+  /** Entregáveis obrigatórios (relatório, aceite, laudos…). */
+  deliverables: string[]
+  /** Tipos de atividade aceitos no relatório de serviço deste tipo. */
+  reportActivityTypes: ReportActivityType[]
+  /** Perfis de login que executam este tipo em campo (vazio = todos). */
+  assignedProfiles?: ProfileRole[]
+  /** Arquivado: sai da listagem padrão, mas fica no histórico. */
+  archived: boolean
+  createdAt: string
+}
+
+/** Tipos de atividade do relatório de serviço (fixos, em todo o sistema). */
+export type ReportActivityType =
+  | 'verificação de funcionamento'
+  | 'calibração'
+  | 'acompanhamento'
+  | 'treinamento'
+  | 'manutenção'
+  | 'limpeza'
+
+/** Opções de atividade do relatório de serviço, na ordem exibida. */
+export const REPORT_ACTIVITY_TYPES: ReportActivityType[] = [
+  'verificação de funcionamento',
+  'calibração',
+  'acompanhamento',
+  'treinamento',
+  'manutenção',
+  'limpeza',
+]
+
+/** Entregáveis obrigatórios em TODOS os tipos de serviço. */
+export const BASE_DELIVERABLES = ['Relatório de serviço', 'Evidência de aceite do cliente'] as const
+
 function localDate(daysFromToday = 0): string {
   const date = new Date()
   date.setHours(12, 0, 0, 0)
@@ -317,6 +378,7 @@ export const exampleData: {
   alerts: OperationalAlert[]
   assets: Asset[]
   team: TeamMember[]
+  serviceCatalog: ServiceCatalogItem[]
 } = {
   users: {
     gestor: {
@@ -1788,6 +1850,269 @@ export const exampleData: {
       certifications: [{ id: 'cert-09a', type: 'NR-35', expiresAt: '2026-10-30' }],
       active: false,
       createdAt: localDate(-500),
+    },
+  ],
+  serviceCatalog: [
+    {
+      id: 'svc-01',
+      name: 'Acompanhamento e orientação de montagem',
+      description: 'Acompanhamento técnico da montagem de painéis e sensores na planta do cliente.',
+      defaultDurationHours: 8,
+      requiredSkill: 'Painel Elétrico',
+      typicalParts: ['Cabo blindado', 'Conectores', 'Canais e eletrocalhas', 'Abraçadeiras'],
+      steps: [
+        {
+          id: 'step-01-1',
+          text: 'Conferir projeto elétrico e lista de materiais',
+          requirePhoto: false,
+          requireMeasurement: false,
+        },
+        {
+          id: 'step-01-2',
+          text: 'Acompanhar fixação de canais e passagem de cabos',
+          requirePhoto: true,
+          requireMeasurement: false,
+        },
+        {
+          id: 'step-01-3',
+          text: 'Orientar instalação e conexão dos sensores',
+          requirePhoto: true,
+          requireMeasurement: false,
+        },
+        {
+          id: 'step-01-4',
+          text: 'Verificar contínuidade e aterramento das malhas',
+          requirePhoto: false,
+          requireMeasurement: true,
+        },
+        {
+          id: 'step-01-5',
+          text: 'Orientar energização e primeiro teste do sistema',
+          requirePhoto: false,
+          requireMeasurement: true,
+        },
+      ],
+      deliverables: ['Relatório de serviço', 'Evidência de aceite do cliente'],
+      reportActivityTypes: ['verificação de funcionamento', 'acompanhamento'],
+      assignedProfiles: ['lider'],
+      archived: false,
+      createdAt: localDate(-400),
+    },
+    {
+      id: 'svc-02',
+      name: 'Calibração',
+      description:
+        'Calibração de sensores de umidade em campo, com laudo individual por sensor calibrado.',
+      defaultDurationHours: 4,
+      requiredSkill: 'Sensor de Umidade',
+      typicalParts: [
+        'Padrão de referência (balão calibrador)',
+        'Sensores reserva',
+        'Lacre de calibração',
+      ],
+      steps: [
+        {
+          id: 'step-02-1',
+          text: 'Conferir integridade física do sensor e conexões',
+          requirePhoto: false,
+          requireMeasurement: false,
+        },
+        {
+          id: 'step-02-2',
+          text: 'Registrar leitura do sensor antes da calibração',
+          requirePhoto: false,
+          requireMeasurement: true,
+        },
+        {
+          id: 'step-02-3',
+          text: 'Executar calibração com padrão de referência',
+          requirePhoto: false,
+          requireMeasurement: true,
+        },
+        {
+          id: 'step-02-4',
+          text: 'Fotografar sensor após calibração, com laudo visível',
+          requirePhoto: true,
+          requireMeasurement: false,
+        },
+        {
+          id: 'step-02-5',
+          text: 'Registrar leitura final e emitir laudo por sensor calibrado',
+          requirePhoto: false,
+          requireMeasurement: true,
+        },
+      ],
+      deliverables: [
+        'Relatório de serviço',
+        'Evidência de aceite do cliente',
+        'Laudo de calibração',
+      ],
+      reportActivityTypes: ['calibração'],
+      assignedProfiles: ['tecnico', 'parceiro'],
+      archived: false,
+      createdAt: localDate(-380),
+    },
+    {
+      id: 'svc-03',
+      name: 'Treinamento de operadores',
+      description: 'Treinamento prático dos operadores da planta no uso do sistema Condutiva.',
+      defaultDurationHours: 6,
+      requiredSkill: 'Supervisório',
+      typicalParts: ['Kit de demonstração', 'Material didático impresso'],
+      steps: [
+        {
+          id: 'step-03-1',
+          text: 'Conferir lista de participantes e cargos',
+          requirePhoto: false,
+          requireMeasurement: false,
+        },
+        {
+          id: 'step-03-2',
+          text: 'Apresentar arquitetura do sistema e supervisório',
+          requirePhoto: false,
+          requireMeasurement: false,
+        },
+        {
+          id: 'step-03-3',
+          text: 'Treinar operação prática com acompanhamento individual',
+          requirePhoto: true,
+          requireMeasurement: false,
+        },
+        {
+          id: 'step-03-4',
+          text: 'Aplicar avaliação de aproveitamento',
+          requirePhoto: false,
+          requireMeasurement: false,
+        },
+      ],
+      deliverables: ['Relatório de serviço', 'Evidência de aceite do cliente'],
+      reportActivityTypes: ['treinamento'],
+      archived: false,
+      createdAt: localDate(-350),
+    },
+    {
+      id: 'svc-04',
+      name: 'Manutenção preventiva',
+      description:
+        'Roteiro periódico de inspeção e manutenção preventiva dos equipamentos instalados.',
+      defaultDurationHours: 3,
+      requiredSkill: 'Controlador',
+      typicalParts: ['Filtro de ar', 'Bateria de backup', 'Contatos e relés', 'Fusíveis'],
+      steps: [
+        {
+          id: 'step-04-1',
+          text: 'Inspecionar gabinete, filtros e vedação',
+          requirePhoto: true,
+          requireMeasurement: false,
+        },
+        {
+          id: 'step-04-2',
+          text: 'Limpar painel e trocar filtros desgastados',
+          requirePhoto: false,
+          requireMeasurement: false,
+        },
+        {
+          id: 'step-04-3',
+          text: 'Medir tensões e correntes de alimentação',
+          requirePhoto: false,
+          requireMeasurement: true,
+        },
+        {
+          id: 'step-04-4',
+          text: 'Testar comunicação dos sensores com o controlador',
+          requirePhoto: false,
+          requireMeasurement: true,
+        },
+      ],
+      deliverables: ['Relatório de serviço', 'Evidência de aceite do cliente'],
+      reportActivityTypes: ['manutenção', 'verificação de funcionamento'],
+      assignedProfiles: ['tecnico', 'parceiro'],
+      archived: false,
+      createdAt: localDate(-320),
+    },
+    {
+      id: 'svc-05',
+      name: 'Manutenção corretiva',
+      description:
+        'Diagnóstico e correção de falhas em sensores, controladores e painéis em campo.',
+      defaultDurationHours: 4,
+      requiredSkill: 'Painel Elétrico',
+      typicalParts: [
+        'Fonte de alimentação',
+        'Módulo de comunicação',
+        'Contactor',
+        'Cabo e conectores',
+      ],
+      steps: [
+        {
+          id: 'step-05-1',
+          text: 'Levantar histórico da falha com o operador',
+          requirePhoto: false,
+          requireMeasurement: false,
+        },
+        {
+          id: 'step-05-2',
+          text: 'Diagnosticar falha e fotografar o ponto defeituoso',
+          requirePhoto: true,
+          requireMeasurement: false,
+        },
+        {
+          id: 'step-05-3',
+          text: 'Substituir componente defeituoso',
+          requirePhoto: false,
+          requireMeasurement: false,
+        },
+        {
+          id: 'step-05-4',
+          text: 'Medir e registrar parâmetros após a correção',
+          requirePhoto: false,
+          requireMeasurement: true,
+        },
+        {
+          id: 'step-05-5',
+          text: 'Validar funcionamento com o cliente',
+          requirePhoto: false,
+          requireMeasurement: false,
+        },
+      ],
+      deliverables: ['Relatório de serviço', 'Evidência de aceite do cliente'],
+      reportActivityTypes: ['manutenção', 'verificação de funcionamento'],
+      assignedProfiles: ['tecnico', 'parceiro'],
+      archived: false,
+      createdAt: localDate(-300),
+    },
+    {
+      id: 'svc-06',
+      name: 'Limpeza',
+      description: 'Limpeza técnica de painéis, gabinetes e sensores, com cuidado com eletrônica.',
+      defaultDurationHours: 2,
+      requiredSkill: 'Outro',
+      typicalParts: ['Ar comprimido (cilindro)', 'Álcool isopropílico', 'Panos antiestáticos'],
+      steps: [
+        {
+          id: 'step-06-1',
+          text: 'Desenergizar equipamento conforme procedimento de segurança',
+          requirePhoto: false,
+          requireMeasurement: false,
+        },
+        {
+          id: 'step-06-2',
+          text: 'Limpar gabinete e componentes com materiais adequados',
+          requirePhoto: true,
+          requireMeasurement: false,
+        },
+        {
+          id: 'step-06-3',
+          text: 'Reenergizar e conferir funcionamento',
+          requirePhoto: false,
+          requireMeasurement: true,
+        },
+      ],
+      deliverables: ['Relatório de serviço', 'Evidência de aceite do cliente'],
+      reportActivityTypes: ['limpeza'],
+      assignedProfiles: ['parceiro'],
+      archived: false,
+      createdAt: localDate(-280),
     },
   ],
 }
