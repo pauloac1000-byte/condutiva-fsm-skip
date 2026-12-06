@@ -1,0 +1,42 @@
+import { useCallback, useEffect, useState } from 'react'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+
+import logo from '@/assets/logo-3c9c0.jpg'
+import Layout from '@/components/Layout'
+import { ProfileProvider } from '@/contexts/ProfileContext'
+import Index from '@/pages/Index'
+
+export default function App() {
+  const [dataVersion, setDataVersion] = useState(0)
+  const refreshData = useCallback(() => setDataVersion((version) => version + 1), [])
+
+  useEffect(() => {
+    document.documentElement.lang = 'pt-BR'
+    let icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+    if (!icon) {
+      icon = document.createElement('link')
+      icon.rel = 'icon'
+      document.head.append(icon)
+    }
+    icon.type = 'image/jpeg'
+    icon.href = logo
+  }, [])
+
+  return (
+    <ProfileProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <Layout alertsVersion={dataVersion} onAlertsChanged={refreshData}>
+                <Index dataVersion={dataVersion} onDataChanged={refreshData} />
+              </Layout>
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </ProfileProvider>
+  )
+}

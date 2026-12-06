@@ -1,0 +1,250 @@
+import { CircleCheckBig, Info, LockKeyhole, Mail, ShieldCheck, Wrench } from 'lucide-react'
+
+import {
+  DashboardIntro,
+  EmptyState,
+  KpiGrid,
+  SectionCard,
+} from '@/components/dashboard/DashboardPrimitives'
+import { AgendaTimeline } from '@/components/dashboard/ListWidgets'
+import {
+  OrderCard,
+  QueueList,
+  ReassignDialog,
+  nextStatus,
+  nextStatusLabel,
+  type DashboardActions,
+} from '@/components/dashboard/OrderWidgets'
+import { Button } from '@/components/ui/button'
+import type { DashboardData, DashboardOrder } from '@/services/dashboardService'
+import type { SimulatedUser } from '@/services/sessionService'
+
+export function LeaderDashboard({
+  data,
+  user,
+  actions,
+}: {
+  data: DashboardData
+  user: SimulatedUser
+  actions: DashboardActions
+}) {
+  return (
+    <div className="space-y-6">
+      <DashboardIntro
+        eyebrow="Operação Técnica"
+        title={`Equipe em campo, ${user.name.split(' ')[0]}`}
+        description="Priorize a fila, distribua a carga e acompanhe cada atendimento do dia."
+        aside={
+          <span className="flex size-12 items-center justify-center rounded-xl bg-primary/20 text-primary-foreground">
+            <Wrench className="size-6" aria-hidden="true" />
+          </span>
+        }
+      />
+      <KpiGrid metrics={data.kpis} />
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(20rem,0.9fr)]">
+        <SectionCard title="Fila da Equipe" description="Ordenada por atraso, criticidade e prazo.">
+          <QueueList orders={data.orders} actions={actions} />
+        </SectionCard>
+        <AgendaTimeline items={data.schedule} />
+      </div>
+      <SectionCard
+        title="Validações Pendentes"
+        description="Execuções registradas por parceiros e aguardando aceite técnico."
+      >
+        {data.validationOrders.length === 0 ? (
+          <EmptyState
+            title="Nenhuma validação pendente"
+            description="Tudo em dia por aqui. Bom trabalho!"
+          />
+        ) : (
+          <div className="grid gap-3 lg:grid-cols-2">
+            {data.validationOrders.map((order) => (
+              <OrderCard
+                key={order.id}
+                order={order}
+                actions={
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => void actions.onApproveExecution(order.id)}
+                    disabled={actions.busyOrderId === order.id}
+                  >
+                    <CircleCheckBig className="mr-1.5 size-4" aria-hidden="true" />
+                    Aprovar execução
+                  </Button>
+                }
+              />
+            ))}
+          </div>
+        )}
+      </SectionCard>
+    </div>
+  )
+}
+
+function TechnicianOrderActions({
+  order,
+  actions,
+}: {
+  order: DashboardOrder
+  actions: DashboardActions
+}) {
+  const status = nextStatus(order)
+  const actionable = status === 'Em Execução' || status === 'Concluída'
+  if (!actionable || !status) return null
+  return (
+    <Button
+      type="button"
+      size="sm"
+      onClick={() => void actions.onUpdateStatus(order.id, status)}
+      disabled={actions.busyOrderId === order.id}
+    >
+      {nextStatusLabel(order)}
+    </Button>
+  )
+}
+
+export function TechnicianDashboard({
+  data,
+  user,
+  actions,
+}: {
+  data: DashboardData
+  user: SimulatedUser
+  actions: DashboardActions
+}) {
+  return (
+    <div className="space-y-6">
+      <DashboardIntro
+        eyebrow="Meu Dia"
+        title={`Bom trabalho, ${user.name.split(' ')[0]}`}
+        description="Sua agenda e suas ordens, organizadas para um dia de campo mais produtivo."
+        aside={
+          <span className="flex size-12 items-center justify-center rounded-xl bg-primary/20 text-primary-foreground">
+            <Wrench className="size-6" aria-hidden="true" />
+          </span>
+        }
+      />
+      <KpiGrid metrics={data.kpis} />
+      <AgendaTimeline
+        items={data.schedule}
+        title="Minha Agenda de Hoje"
+        description="Seus atendimentos programados para hoje."
+      />
+      <SectionCard
+        title="Minhas Ordens de Serviço"
+        description="Acompanhe prazos e atualize a execução em campo."
+      >
+        {data.orders.length === 0 ? (
+          <EmptyState
+            title="Nada pendente por aqui. Bom trabalho!"
+            description="Você não possui ordens ativas neste momento."
+          />
+        ) : (
+          <div className="grid gap-3 lg:grid-cols-2">
+            {data.orders.map((order) => (
+              <OrderCard
+                key={order.id}
+                order={order}
+                actions={<TechnicianOrderActions order={order} actions={actions} />}
+              />
+            ))}
+          </div>
+        )}
+      </SectionCard>
+    </div>
+  )
+}
+
+export function PartnerDashboard({
+  data,
+  user,
+  actions,
+}: {
+  data: DashboardData
+  user: SimulatedUser
+  actions: DashboardActions
+}) {
+  return (
+    <div className="space-y-6">
+      <div
+        role="note"
+        className="flex items-start gap-3 rounded-xl border border-[#3B7FBF]/25 bg-[#3B7FBF]/10 p-4 text-[#245C8E]"
+      >
+        <Info className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+        <div>
+          <p className="font-semibold">Você está acessando como Parceiro Externo.</p>
+          <p className="mt-1 text-sm">Algumas informações não estão disponíveis.</p>
+        </div>
+      </div>
+      <DashboardIntro
+        eyebrow="Área do Parceiro"
+        title={`Olá, ${user.name.split(' ')[0]}`}
+        description="Consulte as ordens designadas e registre a execução para validação da equipe Condutiva."
+        aside={
+          <span className="flex size-12 items-center justify-center rounded-xl bg-[#3B7FBF]/10 text-[#28679F]">
+            <LockKeyhole className="size-6" aria-hidden="true" />
+          </span>
+        }
+      />
+      <SectionCard
+        title="Ordens Designadas a Mim"
+        description="Visão restrita aos dados necessários para a execução."
+      >
+        {data.orders.length === 0 ? (
+          <EmptyState
+            title="Nenhuma ordem designada"
+            description="Novas ordens aparecerão aqui quando forem atribuídas a você."
+          />
+        ) : (
+          <div className="grid gap-3 lg:grid-cols-2">
+            {data.orders.map((order) => (
+              <OrderCard
+                key={order.id}
+                order={order}
+                actions={
+                  order.status !== 'Concluída' ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => void actions.onRegisterExecution(order.id)}
+                      disabled={actions.busyOrderId === order.id}
+                    >
+                      <ShieldCheck className="mr-1.5 size-4" aria-hidden="true" />
+                      Registrar Execução
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ))}
+          </div>
+        )}
+      </SectionCard>
+      {data.leaderContact && (
+        <SectionCard
+          title="Contato do Responsável"
+          description="Fale com a liderança técnica em caso de dúvidas sobre a execução."
+        >
+          <div className="flex flex-col gap-4 rounded-xl border border-border bg-muted/25 p-4 sm:flex-row sm:items-center">
+            <span className="flex size-11 items-center justify-center rounded-full bg-primary/20 font-bold text-primary-foreground">
+              {data.leaderContact.initials}
+            </span>
+            <div className="flex-1">
+              <p className="font-semibold text-foreground">{data.leaderContact.name}</p>
+              <p className="text-sm text-muted-foreground">
+                Líder Técnico · {data.leaderContact.region}
+              </p>
+            </div>
+            <a
+              href={`mailto:${data.leaderContact.email}`}
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-border bg-card px-4 text-sm font-semibold text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              <Mail className="size-4" aria-hidden="true" />
+              {data.leaderContact.email}
+            </a>
+          </div>
+        </SectionCard>
+      )}
+    </div>
+  )
+}
