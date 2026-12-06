@@ -4,10 +4,13 @@ import { ArrowLeft, FilePlus2, Loader2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { OrderClientAutocomplete, type SuggestedClientData } from '@/pages/OrderClientAutocomplete'
 import { ServiceFieldsCard } from '@/pages/NewOrderServiceFields'
 import { orderService } from '@/services/orderService'
 import type { ImportedOrderDraft } from '@/services/orderImportService'
+import { AGREED_DEADLINE_MODALITIES } from '@/data/exampleData'
 import type {
   OrderOrigin,
   Priority,

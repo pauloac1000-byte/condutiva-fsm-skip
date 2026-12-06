@@ -29,7 +29,7 @@ import { cn } from '@/lib/utils'
 
 const navItems = [
   { label: 'Painel', icon: LayoutDashboard, active: true },
-  { label: 'Ordens de Serviço', icon: ClipboardList },
+  { label: 'Ordens de Serviço', icon: ClipboardList, href: '/os' },
   { label: 'Clientes', icon: UsersRound, href: '/clientes' },
   { label: 'Ativos', icon: Package, href: '/ativos' },
   { label: 'Serviços', icon: Wrench, href: '/servicos' },
