@@ -174,6 +174,7 @@ export const exampleData: {
       initials: 'MC',
       email: 'marina@condutiva.com.br',
       region: 'Sudeste',
+      technicianId: 'tec-08',
       description: 'equipe técnica, ordens e agenda',
     },
     comercial: {
@@ -428,6 +429,16 @@ export const exampleData: {
       utilization: 59,
       activeOrders: 1,
       email: 'camila@fieldpro.com.br',
+    },
+    {
+      id: 'tec-08',
+      name: 'Marina Costa',
+      type: 'Interno',
+      specialty: 'Automação Industrial',
+      region: 'Sudeste',
+      utilization: 45,
+      activeOrders: 0,
+      email: 'marina@condutiva.com.br',
     },
   ],
   orders: [

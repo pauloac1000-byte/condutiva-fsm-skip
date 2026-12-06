@@ -327,6 +327,12 @@ export const dashboardService = {
       )
     })
     const buckets = buildPeriodBuckets(orders, period)
+    // Perfis sem acesso financeiro (lider, tecnico, parceiro) não recebem valores.
+    if (!access.financial) {
+      buckets.forEach((bucket) => {
+        bucket.revenue = 0
+      })
+    }
     const statusLabels: OrderStatus[] = [
       'Aberta',
       'Agendada',
@@ -374,7 +380,7 @@ export const dashboardService = {
       clientName:
         clients.find((client) => client.id === proposal.clientId)?.name ?? 'Cliente não localizado',
       title: proposal.title,
-      value: proposal.value,
+      value: access.financial ? proposal.value : 0,
       stage: proposal.stage,
       probability: proposal.probability,
       owner: proposal.owner,
