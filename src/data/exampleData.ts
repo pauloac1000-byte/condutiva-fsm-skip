@@ -331,6 +331,24 @@ export interface Contract {
   createdAt: string
 }
 
+/** Item adicional solicitado fora do escopo contratado da proposta. */
+export interface AdditionalItem {
+  id: string
+  description: string
+  /** Horas estimadas do adicional. */
+  hours?: number
+  /** Valor do adicional (oculto/zerado para perfis sem acesso financeiro). */
+  value?: number
+  status: 'Pendente de Aprovação' | 'Aprovado' | 'Recusado'
+  /** Quem solicitou (técnico/líder). */
+  requestedBy: string
+  requestedAt: string
+  /** Motivo da recusa ou observação da decisão. */
+  decisionNote?: string
+  decidedBy?: string
+  decidedAt?: string
+}
+
 export interface ServiceOrder {
   id: string
   clientId: string
@@ -365,6 +383,20 @@ export interface ServiceOrder {
   product?: string
   /** Origem da abertura da OS (proposta aceita, e-mail, WhatsApp…). */
   origin?: OrderOrigin
+  /** Proposta comercial que originou a OS (quando aberta por proposta aceita). */
+  proposalId?: string
+  /** Número da OS no ERP M8. */
+  erpOrderNumber?: string
+  /** Vendedor responsável pela proposta. */
+  salesperson?: string
+  /** Escopo contratado na proposta (texto). */
+  contractedScope?: string
+  /** Horas previstas de serviço. */
+  plannedHours?: number
+  /** Deslocamento previsto, em horas. */
+  plannedTravelHours?: number
+  /** Itens adicionais solicitados fora do escopo. */
+  additionalItems?: AdditionalItem[]
   description: string
   internalNotes: string
   validationPending: boolean
@@ -380,6 +412,12 @@ export interface Proposal {
   probability: number
   owner: string
   date: string
+  /** Escopo contratado descrito na proposta. */
+  scope?: string
+  /** Horas previstas de serviço. */
+  plannedHours?: number
+  /** Deslocamento previsto, em horas. */
+  plannedTravelHours?: number
 }
 
 export interface ScheduleItem {
@@ -1357,6 +1395,59 @@ export const exampleData: {
         [-6, 17, 'foi concluída', 'Fernanda R.'],
       ]),
     },
+    {
+      id: 'OS-2024-058',
+      clientId: 'cli-01',
+      type: 'Instalação de Sensores',
+      modality: 'Serviços Extras',
+      proposalDeadline: localDate(13),
+      status: 'Aberta',
+      priority: 'Média',
+      origin: 'Proposta aceita',
+      proposalId: 'PROP-110',
+      erpOrderNumber: 'M8-2077',
+      salesperson: 'Paula Nunes',
+      contractedScope:
+        'Instalação de 12 sensores de umidade nos silos 3 e 4, incluindo cabeamento, fixação e parametrização inicial.',
+      plannedHours: 16,
+      plannedTravelHours: 6,
+      technicianId: 'tec-01',
+      openedAt: localDate(-2),
+      scheduledAt: localDate(1),
+      deadline: localDate(13),
+      value: 24500,
+      location: 'Silos 3 e 4 — Rio Verde/GO',
+      description: 'Instalação de sensores da expansão do secador — proposta PROP-110.',
+      internalNotes: 'Cliente aprovou a proposta; agendar janela com a produção.',
+      additionalItems: [
+        {
+          id: 'OS-2024-058-AI1',
+          description: 'Substituição de cabo danificado no silo 3 (fora do escopo).',
+          hours: 3,
+          value: 950,
+          status: 'Pendente de Aprovação',
+          requestedBy: 'Carlos Mendes',
+          requestedAt: localDateTime(0, 9),
+        },
+        {
+          id: 'OS-2024-058-AI2',
+          description: 'Parametrização extra do controlador do silo 4.',
+          hours: 2,
+          value: 640,
+          status: 'Aprovado',
+          requestedBy: 'Carlos Mendes',
+          requestedAt: localDateTime(-1, 15),
+          decidedBy: 'Paula Nunes',
+          decidedAt: localDateTime(-1, 17),
+          decisionNote: 'Aprovado conforme alinhamento com o cliente.',
+        },
+      ],
+      validationPending: false,
+      history: history('058', [
+        [-2, 9, 'foi aberta a partir da proposta aceita PROP-110', 'Paula Nunes'],
+        [0, 9, 'solicitou item adicional', 'Carlos Mendes'],
+      ]),
+    },
   ],
   proposals: [
     {
@@ -1368,6 +1459,10 @@ export const exampleData: {
       probability: 70,
       owner: 'Paula Nunes',
       date: localDate(-8),
+      scope:
+        'Automação da linha de mistura: integração do dosador, ajuste de receitas e supervisório local.',
+      plannedHours: 24,
+      plannedTravelHours: 4,
     },
     {
       id: 'PROP-102',
@@ -1378,6 +1473,10 @@ export const exampleData: {
       probability: 55,
       owner: 'Paula Nunes',
       date: localDate(-4),
+      scope:
+        'Fornecimento e instalação de rede de sensores para a ETE, com cabeamento e integração à telemetria.',
+      plannedHours: 20,
+      plannedTravelHours: 8,
     },
     {
       id: 'PROP-103',
@@ -1398,6 +1497,10 @@ export const exampleData: {
       probability: 20,
       owner: 'Paula Nunes',
       date: localDate(-1),
+      scope:
+        'Retrofit de 6 painéis da usinagem: troca de componentes, re-fiação e testes de proteção.',
+      plannedHours: 40,
+      plannedTravelHours: 6,
     },
     {
       id: 'PROP-105',
@@ -1418,6 +1521,10 @@ export const exampleData: {
       probability: 80,
       owner: 'Paula Nunes',
       date: localDate(-19),
+      scope:
+        'Implantação de supervisório das utilidades, com telas, alarmes e relatórios gerenciais.',
+      plannedHours: 32,
+      plannedTravelHours: 4,
     },
     {
       id: 'PROP-107',
@@ -1448,6 +1555,20 @@ export const exampleData: {
       probability: 40,
       owner: 'Rafael Gomes',
       date: localDate(-7),
+    },
+    {
+      id: 'PROP-110',
+      clientId: 'cli-01',
+      title: 'Rede de sensores da expansão do secador',
+      value: 24500,
+      stage: 'Fechada',
+      probability: 100,
+      owner: 'Paula Nunes',
+      date: localDate(-3),
+      scope:
+        'Instalação de 12 sensores de umidade nos silos 3 e 4, incluindo cabeamento, fixação e parametrização inicial.',
+      plannedHours: 16,
+      plannedTravelHours: 6,
     },
   ],
   schedule: [
