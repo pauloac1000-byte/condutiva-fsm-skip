@@ -12,7 +12,7 @@ import {
   UsersRound,
 } from 'lucide-react'
 
-import logo from '@/assets/logo-3c9c0.jpg'
+import logo from '@/assets/logo-condutiva-fsm-d909b.png'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -64,10 +64,10 @@ export function Sidebar({ mobileOpen, onMobileClose, onComingSoon }: SidebarProp
 
   function renderPanel(compact: boolean, mobile = false) {
     return (
-      <div className="flex h-full flex-col bg-[#181D14] text-[#C9D1C0]">
+      <div className="flex h-full flex-col bg-white text-[#111311]">
         <div
           className={cn(
-            'flex items-center border-b border-white/10 p-3',
+            'flex items-center border-b border-[#DFE3D4] bg-white p-3',
             compact ? 'justify-center' : 'gap-2',
           )}
         >
@@ -76,18 +76,18 @@ export function Sidebar({ mobileOpen, onMobileClose, onComingSoon }: SidebarProp
             aria-label="Condutiva FSM — Painel"
             onClick={mobile ? onMobileClose : undefined}
             className={cn(
-              'flex min-h-12 items-center rounded-xl bg-[#FAFBF7] shadow-sm ring-offset-[#181D14] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A2C617] focus-visible:ring-offset-2',
+              'flex min-h-12 items-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4D7C0F] focus-visible:ring-offset-2 focus-visible:ring-offset-white',
               compact ? 'w-12 justify-center overflow-hidden p-1.5' : 'flex-1 px-3 py-2',
             )}
           >
             <img
               src={logo}
-              alt="Condutiva Tecnologia"
-              width={305}
-              height={75}
+              alt="Condutiva tecnologia — Serviços FSM"
+              width={800}
+              height={459}
               className={cn(
-                'h-auto object-contain',
-                compact ? 'w-36 max-w-none object-left' : 'w-full',
+                'h-auto w-auto max-w-full object-contain',
+                compact ? 'max-h-9 object-left' : 'max-h-12',
               )}
               fetchPriority="high"
             />
@@ -111,17 +111,17 @@ export function Sidebar({ mobileOpen, onMobileClose, onComingSoon }: SidebarProp
                     if (mobile) onMobileClose()
                   }}
                   className={cn(
-                    'relative flex min-h-11 w-full items-center rounded-lg text-left text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A2C617] focus-visible:ring-offset-2 focus-visible:ring-offset-[#181D14]',
+                    'relative flex min-h-11 w-full items-center rounded-lg text-left text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4D7C0F] focus-visible:ring-offset-2 focus-visible:ring-offset-white',
                     compact ? 'justify-center px-2' : 'gap-3 px-3',
                     item.active
-                      ? 'bg-[#A2C617]/15 text-white before:absolute before:-left-2 before:top-2 before:bottom-2 before:w-1 before:rounded-r-full before:bg-[#A2C617]'
-                      : 'text-[#C9D1C0] opacity-75 hover:bg-white/[0.07] hover:opacity-100',
+                      ? 'bg-[#B9D232]/15 text-[#111311] font-semibold before:absolute before:-left-2 before:top-2 before:bottom-2 before:w-1 before:rounded-r-full before:bg-[#B9D232]'
+                      : 'text-[#6B6B6B] hover:bg-[#F5F7EF] hover:text-[#111311]',
                   )}
                 >
                   <Icon className="size-5 shrink-0" aria-hidden="true" />
                   {!compact && <span className="flex-1">{item.label}</span>}
                   {!compact && !item.active && (
-                    <span className="rounded-full border border-white/10 bg-white/[0.06] px-2 py-0.5 text-[0.625rem] font-semibold uppercase tracking-wide text-[#C9D1C0]">
+                    <span className="rounded-full border border-[#DFE3D4] bg-[#F5F7EF] px-2 py-0.5 text-[0.625rem] font-semibold uppercase tracking-wide text-[#6B6B6B]">
                       Em breve
                     </span>
                   )}
@@ -149,17 +149,17 @@ export function Sidebar({ mobileOpen, onMobileClose, onComingSoon }: SidebarProp
           </ul>
         </nav>
 
-        <div className="space-y-3 border-t border-white/10 p-3">
+        <div className="space-y-3 border-t border-[#DFE3D4] p-3">
           {!compact && (
-            <div className="rounded-xl border border-[#A2C617]/20 bg-[#A2C617]/[0.08] p-3">
-              <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-white">
-                <span className="size-2 rounded-full bg-[#A2C617]" aria-hidden="true" />
+            <div className="rounded-xl border border-[#B9D232]/30 bg-[#B9D232]/[0.08] p-3">
+              <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-[#111311]">
+                <span className="size-2 rounded-full bg-[#B9D232]" aria-hidden="true" />
                 Modo demonstração
               </div>
-              <p className="text-xs leading-relaxed text-[#AEB7A5]">
+              <p className="text-xs leading-relaxed text-[#6B6B6B]">
                 Dados locais, não persistidos
               </p>
-              <p className="mt-2 text-[0.6875rem] text-[#7A8574]">Condutiva FSM v0.1</p>
+              <p className="mt-2 text-[0.6875rem] text-[#6B6B6B]">Condutiva FSM v0.1</p>
             </div>
           )}
           {!mobile && (
@@ -167,7 +167,7 @@ export function Sidebar({ mobileOpen, onMobileClose, onComingSoon }: SidebarProp
               type="button"
               variant="ghost"
               className={cn(
-                'hidden min-h-11 w-full text-[#C9D1C0] hover:bg-white/10 hover:text-white md:flex',
+                'hidden min-h-11 w-full text-[#111311] hover:bg-[#F5F7EF] hover:text-[#111311] md:flex',
                 compact ? 'justify-center px-2' : 'justify-between',
               )}
               aria-label={compact ? 'Expandir menu lateral' : 'Recolher menu lateral'}
@@ -186,7 +186,7 @@ export function Sidebar({ mobileOpen, onMobileClose, onComingSoon }: SidebarProp
     <TooltipProvider delayDuration={200}>
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-40 hidden border-r border-black/10 shadow-xl transition-[width] duration-300 motion-reduce:transition-none md:block',
+          'fixed inset-y-0 left-0 z-40 hidden border-r border-[#DFE3D4] bg-white shadow-sm transition-[width] duration-300 motion-reduce:transition-none md:block',
           collapsed ? 'w-[72px]' : 'w-64',
         )}
       >
@@ -198,7 +198,7 @@ export function Sidebar({ mobileOpen, onMobileClose, onComingSoon }: SidebarProp
           if (!open) onMobileClose()
         }}
       >
-        <SheetContent side="left" className="w-[min(20rem,88vw)] border-0 p-0 md:hidden">
+        <SheetContent side="left" className="w-[min(20rem,88vw)] border-0 bg-white p-0 md:hidden">
           <SheetHeader className="sr-only">
             <SheetTitle>Menu principal</SheetTitle>
             <SheetDescription>

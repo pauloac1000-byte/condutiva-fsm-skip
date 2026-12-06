@@ -10,6 +10,7 @@ import {
   UserRound,
 } from 'lucide-react'
 
+import logo from '@/assets/logo-condutiva-fsm-d909b.png'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -27,9 +28,9 @@ import { sessionService, type SimulatedUser } from '@/services/sessionService'
 import { useProfile, type DashboardPeriod } from '@/contexts/ProfileContext'
 
 const severityClasses = {
-  info: 'bg-[#3B7FBF]',
-  warning: 'bg-[#E5A63B]',
-  danger: 'bg-[#D2544A]',
+  info: 'bg-[#6B6B6B]',
+  warning: 'bg-[#E0A100]',
+  danger: 'bg-[#C62828]',
 }
 
 interface AppHeaderProps {
@@ -136,8 +137,16 @@ export function AppHeader({ onOpenMenu, alertsVersion, onAlertsChanged }: AppHea
           >
             <Menu aria-hidden="true" />
           </Button>
-          <div className="min-w-0">
-            <p className="text-lg font-bold leading-tight text-foreground">Painel</p>
+          <img
+            src={logo}
+            alt="Condutiva tecnologia — Serviços FSM"
+            width={800}
+            height={459}
+            className="h-10 w-auto shrink-0 self-center object-contain"
+            fetchPriority="high"
+          />
+          <div className="min-w-0 border-l border-[#DFE3D4] pl-3">
+            <p className="font-display text-lg font-bold leading-tight text-foreground">Painel</p>
             <p className="hidden text-xs capitalize text-muted-foreground sm:block">
               {formattedDate}
             </p>
@@ -180,7 +189,7 @@ export function AppHeader({ onOpenMenu, alertsVersion, onAlertsChanged }: AppHea
               >
                 <Bell aria-hidden="true" />
                 {alerts.length > 0 && (
-                  <span className="absolute -right-1.5 -top-1.5 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-[#D2544A] px-1 text-[0.625rem] font-bold text-white ring-2 ring-background">
+                  <span className="absolute -right-1.5 -top-1.5 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-[#C62828] px-1 text-[0.625rem] font-bold text-white ring-2 ring-background">
                     {alerts.length}
                   </span>
                 )}
@@ -218,7 +227,7 @@ export function AppHeader({ onOpenMenu, alertsVersion, onAlertsChanged }: AppHea
                   </div>
                 ) : alerts.length === 0 ? (
                   <div className="flex min-h-36 flex-col items-center justify-center px-6 py-8 text-center">
-                    <ShieldCheck className="mb-3 size-8 text-[#3F8F4F]" aria-hidden="true" />
+                    <ShieldCheck className="mb-3 size-8 text-[#2E7D32]" aria-hidden="true" />
                     <p className="text-sm font-semibold">Tudo em dia por aqui</p>
                     <p className="mt-1 text-xs text-muted-foreground">Não há alertas pendentes.</p>
                   </div>

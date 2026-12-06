@@ -169,7 +169,7 @@ export function PartnerDashboard({
     <div className="space-y-6">
       <div
         role="note"
-        className="flex items-start gap-3 rounded-xl border border-[#3B7FBF]/25 bg-[#3B7FBF]/10 p-4 text-[#245C8E]"
+        className="flex items-start gap-3 rounded-xl border border-[#6B6B6B]/25 bg-[#6B6B6B]/[0.08] p-4 text-[#111311]"
       >
         <Info className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
         <div>
@@ -182,7 +182,7 @@ export function PartnerDashboard({
         title={`Olá, ${user.name.split(' ')[0]}`}
         description="Consulte as ordens designadas e registre a execução para validação da equipe Condutiva."
         aside={
-          <span className="flex size-12 items-center justify-center rounded-xl bg-[#3B7FBF]/10 text-[#28679F]">
+          <span className="flex size-12 items-center justify-center rounded-xl bg-[#6B6B6B]/10 text-[#4F4F4F]">
             <LockKeyhole className="size-6" aria-hidden="true" />
           </span>
         }

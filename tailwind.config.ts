@@ -27,8 +27,16 @@ export default {
     },
     extend: {
       fontFamily: {
-        sans: ['Inter var', 'SF Pro Display', 'system-ui', 'sans-serif'],
-        display: ['SF Pro Display', 'Inter var', 'system-ui', 'sans-serif'],
+        sans: [
+          'Inter',
+          'ui-sans-serif',
+          'system-ui',
+          '-apple-system',
+          'BlinkMacSystemFont',
+          'Segoe UI',
+          'sans-serif',
+        ],
+        display: ['Sora', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
       colors: {
         border: 'hsl(var(--border))',
@@ -80,6 +88,34 @@ export default {
           3: 'hsl(var(--chart-3))',
           4: 'hsl(var(--chart-4))',
           5: 'hsl(var(--chart-5))',
+        },
+        // Design system Condutiva FSM
+        lime: {
+          DEFAULT: '#B9D232', // verde-limão primário
+        },
+        'brand-green': {
+          DEFAULT: '#4D7C0F', // verde para textos e links
+        },
+        ink: {
+          DEFAULT: '#111311', // preto institucional
+        },
+        surface: {
+          DEFAULT: '#F5F7EF', // superfícies / cartões
+        },
+        'edge-gray': {
+          DEFAULT: '#DFE3D4', // bordas
+        },
+        graytext: {
+          DEFAULT: '#6B6B6B', // textos de apoio e ícones
+        },
+        success: {
+          DEFAULT: '#2E7D32',
+        },
+        warning: {
+          DEFAULT: '#E0A100',
+        },
+        critical: {
+          DEFAULT: '#C62828',
         },
       },
       borderRadius: {

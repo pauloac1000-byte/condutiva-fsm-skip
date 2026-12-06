@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 
-import logo from '@/assets/logo-3c9c0.jpg'
+import logo from '@/assets/logo-condutiva-fsm-d909b.png'
 import Layout from '@/components/Layout'
 import { ProfileProvider } from '@/contexts/ProfileContext'
 import Index from '@/pages/Index'
@@ -18,7 +18,7 @@ export default function App() {
       icon.rel = 'icon'
       document.head.append(icon)
     }
-    icon.type = 'image/jpeg'
+    icon.type = 'image/png'
     icon.href = logo
   }, [])
 

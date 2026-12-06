@@ -83,10 +83,10 @@ export function nextStatusLabel(order: DashboardOrder): string {
 
 export function OrderCard({ order, actions }: { order: DashboardOrder; actions?: ReactNode }) {
   return (
-    <article className="rounded-xl border border-border bg-card p-4 shadow-[0_1px_2px_rgba(32,38,27,0.03)]">
+    <article className="rounded-xl border border-border bg-card p-4 shadow-[0_1px_2px_rgba(17,19,17,0.04)]">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.12em] text-primary-foreground">
+          <p className="font-display text-xs font-bold uppercase tracking-[0.12em] text-[#4D7C0F]">
             {order.id}
           </p>
           <h3 className="mt-1 font-bold text-foreground">{order.clientName}</h3>
@@ -124,7 +124,7 @@ export function OrderCard({ order, actions }: { order: DashboardOrder; actions?:
         )}
       </div>
       {order.validationPending && (
-        <p className="mt-3 rounded-lg bg-[#E5A63B]/10 px-3 py-2 text-xs font-semibold text-[#855B10]">
+        <p className="mt-3 rounded-lg bg-[#E0A100]/10 px-3 py-2 text-xs font-semibold text-[#7A5800]">
           Aguardando validação do Líder Técnico
         </p>
       )}
@@ -298,7 +298,9 @@ export function AttentionTable({
               {orders.map((order) => (
                 <TableRow key={order.id}>
                   <TableCell>
-                    <strong className="block text-xs text-primary-foreground">{order.id}</strong>
+                    <strong className="font-display block text-xs text-[#4D7C0F]">
+                      {order.id}
+                    </strong>
                     <span className="font-medium">{order.clientName}</span>
                   </TableCell>
                   <TableCell className="min-w-48 text-sm text-muted-foreground">

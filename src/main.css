@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700&family=Michroma&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -5,39 +7,43 @@
 @layer base {
   :root {
     color-scheme: light;
-    --background: 77 30% 95.5%;
-    --foreground: 96 17% 12.7%;
-    --card: 0 0% 100%;
-    --card-foreground: 96 17% 12.7%;
+    /* Design system Condutiva FSM */
+    --background: 0 0% 100%; /* #FFFFFF */
+    --foreground: 120 6% 7%; /* #111311 */
+    --card: 75 33% 95%; /* #F5F7EF */
+    --card-foreground: 120 6% 7%;
     --popover: 0 0% 100%;
-    --popover-foreground: 96 17% 12.7%;
-    --primary: 72 79% 43.3%;
-    --primary-foreground: 96 17% 12.7%;
-    --secondary: 78 24% 91%;
-    --secondary-foreground: 96 17% 12.7%;
-    --muted: 78 22% 92.5%;
-    --muted-foreground: 94 11% 36%;
-    --accent: 75 43% 89%;
-    --accent-foreground: 83 84% 25%;
-    --destructive: 4 60% 55.7%;
+    --popover-foreground: 120 6% 7%;
+    --primary: 69 64% 51%; /* #B9D232 verde-limão */
+    --primary-foreground: 120 6% 7%; /* texto preto sobre verde-limão */
+    --secondary: 75 33% 92%;
+    --secondary-foreground: 120 6% 7%;
+    --muted: 75 33% 94%;
+    --muted-foreground: 0 0% 42%; /* #6B6B6B */
+    --accent: 75 40% 91%;
+    --accent-foreground: 86 78% 27%; /* #4D7C0F */
+    --destructive: 0 66% 47%; /* #C62828 crítico */
     --destructive-foreground: 0 0% 100%;
-    --border: 80 21% 88.6%;
-    --input: 80 21% 85%;
-    --ring: 75 85% 26%;
-    --radius: 0.75rem;
-    --chart-1: 72 79% 43.3%;
-    --chart-2: 208 53% 49%;
-    --chart-3: 39 76% 56%;
-    --chart-4: 132 39% 40%;
-    --chart-5: 256 31% 56%;
-    --sidebar-background: 96 17% 9.6%;
-    --sidebar-foreground: 91 15% 79%;
-    --sidebar-primary: 72 79% 43.3%;
-    --sidebar-primary-foreground: 96 17% 12.7%;
-    --sidebar-accent: 78 55% 17%;
-    --sidebar-accent-foreground: 0 0% 100%;
-    --sidebar-border: 96 9% 20%;
-    --sidebar-ring: 72 79% 43.3%;
+    --success: 123 46% 34%; /* #2E7D32 */
+    --warning: 43 100% 44%; /* #E0A100 */
+    --critical: 0 66% 47%; /* #C62828 */
+    --border: 76 21% 86%; /* #DFE3D4 */
+    --input: 76 21% 84%;
+    --ring: 86 78% 27%; /* #4D7C0F */
+    --radius: 0.875rem; /* 14px — cantos de cartão */
+    --chart-1: 69 64% 51%;
+    --chart-2: 86 78% 27%;
+    --chart-3: 43 100% 44%;
+    --chart-4: 123 46% 34%;
+    --chart-5: 0 0% 42%;
+    --sidebar-background: 0 0% 100%; /* menu lateral claro */
+    --sidebar-foreground: 120 6% 7%;
+    --sidebar-primary: 69 64% 51%;
+    --sidebar-primary-foreground: 120 6% 7%;
+    --sidebar-accent: 75 33% 93%;
+    --sidebar-accent-foreground: 120 6% 7%;
+    --sidebar-border: 76 21% 86%;
+    --sidebar-ring: 86 78% 27%;
   }
 
   * {
@@ -61,6 +67,16 @@
       sans-serif;
   }
 
+  /* Títulos em Sora (texto corrente permanece em Inter) */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: Sora, Inter, ui-sans-serif, system-ui, sans-serif;
+  }
+
   button,
   a,
   [role='button'] {
@@ -68,8 +84,8 @@
   }
 
   ::selection {
-    background: rgb(162 198 23 / 28%);
-    color: #20261b;
+    background: rgb(185 210 50 / 30%);
+    color: #111311;
   }
 }
 

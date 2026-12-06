@@ -47,19 +47,19 @@ export function formatDateTime(value: string): string {
 }
 
 const statusStyles: Record<OrderStatus, string> = {
-  Aberta: 'border-[#5A6B7D]/20 bg-[#5A6B7D]/[0.12] text-[#3E4D5C]',
-  Agendada: 'border-[#3B7FBF]/20 bg-[#3B7FBF]/[0.12] text-[#245C8E]',
-  'Em Execução': 'border-[#7E990E]/20 bg-[#7E990E]/[0.14] text-[#506306]',
-  'Aguardando Peça': 'border-[#E5A63B]/25 bg-[#E5A63B]/[0.14] text-[#855B10]',
-  Concluída: 'border-[#3F8F4F]/20 bg-[#3F8F4F]/[0.12] text-[#276836]',
-  Cancelada: 'border-[#72796B]/20 bg-[#72796B]/[0.12] text-[#535A4D]',
+  Aberta: 'border-[#6B6B6B]/25 bg-[#6B6B6B]/[0.10] text-[#4F4F4F]',
+  Agendada: 'border-[#111311]/15 bg-[#111311]/[0.06] text-[#111311]',
+  'Em Execução': 'border-[#B9D232]/45 bg-[#B9D232]/[0.22] text-[#111311]',
+  'Aguardando Peça': 'border-[#E0A100]/35 bg-[#E0A100]/[0.14] text-[#7A5800]',
+  Concluída: 'border-[#2E7D32]/25 bg-[#2E7D32]/[0.10] text-[#2E7D32]',
+  Cancelada: 'border-[#6B6B6B]/25 bg-[#6B6B6B]/[0.10] text-[#6B6B6B]',
 }
 
 const priorityStyles: Record<Priority, string> = {
-  Baixa: 'border-[#72796B]/20 bg-[#72796B]/[0.12] text-[#535A4D]',
-  Média: 'border-[#3B7FBF]/20 bg-[#3B7FBF]/[0.12] text-[#245C8E]',
-  Alta: 'border-[#E5A63B]/25 bg-[#E5A63B]/[0.14] text-[#855B10]',
-  Crítica: 'border-[#D2544A]/20 bg-[#D2544A]/[0.12] text-[#9A302A]',
+  Baixa: 'border-[#6B6B6B]/25 bg-[#6B6B6B]/[0.10] text-[#4F4F4F]',
+  Média: 'border-[#111311]/15 bg-[#111311]/[0.06] text-[#111311]',
+  Alta: 'border-[#E0A100]/35 bg-[#E0A100]/[0.14] text-[#7A5800]',
+  Crítica: 'border-[#C62828]/30 bg-[#C62828]/[0.10] text-[#B32222]',
 }
 
 export function StatusBadge({ status }: { status: OrderStatus }) {
@@ -96,7 +96,7 @@ export function SectionCard({
   contentClassName,
 }: SectionCardProps) {
   return (
-    <Card className={cn('border-border/90 shadow-[0_1px_2px_rgba(32,38,27,0.03)]', className)}>
+    <Card className={cn('border-border shadow-[0_1px_2px_rgba(17,19,17,0.04)]', className)}>
       <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0 pb-4">
         <div className="min-w-0">
           <CardTitle>
@@ -172,11 +172,11 @@ const metricIcons = {
 }
 
 const toneStyles = {
-  primary: 'bg-primary/15 text-primary-foreground',
-  success: 'bg-[#3F8F4F]/10 text-[#2C713A]',
-  warning: 'bg-[#E5A63B]/15 text-[#855B10]',
-  danger: 'bg-[#D2544A]/10 text-[#A23B34]',
-  info: 'bg-[#3B7FBF]/10 text-[#28679F]',
+  primary: 'bg-primary/20 text-primary-foreground',
+  success: 'bg-[#2E7D32]/10 text-[#2E7D32]',
+  warning: 'bg-[#E0A100]/15 text-[#7A5800]',
+  danger: 'bg-[#C62828]/10 text-[#B32222]',
+  info: 'bg-[#6B6B6B]/10 text-[#4F4F4F]',
 }
 
 function formatMetric(metric: KpiMetric, value: number): string {
@@ -193,7 +193,7 @@ function KpiCard({ metric }: { metric: KpiMetric }) {
   const TrendIcon = trendPositive ? TrendingUp : TrendingDown
 
   return (
-    <Card className="overflow-hidden border-border/90 shadow-[0_1px_2px_rgba(32,38,27,0.03)]">
+    <Card className="overflow-hidden border-border shadow-[0_1px_2px_rgba(17,19,17,0.04)]">
       <CardContent className="p-5">
         <div className="flex items-start justify-between gap-3">
           <span
@@ -208,7 +208,7 @@ function KpiCard({ metric }: { metric: KpiMetric }) {
             <span
               className={cn(
                 'flex items-center gap-1 rounded-full px-2 py-1 text-xs font-bold',
-                trendPositive ? 'bg-[#3F8F4F]/10 text-[#2C713A]' : 'bg-[#D2544A]/10 text-[#A23B34]',
+                trendPositive ? 'bg-[#2E7D32]/10 text-[#2E7D32]' : 'bg-[#C62828]/10 text-[#B32222]',
               )}
             >
               <TrendIcon className="size-3.5" aria-hidden="true" />
@@ -257,14 +257,14 @@ export function DashboardIntro({
   aside?: ReactNode
 }) {
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-r from-primary/[0.13] via-card to-card p-5 shadow-[0_1px_2px_rgba(32,38,27,0.03)] sm:p-6">
+    <div className="relative overflow-hidden rounded-2xl border border-primary/30 bg-gradient-to-r from-primary/[0.18] via-card to-card p-5 shadow-[0_1px_2px_rgba(17,19,17,0.04)] sm:p-6">
       <div
-        className="absolute -right-16 -top-20 size-56 rounded-full border-[2rem] border-primary/[0.07]"
+        className="absolute -right-16 -top-20 size-56 rounded-full border-[2rem] border-primary/[0.10]"
         aria-hidden="true"
       />
       <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary-foreground">
+          <p className="font-display text-xs font-bold uppercase tracking-[0.16em] text-[#4D7C0F]">
             {eyebrow}
           </p>
           <h1 className="mt-2 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">

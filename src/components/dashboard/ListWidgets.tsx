@@ -29,9 +29,9 @@ export function OperationalAlerts({
   onMarkRead: (id: string) => Promise<void>
 }) {
   const severity = {
-    info: { icon: CircleAlert, className: 'bg-[#3B7FBF]/10 text-[#28679F]' },
-    warning: { icon: BellRing, className: 'bg-[#E5A63B]/15 text-[#855B10]' },
-    danger: { icon: ShieldAlert, className: 'bg-[#D2544A]/10 text-[#A23B34]' },
+    info: { icon: CircleAlert, className: 'bg-[#6B6B6B]/10 text-[#4F4F4F]' },
+    warning: { icon: BellRing, className: 'bg-[#E0A100]/15 text-[#7A5800]' },
+    danger: { icon: ShieldAlert, className: 'bg-[#C62828]/10 text-[#B32222]' },
   }
   return (
     <SectionCard title="Alertas Operacionais" description="Ocorrências que pedem acompanhamento.">
@@ -148,7 +148,7 @@ export function AgendaTimeline({
                     key={item.id}
                     className="grid gap-2 rounded-xl border border-border bg-muted/25 p-3 sm:grid-cols-[4rem_1fr]"
                   >
-                    <div className="flex items-center gap-1.5 text-sm font-bold text-primary-foreground">
+                    <div className="flex items-center gap-1.5 text-sm font-bold text-[#4D7C0F]">
                       <Clock3 className="size-4" aria-hidden="true" />
                       {item.startTime}
                     </div>
@@ -211,7 +211,7 @@ export function ProposalTable({ proposals }: { proposals: ProposalView[] }) {
                     {formatCurrency(proposal.value)}
                   </TableCell>
                   <TableCell>
-                    <span className="inline-flex rounded-full bg-primary/15 px-2.5 py-1 text-xs font-semibold text-primary-foreground">
+                    <span className="inline-flex rounded-full border border-[#B9D232]/40 bg-[#B9D232]/[0.18] px-2.5 py-1 font-display text-xs font-semibold text-[#111311]">
                       {proposal.stage}
                     </span>
                   </TableCell>

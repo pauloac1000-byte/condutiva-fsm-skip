@@ -16,21 +16,21 @@ import { cn } from '@/lib/utils'
 import type { DashboardData } from '@/services/dashboardService'
 
 const STATUS_COLORS: Record<string, string> = {
-  Aberta: '#5A6B7D',
-  Agendada: '#3B7FBF',
-  'Em Execução': '#7E990E',
-  'Aguardando Peça': '#E5A63B',
-  Concluída: '#3F8F4F',
-  Cancelada: '#9AA192',
+  Aberta: '#6B6B6B',
+  Agendada: '#111311',
+  'Em Execução': '#B9D232',
+  'Aguardando Peça': '#E0A100',
+  Concluída: '#2E7D32',
+  Cancelada: '#A9ACA2',
 }
-const SERIES_COLORS = ['#A2C617', '#3B7FBF', '#E5A63B', '#3F8F4F', '#7E6CB2', '#D2544A']
+const SERIES_COLORS = ['#B9D232', '#4D7C0F', '#111311', '#E0A100', '#2E7D32', '#C62828']
 
 const tooltipStyle = {
-  border: '1px solid #E4E8DC',
+  border: '1px solid #DFE3D4',
   borderRadius: '10px',
-  boxShadow: '0 12px 30px rgba(32, 38, 27, 0.10)',
+  boxShadow: '0 12px 30px rgba(17, 19, 17, 0.10)',
   fontSize: '12px',
-  color: '#20261B',
+  color: '#111311',
 }
 
 export function FlowChart({ data }: { data: DashboardData['charts']['flow'] }) {
@@ -57,7 +57,7 @@ export function FlowChart({ data }: { data: DashboardData['charts']['flow'] }) {
               Abertas
             </span>
             <span className="flex items-center gap-2">
-              <span className="h-0.5 w-5 bg-[#5A6B7D]" />
+              <span className="h-0.5 w-5 bg-[#6B6B6B]" />
               Concluídas
             </span>
           </div>
@@ -66,33 +66,33 @@ export function FlowChart({ data }: { data: DashboardData['charts']['flow'] }) {
               <AreaChart data={data} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
                 <defs>
                   <linearGradient id="flowCreated" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#A2C617" stopOpacity={0.35} />
-                    <stop offset="100%" stopColor="#A2C617" stopOpacity={0} />
+                    <stop offset="0%" stopColor="#B9D232" stopOpacity={0.35} />
+                    <stop offset="100%" stopColor="#B9D232" stopOpacity={0} />
                   </linearGradient>
                   <linearGradient id="flowConcluded" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#5A6B7D" stopOpacity={0.2} />
-                    <stop offset="100%" stopColor="#5A6B7D" stopOpacity={0} />
+                    <stop offset="0%" stopColor="#6B6B6B" stopOpacity={0.2} />
+                    <stop offset="100%" stopColor="#6B6B6B" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid stroke="#E4E8DC" strokeDasharray="4 4" vertical={false} />
+                <CartesianGrid stroke="#DFE3D4" strokeDasharray="4 4" vertical={false} />
                 <XAxis
                   dataKey="label"
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fill: '#66705C', fontSize: 11 }}
+                  tick={{ fill: '#6B6B6B', fontSize: 11 }}
                 />
                 <YAxis
                   allowDecimals={false}
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fill: '#66705C', fontSize: 11 }}
+                  tick={{ fill: '#6B6B6B', fontSize: 11 }}
                 />
                 <Tooltip contentStyle={tooltipStyle} />
                 <Area
                   type="monotone"
                   dataKey="created"
                   name="Abertas"
-                  stroke="#84A30E"
+                  stroke="#B9D232"
                   strokeWidth={2.5}
                   fill="url(#flowCreated)"
                 />
@@ -100,7 +100,7 @@ export function FlowChart({ data }: { data: DashboardData['charts']['flow'] }) {
                   type="monotone"
                   dataKey="concluded"
                   name="Concluídas"
-                  stroke="#5A6B7D"
+                  stroke="#6B6B6B"
                   strokeWidth={2.5}
                   fill="url(#flowConcluded)"
                 />
@@ -227,17 +227,17 @@ export function RevenueChart({ data }: { data: DashboardData['charts']['revenue'
           <div className="h-64 w-full" aria-hidden="true">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data} margin={{ top: 8, right: 4, left: -10, bottom: 0 }}>
-                <CartesianGrid stroke="#E4E8DC" strokeDasharray="4 4" vertical={false} />
+                <CartesianGrid stroke="#DFE3D4" strokeDasharray="4 4" vertical={false} />
                 <XAxis
                   dataKey="label"
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fill: '#66705C', fontSize: 11 }}
+                  tick={{ fill: '#6B6B6B', fontSize: 11 }}
                 />
                 <YAxis
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fill: '#66705C', fontSize: 10 }}
+                  tick={{ fill: '#6B6B6B', fontSize: 10 }}
                   tickFormatter={(value) => `${Math.round(Number(value) / 1000)}k`}
                 />
                 <Tooltip
@@ -246,7 +246,7 @@ export function RevenueChart({ data }: { data: DashboardData['charts']['revenue'
                 />
                 <Bar dataKey="value" name="Receita" radius={[6, 6, 0, 0]}>
                   {data.map((item, index) => (
-                    <Cell key={item.label} fill={index === bestIndex ? '#E5A63B' : '#84A30E'} />
+                    <Cell key={item.label} fill={index === bestIndex ? '#E0A100' : '#B9D232'} />
                   ))}
                 </Bar>
               </BarChart>
@@ -281,7 +281,7 @@ export function TeamChart({ data }: { data: DashboardData['charts']['team'] }) {
                 <div
                   className={cn(
                     'h-full rounded-full',
-                    item.utilization >= 90 ? 'bg-[#E5A63B]' : 'bg-primary',
+                    item.utilization >= 90 ? 'bg-[#E0A100]' : 'bg-primary',
                   )}
                   style={{ width: `${item.utilization}%` }}
                 />
@@ -313,7 +313,10 @@ export function FunnelChart({ data }: { data: DashboardData['charts']['funnel'] 
             return (
               <div
                 key={item.stage}
-                className="mx-auto flex min-h-12 items-center justify-between gap-3 rounded-lg px-4 text-sm font-semibold text-white shadow-sm"
+                className={cn(
+                  'mx-auto flex min-h-12 items-center justify-between gap-3 rounded-lg px-4 text-sm font-semibold shadow-sm',
+                  index % SERIES_COLORS.length === 0 ? 'text-[#111311]' : 'text-white',
+                )}
                 style={{
                   width: `${width}%`,
                   backgroundColor: SERIES_COLORS[index % SERIES_COLORS.length],
