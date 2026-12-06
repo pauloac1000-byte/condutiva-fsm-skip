@@ -139,10 +139,33 @@ export function requirePermission(
   }
 }
 
-/** Remove os campos financeiros da ordem quando o perfil não tem acesso. */
-export function stripFinancial<T extends { value?: number }>(order: T, context: AccessContext): T {
+/**
+ * Remove os campos financeiros quando o perfil não tem acesso: valor da
+ * OS/proposta, horas previstas, deslocamento previsto e o valor dos itens
+ * adicionais. O escopo contratado continua visível para quem executa.
+ */
+export function stripFinancial<
+  T extends {
+    value?: number
+    plannedHours?: number
+    plannedTravelHours?: number
+    additionalItems?: Array<{ value?: number }>
+  },
+>(order: T, context: AccessContext): T {
   if (context.access.financial) return order
-  return { ...order, value: undefined } as T
+  const stripped = {
+    ...order,
+    value: undefined,
+    plannedHours: undefined,
+    plannedTravelHours: undefined,
+  }
+  if (stripped.additionalItems) {
+    stripped.additionalItems = stripped.additionalItems.map((item) => ({
+      ...item,
+      value: undefined,
+    }))
+  }
+  return stripped as T
 }
 
 /**
