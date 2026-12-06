@@ -1,11 +1,19 @@
 import {
   PermissionDeniedError,
+  canViewOrder,
   currentAccessContext,
   type AccessContext,
 } from '@/services/accessControl'
 import { ValidationError, clientService } from '@/services/clientService'
 import { cloneValue, simulateLatency, todayKey } from '@/services/serviceUtils'
-import { exampleData, type Contract, type ContractSla, type Priority } from '@/data/exampleData'
+import {
+  MODALITY_OPTIONS,
+  exampleData,
+  type Contract,
+  type ContractSla,
+  type Priority,
+  type ServiceModality,
+} from '@/data/exampleData'
 
 export type { Contract, ContractSla }
 
@@ -23,7 +31,12 @@ export interface ContractInput {
   sla: ContractSla[]
 }
 
-/** Contrato enriquecido para exibição, com nomes resolvidos. */
+/** Contagem de OS de uma modalidade abertas no mês corrente. */
+export interface ModalityCount {
+  modality: ServiceModality
+  count: number
+}
+
 export interface ContractView extends Contract {
   clientName: string
   plantNames: string[]
@@ -172,7 +185,39 @@ export function slaForPriority(contract: Contract, priority: Priority): Contract
   return contract.sla.find((entry) => entry.priority === priority)
 }
 
+/**
+ * Mês corrente (AAAA-MM) da data de hoje, no fuso local — mesmo formato de
+ * `openedAt` das ordens de serviço.
+ */
+function currentMonthKey(): string {
+  const now = new Date()
+  now.setHours(12, 0, 0, 0)
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+}
+
 export const contractService = {
+  /**
+   * Conta quantas OS de cada uma das 8 modalidades foram abertas no mês
+   * corrente, considerando apenas as ordens visíveis ao perfil atual
+   * (mesma regra de visibilidade da listagem de OS).
+   */
+  async modalityCountsThisMonth(): Promise<ModalityCount[]> {
+    await simulateLatency()
+    const context = currentAccessContext()
+    requireRead(context)
+    const monthKey = currentMonthKey()
+    return MODALITY_OPTIONS.map((modality) => ({
+      modality,
+      count: exampleData.orders.filter(
+        (order) =>
+          order.modality === modality &&
+          typeof order.openedAt === 'string' &&
+          order.openedAt.startsWith(monthKey) &&
+          canViewOrder(context, order),
+      ).length,
+    }))
+  },
+
   /** Lista os contratos visíveis ao perfil atual, ordenados por cliente. */
   async list(): Promise<ContractView[]> {
     await simulateLatency()

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { FileCheck2, Search } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -19,17 +19,13 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { FieldError } from '@/pages/ClientForms'
-import { contractService } from '@/services/contractService'
+import { ContractFormDialog } from '@/pages/ContractFormDialog'
+import { contractService, type ContractView, type ModalityCount } from '@/services/contractService'
 import { clientService, type Client, type Plant } from '@/services/clientService'
 import { MODALITY_OPTIONS } from '@/data/exampleData'
 import { formatCurrency } from '@/components/dashboard/DashboardPrimitives'
 
 type Modality = (typeof MODALITY_OPTIONS)[number]
-
-interface ModalityCount {
-  modality: Modality
-  count: number
-}
 
 const BADGE_STYLES: Record<Modality, string> = {
   Garantia: 'bg-[#2E7D32]/10 text-[#2E7D32]',
@@ -115,18 +111,15 @@ export function ModalityMonthWidget() {
   )
 }
 
-interface ContractRow {
-  id: string
-  clientName: string
+type ContractStatus = 'Vigente' | 'Vence em breve' | 'Encerrado'
+
+/** Linha da tabela: contrato + plantas resolvidas + status da vigência. */
+type ContractRow = ContractView & {
   plants: string[]
-  startsAt: string
-  endsAt: string
-  monthlyValue: number
-  preventiveVisitsPerYear: number
-  status: 'Vigente' | 'Vence em breve' | 'Encerrado'
+  status: ContractStatus
 }
 
-function contractStatus(endsAt: string): ContractRow['status'] {
+function contractStatus(endsAt: string): ContractStatus {
   const today = new Date()
   const end = new Date(`${endsAt}T23:59:59`)
   const daysLeft = Math.ceil((end.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
@@ -162,8 +155,8 @@ export default function ContractsPage({ dataVersion }: ContractsPageProps) {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
 
-  useEffect(() => {
-    let active = true
+  const load = useCallback(() => {
+    const active = { current: true }
     void (async () => {
       setLoading(true)
       try {
@@ -172,34 +165,34 @@ export default function ContractsPage({ dataVersion }: ContractsPageProps) {
           clientService.listAsync(),
           clientService.listPlants(),
         ])
-        if (!active) return
-        const clientById = new Map(clientList.map((c) => [c.id, c]))
-        const plantById = new Map(plantList.map((p) => [p.id, p]))
-        setContracts(
-          raw.map((contract) => ({
-            id: contract.id,
-            clientName: clientById.get(contract.clientId)?.name ?? contract.clientId,
-            plants: contract.plantIds.map((id) => plantById.get(id)?.name ?? id),
-            startsAt: contract.startsAt,
-            endsAt: contract.endsAt,
-            monthlyValue: contract.monthlyValue,
-            preventiveVisitsPerYear: contract.preventiveVisitsPerYear,
-            status: contractStatus(contract.endsAt),
-          })),
-        )
+        if (!active.current) return
         setClients(clientList)
         setPlants(plantList)
+        setContracts(
+          raw.map(
+            (contract): ContractRow => ({
+              ...contract,
+              plants: contract.plantIds.map((id) => {
+                const plant = plantList.find((entry) => entry.id === id)
+                return plant?.name ?? id
+              }),
+              status: contractStatus(contract.endsAt),
+            }),
+          ),
+        )
         setError(null)
       } catch {
-        if (active) setError('Não foi possível carregar os contratos.')
+        if (active.current) setError('Não foi possível carregar os contratos.')
       } finally {
-        if (active) setLoading(false)
+        if (active.current) setLoading(false)
       }
     })()
     return () => {
-      active = false
+      active.current = false
     }
-  }, [dataVersion])
+  }, [])
+
+  useEffect(() => load(), [dataVersion, load])
 
   const filtered = contracts.filter((contract) => {
     const matchesSearch =
@@ -242,6 +235,8 @@ export default function ContractsPage({ dataVersion }: ContractsPageProps) {
           Novo contrato
         </Button>
       </div>
+
+      <ModalityMonthWidget />
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative min-w-[14rem] flex-1">
@@ -344,20 +339,11 @@ export default function ContractsPage({ dataVersion }: ContractsPageProps) {
           if (!next) setEditingId(null)
         }}
         contract={editingContract}
-        clients={clients}
-        plants={plants}
-        onSaved={() => setFormError(null)}
-        formError={formError}
-        setFormError={setFormError}
+        onSaved={() => {
+          setFormError(null)
+          void load()
+        }}
       />
-      {dialogOpen && editingId && !editingContract && (
-        <p role="alert" className="text-sm text-destructive">
-          Contrato não encontrado para edição.
-        </p>
-      )}
     </div>
   )
 }
-
-import { useEffect as useEffect2 } from 'react'
-void useEffect2
