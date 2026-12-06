@@ -123,6 +123,82 @@ export interface HistoryEntry {
   author: string
 }
 
+/** UFs brasileiras (estados atendidos e filtros da equipe). */
+export const UF_OPTIONS = [
+  'AC',
+  'AL',
+  'AP',
+  'AM',
+  'BA',
+  'CE',
+  'DF',
+  'ES',
+  'GO',
+  'MA',
+  'MT',
+  'MS',
+  'MG',
+  'PA',
+  'PB',
+  'PR',
+  'PE',
+  'PI',
+  'RJ',
+  'RN',
+  'RS',
+  'RO',
+  'RR',
+  'SC',
+  'SP',
+  'SE',
+  'TO',
+] as const
+
+/** Habilidade da matriz técnica: tipo de equipamento dominado. */
+export interface TeamSkill {
+  type: AssetType
+  /** 1 = básico/auxiliar, 2 = pleno/executa, 3 = especialista/lidera. */
+  level: 1 | 2 | 3
+}
+
+/** Certificação da pessoa, com data de validade. */
+export interface TeamCertification {
+  id: string
+  /** Ex.: NR-10, NR-35, NR-12, Integração de cliente (tipo livre permitido). */
+  type: string
+  /** Validade, no formato AAAA-MM-DD. */
+  expiresAt: string
+}
+
+/**
+ * Pessoa da equipe de campo: técnico interno ou parceiro terceirizado.
+ * O vínculo com o login simulado é feito por loginProfile.
+ */
+export interface TeamMember {
+  id: string
+  name: string
+  type: 'Interno' | 'Parceiro'
+  /** Cidade base de deslocamento. */
+  baseCity: string
+  /** UFs atendidas. */
+  states: string[]
+  /** Custo da hora técnica (R$/h) — visível apenas para o gestor. */
+  costPerHour?: number
+  /** Custo por quilômetro rodado (R$/km) — visível apenas para o gestor. */
+  costPerKm?: number
+  /** Diária de viagem (R$/dia) — visível apenas para o gestor. */
+  travelDayRate?: number
+  phone: string
+  email: string
+  /** Perfil do seletor simulado correspondente a esta pessoa. */
+  loginProfile?: ProfileRole
+  skills: TeamSkill[]
+  certifications: TeamCertification[]
+  /** Soft delete: pessoa desativada sai da operação, mas fica no histórico. */
+  active: boolean
+  createdAt: string
+}
+
 /**
  * Ativo Condutiva instalado em um cliente/planta (sensor, controlador,
  * painel elétrico, supervisório ou outro equipamento).
@@ -197,12 +273,14 @@ export interface ScheduleItem {
 
 export interface OperationalAlert {
   id: string
-  type: 'SLA' | 'Estoque' | 'Garantia'
+  type: 'SLA' | 'Estoque' | 'Garantia' | 'Equipe'
   severity: 'info' | 'warning' | 'danger'
   title: string
   description: string
   date: string
   read: boolean
+  /** Para alertas de Equipe: perfil de login da pessoa citada. */
+  teamProfile?: ProfileRole
 }
 
 function localDate(daysFromToday = 0): string {
@@ -238,6 +316,7 @@ export const exampleData: {
   schedule: ScheduleItem[]
   alerts: OperationalAlert[]
   assets: Asset[]
+  team: TeamMember[]
 } = {
   users: {
     gestor: {
@@ -1513,6 +1592,202 @@ export const exampleData: {
       installationPoint: 'Saída de água tratada',
       controllerId: 'ast-011',
       createdAt: '2024-02-08T14:00:00',
+    },
+  ],
+  team: [
+    // Internos — Sul e Sudeste
+    {
+      id: 'tec-01',
+      name: 'Carlos Mendes',
+      type: 'Interno',
+      baseCity: 'Campinas',
+      states: ['SP', 'MG'],
+      costPerHour: 85,
+      costPerKm: 1.2,
+      travelDayRate: 320,
+      phone: '(19) 99123-4455',
+      email: 'carlos@condutiva.com.br',
+      loginProfile: 'tecnico',
+      skills: [
+        { type: 'Sensor de Umidade', level: 3 },
+        { type: 'Controlador', level: 2 },
+        { type: 'Supervisório', level: 1 },
+      ],
+      certifications: [
+        { id: 'cert-01a', type: 'NR-10', expiresAt: localDate(18) },
+        { id: 'cert-01b', type: 'NR-35', expiresAt: '2027-03-14' },
+      ],
+      active: true,
+      createdAt: localDate(-420),
+    },
+    {
+      id: 'tec-08',
+      name: 'Marina Costa',
+      type: 'Interno',
+      baseCity: 'Curitiba',
+      states: ['PR', 'SC', 'SP'],
+      costPerHour: 96,
+      costPerKm: 1.2,
+      travelDayRate: 350,
+      phone: '(41) 99654-2211',
+      email: 'marina@condutiva.com.br',
+      loginProfile: 'lider',
+      skills: [
+        { type: 'Controlador', level: 3 },
+        { type: 'Painel Elétrico', level: 3 },
+        { type: 'Supervisório', level: 2 },
+      ],
+      certifications: [
+        { id: 'cert-08a', type: 'NR-10', expiresAt: '2027-05-20' },
+        { id: 'cert-08b', type: 'NR-12', expiresAt: '2026-11-02' },
+      ],
+      active: true,
+      createdAt: localDate(-610),
+    },
+    {
+      id: 'mem-04',
+      name: 'Anderson Luiz Pereira',
+      type: 'Interno',
+      baseCity: 'Porto Alegre',
+      states: ['RS', 'SC'],
+      costPerHour: 78,
+      costPerKm: 1.1,
+      travelDayRate: 300,
+      phone: '(51) 99412-7788',
+      email: 'anderson@condutiva.com.br',
+      skills: [
+        { type: 'Painel Elétrico', level: 2 },
+        { type: 'Controlador', level: 1 },
+      ],
+      certifications: [{ id: 'cert-04a', type: 'NR-10', expiresAt: '2027-02-11' }],
+      active: true,
+      createdAt: localDate(-380),
+    },
+    {
+      id: 'mem-05',
+      name: 'Juliana Castro',
+      type: 'Interno',
+      baseCity: 'Belo Horizonte',
+      states: ['MG', 'SP', 'GO'],
+      costPerHour: 88,
+      costPerKm: 1.15,
+      travelDayRate: 330,
+      phone: '(31) 98321-4402',
+      email: 'juliana@condutiva.com.br',
+      skills: [
+        { type: 'Supervisório', level: 3 },
+        { type: 'Controlador', level: 2 },
+        { type: 'Outro', level: 2 },
+      ],
+      certifications: [
+        { id: 'cert-05a', type: 'NR-12', expiresAt: localDate(25) },
+        { id: 'cert-05b', type: 'Integração de cliente', expiresAt: '2027-01-30' },
+      ],
+      active: true,
+      createdAt: localDate(-290),
+    },
+    {
+      id: 'mem-08',
+      name: 'Diego Fontana',
+      type: 'Interno',
+      baseCity: 'Sorocaba',
+      states: ['SP', 'PR'],
+      costPerHour: 82,
+      costPerKm: 1.2,
+      travelDayRate: 320,
+      phone: '(15) 99102-3390',
+      email: 'diego@condutiva.com.br',
+      skills: [
+        { type: 'Painel Elétrico', level: 3 },
+        { type: 'Controlador', level: 2 },
+      ],
+      certifications: [
+        { id: 'cert-08a2', type: 'NR-10', expiresAt: '2026-12-08' },
+        { id: 'cert-08b2', type: 'NR-12', expiresAt: '2027-04-19' },
+      ],
+      active: true,
+      createdAt: localDate(-210),
+    },
+    // Parceiros — Centro-Oeste e Norte
+    {
+      id: 'tec-06',
+      name: 'Bruno Rocha',
+      type: 'Parceiro',
+      baseCity: 'Rondonópolis',
+      states: ['MT', 'GO'],
+      costPerHour: 110,
+      costPerKm: 1.5,
+      travelDayRate: 420,
+      phone: '(66) 99611-8080',
+      email: 'bruno@eletropar.com.br',
+      loginProfile: 'parceiro',
+      skills: [
+        { type: 'Sensor de Umidade', level: 2 },
+        { type: 'Controlador', level: 2 },
+      ],
+      certifications: [
+        { id: 'cert-06a', type: 'NR-35', expiresAt: localDate(-12) },
+        { id: 'cert-06b', type: 'NR-10', expiresAt: '2027-06-25' },
+      ],
+      active: true,
+      createdAt: localDate(-540),
+    },
+    {
+      id: 'mem-06',
+      name: 'Cleber Antunes',
+      type: 'Parceiro',
+      baseCity: 'Cuiabá',
+      states: ['MT', 'RO'],
+      costPerHour: 105,
+      costPerKm: 1.4,
+      travelDayRate: 400,
+      phone: '(65) 99245-1177',
+      email: 'cleber@agrotecmt.com.br',
+      skills: [
+        { type: 'Controlador', level: 2 },
+        { type: 'Painel Elétrico', level: 1 },
+      ],
+      certifications: [{ id: 'cert-06c', type: 'NR-35', expiresAt: '2027-08-01' }],
+      active: true,
+      createdAt: localDate(-330),
+    },
+    {
+      id: 'mem-07',
+      name: 'Rafaela Nunes',
+      type: 'Parceiro',
+      baseCity: 'Goiânia',
+      states: ['GO', 'MT', 'MS'],
+      costPerHour: 100,
+      costPerKm: 1.4,
+      travelDayRate: 390,
+      phone: '(62) 99814-6061',
+      email: 'rafaela@csiautomacao.com.br',
+      skills: [
+        { type: 'Sensor de Umidade', level: 2 },
+        { type: 'Supervisório', level: 1 },
+      ],
+      certifications: [
+        { id: 'cert-07a', type: 'NR-10', expiresAt: '2027-03-03' },
+        { id: 'cert-07b', type: 'Integração de cliente', expiresAt: localDate(28) },
+      ],
+      active: true,
+      createdAt: localDate(-160),
+    },
+    {
+      id: 'mem-09',
+      name: 'Wesley Prado',
+      type: 'Parceiro',
+      baseCity: 'Rio Verde',
+      states: ['GO'],
+      costPerHour: 98,
+      costPerKm: 1.35,
+      travelDayRate: 380,
+      phone: '(64) 99145-2288',
+      email: 'wesley@campocerto.com.br',
+      skills: [{ type: 'Sensor de Umidade', level: 1 }],
+      certifications: [{ id: 'cert-09a', type: 'NR-35', expiresAt: '2026-10-30' }],
+      active: false,
+      createdAt: localDate(-500),
     },
   ],
 }
