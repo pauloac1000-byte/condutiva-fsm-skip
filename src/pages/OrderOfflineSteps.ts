@@ -9,5 +9,5 @@ import type { ServiceCatalogStep } from '@/data/exampleData'
 
 /** Passos do checklist a partir do bundle baixado (vazio quando sem catálogo). */
 export function stepsFromBundle(bundle: DownloadedOrder): ServiceCatalogStep[] {
-  return bundle.catalog?.steps ?? []
+  return (bundle.checklist ?? []) as unknown as ServiceCatalogStep[]
 }

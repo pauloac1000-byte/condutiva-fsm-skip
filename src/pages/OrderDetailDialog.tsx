@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, ClipboardList, Loader2, ReceiptText, X } from 'lucide-react'
+import { Check, ClipboardList, Loader2, ReceiptText, WifiOff, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -22,6 +22,7 @@ import { useProfile } from '@/contexts/ProfileContext'
 import { useToast } from '@/hooks/use-toast'
 import { PermissionDeniedError } from '@/services/accessControl'
 import { ValidationError } from '@/services/clientService'
+import { OfflineExecutionPanel } from '@/pages/OrderOfflineExecution'
 import { triageService } from '@/services/triageService'
 import { TriagePanel } from '@/pages/OrderTriagePanel'
 import type { TriageContextData, TriageResultRecord } from '@/services/triageService'
@@ -143,6 +144,10 @@ export function OrderDetailDialog({
   const [triageNote, setTriageNote] = useState('')
 
   const canDecideItems = profile === 'comercial' || profile === 'gestor'
+  // A execução offline é para quem executa a OS em campo (a camada de
+  // serviços valida a atribuição na hora do envio: mesma regra do online).
+  const canExecuteOffline =
+    profile === 'tecnico' || profile === 'parceiro' || profile === 'lider' || profile === 'gestor'
   // A triagem é operada por Gestor e Líder Técnico; o Comercial acompanha
   // somente leitura; técnico e parceiro nem veem o painel.
   const canOperateTriage = profile === 'gestor' || profile === 'lider'
@@ -378,39 +383,56 @@ export function OrderDetailDialog({
                   Nenhum item adicional registrado nesta ordem.
                 </p>
               )}
+            </section>
 
-              <form onSubmit={handleRequestItem} className="mt-4 space-y-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="additional-item-description">
-                    Solicitar item adicional (fora do escopo)
-                  </Label>
-                  <Textarea
-                    id="additional-item-description"
-                    value={itemDescription}
-                    onChange={(event) => setItemDescription(event.target.value)}
-                    placeholder="Descreva o serviço ou peça solicitada fora do escopo contratado…"
-                    rows={2}
+            <form onSubmit={handleRequestItem} className="mt-4 space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="additional-item-description">
+                  Solicitar item adicional (fora do escopo)
+                </Label>
+                <Textarea
+                  id="additional-item-description"
+                  value={itemDescription}
+                  onChange={(event) => setItemDescription(event.target.value)}
+                  placeholder="Descreva o serviço ou peça solicitada fora do escopo contratado…"
+                  rows={2}
+                />
+              </div>
+              <div className="flex items-end gap-2">
+                <div className="w-32 space-y-1.5">
+                  <Label htmlFor="additional-item-hours">Horas (opcional)</Label>
+                  <Input
+                    id="additional-item-hours"
+                    inputMode="decimal"
+                    value={itemHours}
+                    onChange={(event) => setItemHours(event.target.value)}
                   />
                 </div>
-                <div className="flex items-end gap-2">
-                  <div className="w-32 space-y-1.5">
-                    <Label htmlFor="additional-item-hours">Horas (opcional)</Label>
-                    <Input
-                      id="additional-item-hours"
-                      inputMode="decimal"
-                      value={itemHours}
-                      onChange={(event) => setItemHours(event.target.value)}
-                    />
-                  </div>
-                  <Button type="submit" size="sm" disabled={busyItem || !itemDescription.trim()}>
-                    {busyItem && (
-                      <Loader2 className="mr-1 size-4 animate-spin" aria-hidden="true" />
-                    )}
-                    Registrar item
-                  </Button>
+                <Button type="submit" size="sm" disabled={busyItem || !itemDescription.trim()}>
+                  {busyItem && <Loader2 className="mr-1 size-4 animate-spin" aria-hidden="true" />}
+                  Registrar item
+                </Button>
+              </div>
+            </form>
+
+            {canExecuteOffline && (
+              <section aria-labelledby="order-offline-heading">
+                <h3
+                  id="order-offline-heading"
+                  className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted-foreground"
+                >
+                  <WifiOff className="size-4" aria-hidden="true" />
+                  Execução offline
+                </h3>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Trabalhe esta ordem sem internet: checklist, laudo, relatório e aceite ficam
+                  salvos no aparelho e são enviados quando a conexão voltar.
+                </p>
+                <div className="mt-3">
+                  <OfflineExecutionPanel orderId={order.id} />
                 </div>
-              </form>
-            </section>
+              </section>
+            )}
 
             {seesTriage && order.status === 'Em triagem' && (
               <TriagePanel

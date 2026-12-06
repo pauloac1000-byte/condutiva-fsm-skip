@@ -11,6 +11,7 @@
 import { cloneValue } from '@/services/serviceUtils'
 
 import {
+  fileToDataUrl,
   offlineOrders,
   offlineQueue,
   offlinePhotos,
@@ -19,7 +20,7 @@ import {
   type SyncItemKind,
   type SyncQueueItem,
 } from './offlineDb'
-import { orderService } from './orderService'
+import { orderService, type ServiceOrder } from './orderService'
 import { triageService } from './triageService'
 import { serviceCatalogService } from './serviceCatalogService'
 import { assetService } from './assetService'
@@ -290,7 +291,7 @@ export const offlineService = {
    */
   async syncAll(): Promise<{ synced: number; conflicts: number }> {
     if (!isOnline()) return { synced: 0, conflicts: 0 }
-    const items = await offlineService.pending()
+    const items = await offlineService.listPending()
     let synced = 0
     let conflicts = 0
     for (const item of items) {

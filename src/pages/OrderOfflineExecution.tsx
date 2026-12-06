@@ -32,7 +32,7 @@ interface OfflineItemState {
 
 export function OfflineExecutionPanel({ orderId }: { orderId: string }) {
   const { toast } = useToast()
-  const { online, pendingCount, syncNow } = useOfflineSync()
+  const { online, pendingCount, pendingItems, syncNow, refreshCount } = useOfflineSync()
   const [bundle, setBundle] = useState<DownloadedOrder | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState<string | null>(null)
@@ -61,9 +61,12 @@ export function OfflineExecutionPanel({ orderId }: { orderId: string }) {
     }
   }, [orderId])
 
+  // Itens desta OS ainda pendentes de envio: reflete a fila real do aparelho
+  // (e reage quando o contador do cabeçalho muda, ex. após sincronizar).
   useEffect(() => {
+    let active = true
     void (async () => {
-      const items = await offlineService.pending()
+      const items = await offlineService.listPending()
       if (!active) return
       setSavedItems(
         items
@@ -79,7 +82,7 @@ export function OfflineExecutionPanel({ orderId }: { orderId: string }) {
     return () => {
       active = false
     }
-  }, [orderId, pendingCount])
+  }, [orderId, pendingCount, pendingItems])
 
   async function handleSave(
     key: string,
@@ -91,6 +94,9 @@ export function OfflineExecutionPanel({ orderId }: { orderId: string }) {
     setSaving(key)
     try {
       await offlineService.saveOffline(orderId, kind, payload, photoFile)
+      // Pós-save: contador do cabeçalho sobe e, com sinal, sincroniza logo.
+      await refreshCount()
+      if (offlineService.isOnline()) void syncNow({ silent: true })
       setSavedItems((prev) => [
         ...prev.filter((item) => item.localId !== key),
         { localId: key, kind, label, savedAt: formatHour(new Date().toISOString()) },
