@@ -1,0 +1,29 @@
+{
+  "name": "Condutiva FSM",
+  "short_name": "Condutiva FSM",
+  "description": "Gestão de ordens de serviço da Condutiva tecnologia — funciona offline em campo.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "background_color": "#FAFAF7",
+  "theme_color": "#B9D232",
+  "categories": ["business", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
