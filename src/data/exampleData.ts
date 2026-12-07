@@ -424,6 +424,16 @@ export type ServiceReportStatus = 'rascunho' | 'confirmado' | 'devolvido'
 export interface ServiceReportModel {
   /** Numeração RS-AAAA-0001 (atribuída na geração/declaração). */
   number: string
+  /** Origem do conteúdo: gerado pela OS ou importado do Plantec. */
+  source: 'gerado' | 'plantec'
+  /** Nome do arquivo importado (quando source é "plantec"). */
+  importFileName?: string
+  /** Considerações registradas pelo cliente no aceite do relatório. */
+  clientConsiderations?: string
+  /** Nome de quem assina (cliente). */
+  signerName?: string
+  /** Cargo/Função de quem assina (cliente). */
+  signerRole?: string
   title: string
   clientName: string
   plantName: string
@@ -435,9 +445,6 @@ export interface ServiceReportModel {
   equipment: string[]
   journal: ReportJournalDay[]
   figures: ReportFigure[]
-  clientConsiderations?: string
-  signerName?: string
-  signerRole?: string
   signatureDataUrl?: string
   status: ServiceReportStatus
   confirmedBy?: string
