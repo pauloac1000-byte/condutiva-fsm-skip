@@ -14,7 +14,8 @@ import type { ServiceReportModel } from '@/data/exampleData'
 import { REPORT_TIME_LABELS } from '@/services/serviceReport'
 
 /** Endereço da Condutiva no rodapé de todas as páginas. */
-export const CONDUTIVA_FOOTER = 'Condutiva FSM Ltda · Rod. Dom Pedro I, km 95 — Paulínia/SP'
+export const CONDUTIVA_FOOTER =
+  'Condutiva FSM · Rodovia Luís Carlos Berri, 750 — Distrito Industrial, Paulínia/SP'
 
 /** Dias da semana em pt-BR para o diário (0 = domingo). */
 const WEEKDAYS = [
@@ -39,8 +40,23 @@ function latin(s: string): string {
   return s.replace(/[\r\n]+/g, ' ')
 }
 
+/** Codifica texto em WinAnsi (Latin-1), para fontes padrão do PDF. */
+function toWinAnsi(s: string): string {
+  let out = ''
+  for (const char of s) {
+    const code = char.codePointAt(0) ?? 0
+    if (code <= 0xff) {
+      out += char
+    } else {
+      // Fora do Latin-1: caractere de substituição para não corromper o PDF.
+      out += '?'
+    }
+  }
+  return out
+}
+
 function esc(s: string): string {
-  return latin(s).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)')
+  return toWinAnsi(latin(s)).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)')
 }
 
 /** Data AAAA-MM-DD → "29/07/2026 (Quarta-feira)". */
@@ -260,7 +276,12 @@ export function buildServiceReportPdf(report: ServiceReportModel): Uint8Array {
   pdf.text('Cargo/Função: ______________________________', { gap: 4 })
   pdf.text('Assinatura: ________________________________', { gap: 4 })
 
-  return new TextEncoder().encode(pdf.build())
+  // O PDF usa WinAnsi (Latin-1): um byte por caractere. TextEncoder produziria
+  // UTF-8 (2 bytes em acentos) e desalinharia xref e /Length.
+  const text = pdf.build()
+  const bytes = new Uint8Array(text.length)
+  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i) & 0xff
+  return bytes
 }
 
 /** Dispara o download do PDF no navegador (funciona offline). */

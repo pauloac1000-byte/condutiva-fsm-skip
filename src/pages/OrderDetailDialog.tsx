@@ -5,6 +5,7 @@ import {
   ClipboardList,
   FileCheck2,
   Loader2,
+  FileText,
   ReceiptText,
   Send,
   WifiOff,
@@ -36,6 +37,7 @@ import { OfflineExecutionPanel } from '@/pages/OrderOfflineExecution'
 import { DeliverablesBoard } from '@/pages/OrderDeliverablesBoard'
 import { ExecutionLogForm } from '@/pages/OrderExecutionLogForm'
 import { AcceptanceSection } from '@/pages/OrderAcceptanceSection'
+import { ServiceReportSection } from '@/pages/OrderServiceReportSection'
 import {
   deliverableItemsFor,
   executionReviewReadiness,
@@ -654,6 +656,30 @@ export function OrderDetailDialog({
                   onAttach={(itemId, fileName) => void handleAttachDeliverable(itemId, fileName)}
                   onValidate={(itemId) => void handleValidateDeliverable(itemId)}
                   onReturn={(itemId, reason) => void handleReturnDeliverable(itemId, reason)}
+                />
+              </div>
+            </section>
+
+            {/* Relatório de Serviço (RS): gerado da OS ou importado (Plantec);
+               devolução é exclusiva do Líder Técnico. Regra no serviço. */}
+            <section aria-labelledby="order-service-report-heading">
+              <h3
+                id="order-service-report-heading"
+                className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted-foreground"
+              >
+                <FileText className="size-4" aria-hidden="true" />
+                Relatório de Serviço
+              </h3>
+              <div className="mt-3">
+                <ServiceReportSection
+                  order={order}
+                  canEdit={canAttachDeliverables}
+                  canReturn={profile === 'lider'}
+                  busy={submitBusy}
+                  onOrderChanged={() => {
+                    onOrderChanged()
+                    void reload()
+                  }}
                 />
               </div>
             </section>

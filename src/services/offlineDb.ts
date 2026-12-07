@@ -25,6 +25,7 @@ export const SYNC_KIND_LABELS: Record<SyncItemKind, string> = {
   laudo: 'Laudo',
   relatorio: 'Relatório',
   aceite: 'Aceite do cliente',
+  'rs-import': 'RS importado (Plantec)',
 }
 
 const MEDIA_DB_NAME = 'condutiva-fsm-media'
@@ -147,6 +148,7 @@ export type SyncItemKind =
   | 'laudo'
   | 'relatorio'
   | 'aceite'
+  | 'rs-import'
 
 export interface SyncQueueItem {
   id: string

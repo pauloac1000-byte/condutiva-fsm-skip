@@ -8,7 +8,7 @@
  * de Entregáveis — feito na camada de serviços (serviceReportService).
  */
 import { useRef, useState } from 'react'
-import { AlertTriangle, Download, FileText, Loader2, Undo2, Upload } from 'lucide-react'
+import { AlertTriangle, Check, Download, FileText, Loader2, Undo2, Upload, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -19,6 +19,7 @@ import { useProfile } from '@/contexts/ProfileContext'
 import { useToast } from '@/hooks/use-toast'
 import { PermissionDeniedError } from '@/services/accessControl'
 import { ValidationError } from '@/services/clientService'
+import { offlineService } from '@/services/offlineService'
 import { REPORT_TIME_LABELS, serviceReportService } from '@/services/serviceReport'
 import { downloadServiceReportPdf } from '@/services/serviceReportPdf'
 import type { ServiceOrder, ServiceReportModel, ReportJournalDay } from '@/data/exampleData'
@@ -55,9 +56,10 @@ function JournalDayEditor({
   disabled: boolean
   onChange: (next: ReportJournalDay) => void
 }) {
-  const weekday = new Date(
-    ...day.date.split('-').map((v, i) => (i === 1 ? Number(v) - 1 : Number(v))),
-  ).toLocaleDateString('pt-BR', { weekday: 'long' })
+  const [year, month, dayOfMonth] = day.date.split('-').map(Number)
+  const weekday = new Date(year, (month ?? 1) - 1, dayOfMonth ?? 1).toLocaleDateString('pt-BR', {
+    weekday: 'long',
+  })
   const label = `${day.date.split('-').reverse().join('/')} (${weekday.charAt(0).toUpperCase()}${weekday.slice(1)})`
 
   return (
@@ -183,7 +185,6 @@ export function ServiceReportSection({
     setBusy(true)
     try {
       await action()
-      ecCursor
     } catch (error) {
       toast({
         title:
@@ -241,8 +242,7 @@ export function ServiceReportSection({
     try {
       setOfflineImporting(true)
       const draft = await serviceReportService.buildImportDraft(order.id, file)
-      const { queueOfflineReportImport } = await import('@/services/offlineService')
-      await queueOfflineReportImport(order.id, draft)
+      await offlineService.queueOfflineReportImport(order.id, draft)
       toast({
         title: 'Relatório importado offline: será gravado quando a conexão voltar.',
       })
@@ -535,7 +535,14 @@ export function ServiceReportSection({
                 onChange={(event) => {
                   const file = event.target.files?.[0]
                   event.target.value = ''
-                  if (file) void handleImport(file)
+                  if (!file) return
+                  // Sem sinal: o rascunho segue para a fila offline (IndexedDB)
+                  // e é gravado na OS quando a sincronização rodar.
+                  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                    void handleOfflineImport(file)
+                  } else {
+                    void handleImport(file)
+                  }
                 }}
               />
             </div>

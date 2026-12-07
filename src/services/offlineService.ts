@@ -21,7 +21,9 @@ import {
   type SyncItemKind,
   type SyncQueueItem,
 } from './offlineDb'
+import type { ServiceReportModel } from '@/data/exampleData'
 import { orderService, type ServiceOrder } from './orderService'
+import { serviceReportService } from './serviceReport'
 import { triageService } from './triageService'
 import { serviceCatalogService } from './serviceCatalogService'
 import { assetService } from './assetService'
@@ -286,6 +288,35 @@ export const offlineService = {
     for (const id of itemIds) await offlineQueue.remove(id)
   },
 
+  /**
+   * Importação de relatório Plantec FEITA OFFLINE: monta o rascunho do RS no
+   * aparelho (serviceReportService.buildImportDraft) e o enfileira no
+   * IndexedDB. Nada é gravado na OS agora — a sincronização grava ao voltar
+   * o sinal. Assinatura usada por OrderServiceReportSection.handleOfflineImport.
+   */
+  async queueOfflineReportImport(
+    orderId: string,
+    draft: ServiceReportModel,
+  ): Promise<SyncQueueItem> {
+    if (!isOfflineStorageAvailable()) {
+      throw new Error('Este navegador não suporta armazenamento offline.')
+    }
+    const context = currentAccessContext()
+    const item: SyncQueueItem = {
+      id: `off-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      orderId,
+      kind: 'rs-import',
+      payload: { report: cloneValue(draft) as unknown as Record<string, unknown> },
+      savedAt: nowIso(),
+      savedBy: context.userName,
+    }
+    await offlineQueue.put(item)
+    if (await willConflict(item)) {
+      notifyConflictResolvedByTechnician(orderId, item.kind, context.userName)
+    }
+    return item
+  },
+
   /* ---------------------------------------------------------------- */
   /* Sincronização                                                    */
   /* ---------------------------------------------------------------- */
@@ -444,6 +475,16 @@ async function applySyncItem(item: SyncQueueItem): Promise<boolean> {
     case 'foto': {
       // Fotos viram evidência anexada ao relatório (photoId guardado offline).
       await attachIfKnown(item, 'relatorio', String(item.payload.photoName ?? 'Foto'))
+      break
+    }
+    case 'rs-import': {
+      // Rascunho do RS importado offline do Plantec: grava na OS pela camada
+      // de serviços (applyOfflineDraft), que preserva um RS já confirmado e
+      // recalcula o cabeçalho da OS. Conflito segue a regra geral: a versão
+      // do técnico prevalece e o alerta vai ao Gestor/Líder (abaixo).
+      const report = item.payload.report as ServiceReportModel
+      if (!report?.journal) throw new Error('RS importado offline sem conteúdo válido.')
+      await serviceReportService.applyOfflineDraft(item.orderId, report, item.savedBy)
       break
     }
     default:
