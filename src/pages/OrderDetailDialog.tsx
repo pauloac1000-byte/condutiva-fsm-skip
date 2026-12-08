@@ -47,6 +47,8 @@ import {
   type UsedPartItem,
 } from '@/services/orderDeliverables'
 import { orderAcceptanceService } from '@/services/orderAcceptance'
+import { reviewService } from '@/services/reviewService'
+import { ReviewPanel } from '@/pages/OrderReviewPanel'
 import { serviceCatalogService } from '@/services/serviceCatalogService'
 import { currentAccessContext } from '@/services/accessControl'
 import { triageService } from '@/services/triageService'
@@ -187,6 +189,8 @@ export function OrderDetailDialog({
   // validar/devolver é alçada de Gestor e Líder Técnico.
   const canAttachDeliverables = canExecuteOffline
   const canReviewDeliverables = profile === 'gestor' || profile === 'lider'
+  // Painel de conferência: visível para Gestor/Líder quando a OS está na fila.
+  const showReviewPanel = canReviewDeliverables && order?.status === 'Em conferência'
 
   const reloadTriage = useCallback(async () => {
     if (!orderId) return
@@ -415,7 +419,89 @@ export function OrderDetailDialog({
     }
   }
 
-  /** Aprova/reprova o aceite por e-mail (alçada do Líder Técnico/Gestor). */
+  /** Validar um entregável na conferência (delega ao reviewService). */
+  async function handleReviewValidate(itemId: string) {
+    if (!orderId) return
+    setBusyDeliverableId(itemId)
+    try {
+      const author = currentAccessContext().userName
+      await reviewService.validateDeliverable(orderId, itemId)
+      toast({ title: 'Entregável validado.' })
+      await reload()
+      onOrderChanged()
+    } catch (error) {
+      toast({
+        title: actionErrorMessage(error, 'Não foi possível validar o entregável.'),
+        variant: 'destructive',
+      })
+    } finally {
+      setBusyDeliverableId(null)
+    }
+  }
+
+  /** Devolver um entregável na conferência (motivo obrigatório, no serviço). */
+  async function handleReviewReturn(itemId: string, reason: string) {
+    if (!orderId) return
+    setBusyDeliverableId(itemId)
+    try {
+      const author = currentAccessContext().userName
+      await reviewService.returnDeliverable(orderId, itemId, reason)
+      toast({ title: 'Entregável devolvido para correção.' })
+      await reload()
+      onOrderChanged()
+    } catch (error) {
+      toast({
+        title: actionErrorMessage(error, 'Não foi possível devolver o entregável.'),
+        variant: 'destructive',
+      })
+    } finally {
+      setBusyDeliverableId(null)
+    }
+  }
+
+  /** Compartilhar a conferência e pedir o aval do Gestor (opcional). */
+  async function handleRequestManagerReview() {
+    if (!orderId) return
+    setSubmitBusy(true)
+    try {
+      const author = currentAccessContext().userName
+      await reviewService.requestManagerAssessment(orderId)
+      toast({ title: 'Conferência compartilhada com o Gestor; aval solicitado.' })
+      await reload()
+      onOrderChanged()
+    } catch (error) {
+      toast({
+        title: actionErrorMessage(error, 'Não foi possível pedir o aval do Gestor.'),
+        variant: 'destructive',
+      })
+    } finally {
+      setSubmitBusy(false)
+    }
+  }
+
+  /** Aval ou ressalva do Gestor sobre a conferência (opcional). */
+  async function handleGiveManagerReview(decision: 'aval' | 'ressalva', comment?: string) {
+    if (!orderId) return
+    setSubmitBusy(true)
+    try {
+      const author = currentAccessContext().userName
+      await reviewService.giveAssessment(orderId, decision, comment)
+      toast({
+        title:
+          decision === 'aval' ? 'Aval do Gestor registrado.' : 'Ressalva do Gestor registrada.',
+      })
+      await reload()
+      onOrderChanged()
+    } catch (error) {
+      toast({
+        title: actionErrorMessage(error, 'Não foi possível registrar o aval do Gestor.'),
+        variant: 'destructive',
+      })
+    } finally {
+      setSubmitBusy(false)
+    }
+  }
+
   async function handleReviewEmailAcceptance(recordId: string, decision: 'aprovado' | 'reprovado') {
     if (!orderId) return
     setAcceptanceBusy(true)
@@ -634,6 +720,33 @@ export function OrderDetailDialog({
                 </Button>
               </div>
             </form>
+
+            {/* Painel de Conferência (Líder Técnico): relatório, laudos e
+               aceite lado a lado, com validar/devolver e aval do Gestor.
+               Só aparece quando a OS está em conferência. */}
+            {showReviewPanel && (
+              <section aria-labelledby="order-review-heading">
+                <h3
+                  id="order-review-heading"
+                  className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted-foreground"
+                >
+                  <ClipboardList className="size-4" aria-hidden="true" />
+                  Conferência do Líder Técnico
+                </h3>
+                <div className="mt-3">
+                  <ReviewPanel
+                    order={order}
+                    busy={busyDeliverableId !== null || submitBusy}
+                    onValidate={(itemId) => void handleReviewValidate(itemId)}
+                    onReturn={(itemId, reason) => void handleReviewReturn(itemId, reason)}
+                    onRequestAssessment={() => void handleRequestManagerReview()}
+                    onGiveAssessment={(decision, comment) =>
+                      void handleGiveManagerReview(decision, comment)
+                    }
+                  />
+                </div>
+              </section>
+            )}
 
             {/* Quadro de Entregáveis: relatório + aceite sempre; um laudo por
                sensor calibrado. Regra 100% na camada de serviços. */}

@@ -16,7 +16,7 @@
  * orderAcceptance — preservada; nada aqui altera esse fluxo).
  */
 import { exampleData } from '@/data/exampleData'
-import type { AcceptanceRecord, DocumentDispatchRecord, ServiceOrder } from '@/data/exampleData'
+import type { AcceptanceRecord, OrderReviewRecord, ServiceOrder } from '@/data/exampleData'
 import {
   PermissionDeniedError,
   canViewOrder,
@@ -108,15 +108,17 @@ function tryAutoClose(order: ServiceOrder, context: AccessContext): boolean {
   if (items.length === 0 || !items.every((item) => item.status === 'Validado')) return false
   const plant = exampleData.plants.find((item) => item.id === order.plantId)
   const recipientEmail = plant?.contactEmail?.trim() || 'contato-nao-cadastrado@planta.local'
-  const dispatch: DocumentDispatchRecord = {
-    sentAt: new Date().toISOString(),
-    sentBy: context.userName,
-    recipientEmail,
-    documents: items.map((item) => item.label),
-  }
-  order.documentDispatch = dispatch
+  const nowIso = new Date().toISOString()
+  const review: OrderReviewRecord = (order.review ??= {})
+  review.concludedAt = nowIso
+  review.concludedBy = context.userName
+  review.documentsSentAt = nowIso
+  review.documentsSentTo = recipientEmail
+  review.documentsSentBy = context.userName
+  review.documents = items.map((item) => item.label)
   order.status = 'Concluída'
   order.validationPending = false
+  order.concludedAt = nowIso
   appendHistory(
     order,
     `concluiu a conferência: todos os entregáveis validados; enviou relatório, laudos e aceite` +
@@ -238,12 +240,16 @@ export const reviewService = {
     if (order.status !== 'Em conferência') {
       throw new ValidationError('O aval do Gestor só pode ser pedido com a OS em conferência.')
     }
-    const assessment = (order.reviewAssessment ??= {
+    const review: OrderReviewRecord = (order.review ??= {})
+    review.managerReview ??= {
       requestedAt: new Date().toISOString(),
       requestedBy: context.userName,
-    })
-    assessment.requestedAt = new Date().toISOString()
-    assessment.requestedBy = context.userName
+    }
+    review.managerReview.requestedAt = new Date().toISOString()
+    review.managerReview.requestedBy = context.userName
+    review.managerReview.givenAt = undefined
+    review.managerReview.givenBy = undefined
+    review.managerReview.comment = undefined
     appendHistory(
       order,
       'compartilhou a conferência com o Gestor e pediu aval (opcional — não bloqueia a conclusão)',
@@ -265,17 +271,18 @@ export const reviewService = {
       throw new PermissionDeniedError('Apenas o Gestor dá o aval da conferência.')
     }
     const order = rawOrder(orderId)
-    if (!order.reviewAssessment) {
+    if (!order.review?.managerReview) {
       throw new ValidationError('O Líder Técnico ainda não pediu o aval do Gestor.')
     }
     const trimmed = comment?.trim() ?? ''
     if (decision === 'ressalva' && !trimmed) {
       throw new ValidationError('Descreva a ressalva do Gestor.')
     }
-    order.reviewAssessment.decision = decision
-    order.reviewAssessment.decidedBy = context.userName
-    order.reviewAssessment.decidedAt = new Date().toISOString()
-    order.reviewAssessment.comment = trimmed || undefined
+    const review: OrderReviewRecord = (order.review ??= {})
+    review.managerReview ??= { requestedAt: new Date().toISOString(), requestedBy: '—' }
+    review.managerReview.givenAt = new Date().toISOString()
+    review.managerReview.givenBy = context.userName
+    review.managerReview.comment = decision === 'aval' ? trimmed || undefined : trimmed
     appendHistory(
       order,
       decision === 'aval'

@@ -48,6 +48,8 @@ export interface DashboardOrder {
   description?: string
   value?: number
   validationPending: boolean
+  /** Aceite por e-mail pendente de aprovação do Líder (RISCO MAIOR). */
+  emailAcceptancePending?: boolean
 }
 
 export interface DashboardScheduleItem {
@@ -208,6 +210,11 @@ function enrichOrder(
     description: access.technicalDetails ? order.description : undefined,
     value: access.financial ? order.value : undefined,
     validationPending: order.validationPending,
+    emailAcceptancePending:
+      (order.status === 'Em conferência' || order.status === 'Devolvida para correção') &&
+      (order.acceptanceHistory ?? []).some(
+        (record) => record.method === 'email' && record.emailApproval === 'pendente',
+      ),
   }
 }
 

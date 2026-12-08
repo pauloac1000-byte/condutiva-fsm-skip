@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ClipboardPaste, Download, Eye, FilePlus2, Loader2, Search, WifiOff } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
@@ -69,6 +69,7 @@ function isOverdue(order: ServiceOrder): boolean {
 
 export default function OrdersPage() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { toast } = useToast()
   const [orders, setOrders] = useState<ServiceOrder[]>([])
   const [loading, setLoading] = useState(true)
@@ -140,6 +141,15 @@ export default function OrdersPage() {
     if (!canDownload) return
     void refreshDownloaded()
   }, [canDownload, refreshDownloaded, reloadKey])
+
+  // Deep-link do Painel do Líder: /os?order=OS-... abre o diálogo de detalhes.
+  useEffect(() => {
+    const target = searchParams.get('order')
+    if (target && !loading) {
+      setDetailOrderId(target)
+      setSearchParams({}, { replace: true })
+    }
+  }, [searchParams, loading, setSearchParams])
 
   async function handleDownloadWeek() {
     setDownloading(true)

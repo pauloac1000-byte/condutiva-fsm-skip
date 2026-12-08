@@ -1,4 +1,13 @@
-import { CircleCheckBig, Info, LockKeyhole, Mail, ShieldCheck, Wrench } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import {
+  CircleCheckBig,
+  ClipboardList,
+  Info,
+  LockKeyhole,
+  Mail,
+  ShieldCheck,
+  Wrench,
+} from 'lucide-react'
 
 import {
   DashboardIntro,
@@ -28,6 +37,11 @@ export function LeaderDashboard({
   user: SimulatedUser
   actions: DashboardActions
 }) {
+  const navigate = useNavigate()
+  const reviewQueue = data.orders.filter((order) => order.status === 'Em conferência')
+  const hasEmailAcceptance = (orderId: string) =>
+    reviewQueue.some((order) => order.id === orderId && order.emailAcceptancePending === true)
+
   return (
     <div className="space-y-6">
       <DashboardIntro
@@ -41,6 +55,57 @@ export function LeaderDashboard({
         }
       />
       <KpiGrid metrics={data.kpis} />
+
+      {/* Fila "Em conferência" do Líder Técnico: relatório, laudos e aceite
+          de cada OS lado a lado no diálogo; aceite por e-mail = RISCO MAIOR. */}
+      <SectionCard
+        title="Em conferência"
+        description="OS aguardando a sua conferência de relatório, laudos e aceite."
+        action={
+          reviewQueue.length > 0 ? (
+            <span className="rounded-full bg-[#E0A100]/15 px-2.5 py-1 text-xs font-bold text-[#7A5800]">
+              {reviewQueue.length} aguardando
+            </span>
+          ) : undefined
+        }
+      >
+        {reviewQueue.length === 0 ? (
+          <EmptyState
+            title="Nada em conferência agora"
+            description="Quando um técnico enviar a execução, a OS aparece aqui."
+          />
+        ) : (
+          <div className="grid gap-3 lg:grid-cols-2">
+            {reviewQueue.map((order) => (
+              <div key={order.id} className="space-y-2">
+                {hasEmailAcceptance(order.id) && (
+                  <p
+                    role="alert"
+                    className="flex items-center gap-1.5 rounded-lg border border-[#C62828]/30 bg-[#C62828]/[0.08] px-3 py-2 text-xs font-bold text-[#B32222]"
+                  >
+                    <Mail className="size-4 shrink-0" aria-hidden="true" />
+                    RISCO MAIOR: aceite colhido por e-mail — exige aprovação do Líder.
+                  </p>
+                )}
+                <OrderCard
+                  order={order}
+                  actions={
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => navigate(`/os?order=${order.id}`)}
+                    >
+                      <ClipboardList className="mr-1.5 size-4" aria-hidden="true" />
+                      Abrir conferência
+                    </Button>
+                  }
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </SectionCard>
+
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(20rem,0.9fr)]">
         <SectionCard title="Fila da Equipe" description="Ordenada por atraso, criticidade e prazo.">
           <QueueList orders={data.orders} actions={actions} />
