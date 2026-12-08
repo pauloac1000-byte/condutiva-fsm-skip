@@ -84,6 +84,28 @@ export function notifyNewProposalOrder(orderId: string, proposalId: string, auth
 }
 
 /**
+ * Alerta de laudo de calibração (Gestor/Líder): divergência de empresa/unidade
+ * entre laudo e OS, ou laudo faltante de sensor marcado para calibração.
+ * Gestor e Líder já veem todos os alertas em visibleAlerts — basta inserir o
+ * registro aqui. Usado pelo calibrationReportService.
+ */
+export function notifyCalibrationReportIssue(
+  orderId: string,
+  title: string,
+  issues: string[],
+): void {
+  exampleData.alerts.unshift({
+    id: `alerta-laudo-${orderId}-${title}`,
+    type: 'Laudo',
+    severity: 'warning',
+    title: `Laudo de calibração em ${orderId}`,
+    description: `${title}: ${issues.join(' ')}`,
+    date: new Date().toISOString(),
+    read: false,
+  })
+}
+
+/**
  * Alerta de conflito de sincronização offline: a OS mudou online depois do
  * download do técnico, mas a versão dele prevaleceu. Gestor e Líder já veem
  * todos os alertas em visibleAlerts — basta inserir o registro aqui.

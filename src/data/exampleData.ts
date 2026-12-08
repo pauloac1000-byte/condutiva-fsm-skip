@@ -455,6 +455,71 @@ export interface ServiceReportModel {
   returnedAt?: string
 }
 
+/** Valor de um campo do laudo de calibração: preenchido ou "NA" (não se aplica). */
+export interface CalibrationNaValue<T = string> {
+  na: boolean
+  value: T
+}
+
+/** Tipo de sonda coberta pelo laudo: de produto (grãos) ou de concreto. */
+export type CalibrationProbeKind = 'sonda' | 'concreto'
+
+/** Alvo da sonda de concreto: misturador ou um agregado específico. */
+export type CalibrationProbeTarget = 'misturador' | 'agregado'
+
+/**
+ * Laudo de calibração de um sensor da OS (um por sensor calibrado). O técnico
+ * anexa o PDF, o texto é extraído client-side e auto-completa os campos num
+ * painel de revisão; ao confirmar, fica travado — correção apenas por
+ * devolução do Líder Técnico, com justificativa.
+ */
+export interface CalibrationReportRecord {
+  id: string
+  /** Entregável correspondente no quadro ("laudo:<assetId>" ou "laudo:geral"). */
+  sensorId: string
+  sensorLabel: string
+  /** Título no padrão "Calibração sonda Ponto - Produto". */
+  title: string
+  point: string
+  product: string
+  probeKind: CalibrationProbeKind
+  probeTarget?: CalibrationProbeTarget
+  /** Quando o alvo é agregado: areia fina, areia grossa, pó de pedra… */
+  aggregateType?: string
+  /** Método de calibração (ex.: gravimétrica). */
+  calibrationMethod?: string
+  companyName: string
+  unitName: string
+  technicianName: string
+  periodStart?: string
+  periodEnd?: string
+  equipmentUsed?: string
+  referenceEquipment?: string
+  samples: CalibrationNaValue<number>
+  humidityMin: CalibrationNaValue<number>
+  humidityMax: CalibrationNaValue<number>
+  stdDeviation: CalibrationNaValue<number>
+  uncertainty: CalibrationNaValue<number>
+  gain: CalibrationNaValue<number>
+  offset: CalibrationNaValue<number>
+  tempFactor: CalibrationNaValue<number>
+  warranty: CalibrationNaValue
+  observations: CalibrationNaValue
+  /** Nome do PDF anexado (origem da extração). */
+  fileName?: string
+  status: ServiceReportStatus
+  confirmedBy?: string
+  confirmedAt?: string
+  /** Justificativa da devolução pelo Líder Técnico (técnico vê em vermelho). */
+  returnReason?: string
+  returnedBy?: string
+  returnedAt?: string
+  createdAt: string
+  createdBy: string
+  /** Divergências apontadas na conferência (empresa/unidade x OS). */
+  warnings: string[]
+}
+
 /**
  * Opção de aceite incontestável do cliente: assinatura direta no aparelho
  * (primeira opção, sem internet) ou aceite por e-mail (segunda opção, quando
@@ -618,6 +683,12 @@ export interface ServiceOrder {
    * edição; correção somente via devolução do Líder Técnico.
    */
   serviceReport?: ServiceReportModel
+  /**
+   * Laudos de calibração da OS (um por sensor calibrado). Anexados como PDF,
+   * texto extraído client-side e confirmados pelo técnico; ficam travados —
+   * correção apenas por devolução do Líder Técnico.
+   */
+  calibrationReports?: CalibrationReportRecord[]
   /** Resultado da triagem remota, quando a OS passou por ela. */
   remoteTriage?: RemoteTriageRecord
 }
