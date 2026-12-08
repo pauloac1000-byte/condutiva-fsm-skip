@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Eye, EyeOff, KeyRound, Loader2, LogIn, Mail } from 'lucide-react'
+import { Eye, EyeOff, KeyRound, Loader2, LogIn, Mail, TriangleAlert } from 'lucide-react'
 
 import logo from '@/assets/logo-condutiva-fsm-d909b.png'
+import pb from '@/lib/pocketbase/client'
 import { useProfile } from '@/contexts/ProfileContext'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -25,6 +26,24 @@ export function Login() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState<'login' | 'reset' | null>(null)
   const [resetSent, setResetSent] = useState(false)
+  const [mailConfigured, setMailConfigured] = useState<boolean | null>(null)
+
+  // Estado do envio de e-mail no servidor (hook mail_status.pb.js): enquanto
+  // não sabemos, a mensagem de redefinição fica neutra; sem SMTP, ela é
+  // honesta — não dizemos que um e-mail foi enviado quando não sai.
+  useEffect(() => {
+    let active = true
+    pb.send<{ emailConfigured?: boolean }>('/backend/v1/condutiva/mail-status', {})
+      .then((res) => {
+        if (active) setMailConfigured(Boolean(res?.emailConfigured))
+      })
+      .catch(() => {
+        if (active) setMailConfigured(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -82,17 +101,37 @@ export function Login() {
         >
           {resetSent ? (
             <div className="space-y-4 text-center" role="status">
-              <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-[#B9D232]/15">
-                <Mail className="size-6 text-[#4D7C0F]" aria-hidden="true" />
-              </div>
-              <div>
-                <p className="font-semibold text-[#111311]">Verifique seu e-mail</p>
-                <p className="mt-1 text-sm text-[#6B6B6B]">
-                  Enviaremos as instruções de redefinição para{' '}
-                  <span className="font-medium text-[#111311]">{email.trim()}</span> se ele estiver
-                  cadastrado.
-                </p>
-              </div>
+              {mailConfigured ? (
+                <>
+                  <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-[#B9D232]/15">
+                    <Mail className="size-6 text-[#4D7C0F]" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <p className="font-semibold text-[#111311]">Verifique seu e-mail</p>
+                    <p className="mt-1 text-sm text-[#6B6B6B]">
+                      Se <span className="font-medium text-[#111311]">{email.trim()}</span> estiver
+                      cadastrado, as instruções de redefinição chegam em instantes.
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-amber-100">
+                    <TriangleAlert className="size-6 text-amber-600" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <p className="font-semibold text-[#111311]">
+                      Pedido registrado, e-mail não enviado
+                    </p>
+                    <p className="mt-1 text-sm text-[#6B6B6B]">
+                      O servidor do Condutiva FSM ainda não tem envio de e-mail (SMTP) configurado,
+                      então as instruções de redefinição <strong>não chegam por e-mail</strong>.
+                      Solicite a redefinição ao administrador do sistema (Gestor) ou use uma das
+                      contas de demonstração abaixo.
+                    </p>
+                  </div>
+                </>
+              )}
               <Button
                 type="button"
                 variant="outline"

@@ -45,7 +45,7 @@ export default function Layout({ children, alertsVersion, onAlertsChanged }: Lay
         />
         <div className="min-w-0 flex-1">
           <AppHeader
-            onOpenMenu={() => setMobileMenuOpen(true)}
+            onMenuClick={() => setMobileMenuOpen(true)}
             alertsVersion={alertsVersion}
             onAlertsChanged={onAlertsChanged}
           />

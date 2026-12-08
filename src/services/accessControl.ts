@@ -219,14 +219,18 @@ export function requireOrderMutation(
   if (!canViewOrder(context, order)) throw new PermissionDeniedError(message)
 }
 
-/** Oculta campos financeiros para perfis sem permissão. */
-export function stripFinancial<T extends Record<string, unknown>>(
-  context: AccessContext,
+/**
+ * Oculta campos financeiros para perfis sem permissão.
+ * Assinatura (value, context, keys?) — keys ausente esconde o campo `value`,
+ * que é o campo financeiro padrão em todas as entidades do domínio.
+ */
+export function stripFinancial<T extends object>(
   value: T,
-  keys: Array<keyof T>,
+  context: AccessContext,
+  keys?: Array<keyof T>,
 ): T {
   if (context.access.financial) return value
-  const copy = cloneValue(value)
-  for (const key of keys) delete copy[key]
+  const copy = cloneValue(value) as T & Record<string, unknown>
+  for (const key of keys ?? (['value'] as Array<keyof T>)) delete copy[key as string]
   return copy
 }

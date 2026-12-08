@@ -49,9 +49,13 @@ const ROLE_LABEL: Record<ProfileRole, string> = {
 
 interface AppHeaderProps {
   onMenuClick: () => void
+  /** Sobe quando algo muda nos alertas; recarrega o sino sem trocar de rota. */
+  alertsVersion: number
+  /** Avisa o App que algo mudou nos alertas (marcar como lida, etc.). */
+  onAlertsChanged: () => void
 }
 
-export function AppHeader({ onMenuClick }: AppHeaderProps) {
+export function AppHeader({ onMenuClick, alertsVersion, onAlertsChanged }: AppHeaderProps) {
   const { profile, authRole, user, period, setPeriod, setProfile, logout, loading } = useProfile()
   const location = useLocation()
   const { toast } = useToast()
@@ -59,7 +63,8 @@ export function AppHeader({ onMenuClick }: AppHeaderProps) {
   const [alertsLoading, setAlertsLoading] = useState(true)
   const { online, pendingCount, pendingItems, syncing, syncNow } = useOfflineSync()
 
-  // Recarrega os alertas sempre que a rota muda (equivalente ao contador antigo).
+  // Recarrega os alertas quando a rota muda OU quando algo mudou nos alertas
+  // (alertsVersion sobe via onAlertsChanged) — sem recarregar a página.
   useEffect(() => {
     let active = true
     setAlertsLoading(true)
@@ -77,7 +82,7 @@ export function AppHeader({ onMenuClick }: AppHeaderProps) {
     return () => {
       active = false
     }
-  }, [location.pathname, toast])
+  }, [location.pathname, alertsVersion, toast])
 
   const formattedDate = useMemo(
     () =>
@@ -97,6 +102,7 @@ export function AppHeader({ onMenuClick }: AppHeaderProps) {
       await alertService.markAsRead(id)
       const fresh = await alertService.listUnread()
       setAlerts(fresh)
+      onAlertsChanged()
       toast({ title: 'Alerta marcado como lido.' })
     } catch {
       toast({ title: 'Não foi possível atualizar o alerta.', variant: 'destructive' })
@@ -108,6 +114,7 @@ export function AppHeader({ onMenuClick }: AppHeaderProps) {
       await alertService.markAllAsRead()
       const fresh = await alertService.listUnread()
       setAlerts(fresh)
+      onAlertsChanged()
       toast({ title: 'Todos os alertas foram marcados como lidos.' })
     } catch {
       toast({ title: 'Não foi possível atualizar os alertas.', variant: 'destructive' })

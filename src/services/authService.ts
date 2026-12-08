@@ -87,7 +87,7 @@ export function effectiveRole(auth: AuthProfile): ProfileRole {
 export function sessionUserFor(auth: AuthProfile, role: ProfileRole): SimulatedUser {
   const record = pb.authStore.record
   const base = exampleData.users[role]
-  const name = userNameFallback(record ?? {})
+  const name = userNameFallback((record ?? {}) as { name?: string; email?: string })
   return {
     ...base,
     id: record?.id ?? base.id,
