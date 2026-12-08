@@ -691,6 +691,36 @@ export interface ServiceOrder {
   calibrationReports?: CalibrationReportRecord[]
   /** Resultado da triagem remota, quando a OS passou por ela. */
   remoteTriage?: RemoteTriageRecord
+  /**
+   * Conferência do Líder Técnico (reviewService): registro do envio de
+   * relatório, laudos e aceite ao contato da planta na conclusão; e o aval
+   * opcional do Gestor (não bloqueia o fechamento).
+   */
+  review?: OrderReviewRecord
+}
+
+/**
+ * Registro da conferência do Líder Técnico: documentos enviados ao contato da
+ * planta (registro no sistema — não há backend de e-mail neste projeto), aval
+ * opcional do Gestor e o fechamento da OS.
+ */
+export interface OrderReviewRecord {
+  /** Quando todos os entregáveis foram validados (fechamento automático). */
+  concludedAt?: string
+  concludedBy?: string
+  /** Registro do envio dos documentos ao contato da planta cadastrado. */
+  documentsSentAt?: string
+  documentsSentTo?: string
+  documentsSentBy?: string
+  documents?: string[]
+  /** Aval do Gestor: opcional, registrado quando o Líder pede. */
+  managerReview?: {
+    requestedAt: string
+    requestedBy: string
+    givenAt?: string
+    givenBy?: string
+    comment?: string
+  }
 }
 
 export interface Proposal {

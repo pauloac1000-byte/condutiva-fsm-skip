@@ -1,0 +1,288 @@
+/**
+ * Fila de conferência do Líder Técnico (regra do pedido): as OS no status
+ * "Em conferência" são conferidas entregável por entregável — validar cada um
+ * ou devolver a OS com motivo obrigatório (volta ao técnico como "Devolvida
+ * para correção"). Quando TODOS os entregáveis estão validados, o fechamento
+ * é automático para "Concluída", com registro (data/hora/usuário) do envio do
+ * relatório, dos laudos e do aceite ao contato da planta cadastrado (registro
+ * no sistema — não há backend de e-mail neste projeto).
+ *
+ * Aval do Gestor: opcional e NÃO bloqueia o fechamento — o Líder compartilha
+ * a conferência e pede aval; o Gestor dá aval ou registra ressalva.
+ *
+ * Permissões: o Líder Técnico confere (inclusive a própria OS) e o Gestor
+ * também valida; Técnico e Parceiro Externo não acessam a conferência.
+ * WhatsApp/print/foto de mensagem seguem proibidos como aceite (regra do
+ * orderAcceptance — preservada; nada aqui altera esse fluxo).
+ */
+import { exampleData } from '@/data/exampleData'
+import type { AcceptanceRecord, DocumentDispatchRecord, ServiceOrder } from '@/data/exampleData'
+import {
+  PermissionDeniedError,
+  canViewOrder,
+  currentAccessContext,
+  type AccessContext,
+} from '@/services/accessControl'
+import { ValidationError } from '@/services/clientService'
+import { cloneValue, simulateLatency } from '@/services/serviceUtils'
+import { deliverableItemsFor, orderDeliverablesService } from '@/services/orderDeliverables'
+
+/** Item da fila "Em conferência" pronto para o painel do Líder/Gestor. */
+export interface ReviewQueueItem {
+  id: string
+  clientName: string
+  plantName?: string
+  type?: string
+  /** Quantidade de entregáveis já validados. */
+  validated: number
+  /** Total de entregáveis exigidos na OS. */
+  total: number
+  /** Aceite por e-mail = RISCO MAIOR (regra permanente). */
+  emailRisk: boolean
+  /** Aceite por e-mail ainda aguardando aprovação do Líder. */
+  emailPendingApproval: boolean
+  openedAt?: string
+  deadline?: string
+}
+
+function requireReviewer(context: AccessContext): void {
+  if (context.profile !== 'lider' && context.profile !== 'gestor') {
+    throw new PermissionDeniedError(
+      'Apenas o Líder Técnico ou o Gestor acessa a conferência das OS.',
+    )
+  }
+}
+
+function rawOrder(orderId: string): ServiceOrder {
+  const order = exampleData.orders.find((item) => item.id === orderId)
+  if (!order) throw new Error('Ordem de serviço não encontrada.')
+  return order
+}
+
+function appendHistory(order: ServiceOrder, event: string, author: string): void {
+  order.history.push({
+    id: `${order.id}-R${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    date: new Date().toISOString(),
+    event,
+    author,
+  })
+}
+
+/** O aceite por e-mail é RISCO MAIOR: pendente ou aprovado, continua destacado. */
+export function emailAcceptanceRisk(order: ServiceOrder): {
+  risk: boolean
+  pendingApproval: boolean
+} {
+  const emails = (order.acceptanceHistory ?? []).filter((item) => item.method === 'email')
+  return {
+    risk: emails.length > 0,
+    pendingApproval: emails.some((item) => item.emailApproval === 'pendente'),
+  }
+}
+
+function toQueueItem(order: ServiceOrder): ReviewQueueItem {
+  const items = deliverableItemsFor(order)
+  const risk = emailAcceptanceRisk(order)
+  return {
+    id: order.id,
+    clientName: order.clientName ?? 'Cliente não informado',
+    plantName: order.plantName,
+    type: order.type,
+    validated: items.filter((item) => item.status === 'Validado').length,
+    total: items.length,
+    emailRisk: risk.risk,
+    emailPendingApproval: risk.pendingApproval,
+    openedAt: order.openedAt,
+    deadline: order.deadline,
+  }
+}
+
+/**
+ * Fechamento automático: com TODOS os entregáveis validados e a OS em
+ * conferência, conclui a OS e registra o envio do relatório, dos laudos e do
+ * aceite ao contato da planta (data/hora/usuário no registro da OS).
+ */
+function tryAutoClose(order: ServiceOrder, context: AccessContext): boolean {
+  if (order.status !== 'Em conferência') return false
+  const items = deliverableItemsFor(order)
+  if (items.length === 0 || !items.every((item) => item.status === 'Validado')) return false
+  const plant = exampleData.plants.find((item) => item.id === order.plantId)
+  const recipientEmail = plant?.contactEmail?.trim() || 'contato-nao-cadastrado@planta.local'
+  const dispatch: DocumentDispatchRecord = {
+    sentAt: new Date().toISOString(),
+    sentBy: context.userName,
+    recipientEmail,
+    documents: items.map((item) => item.label),
+  }
+  order.documentDispatch = dispatch
+  order.status = 'Concluída'
+  order.validationPending = false
+  appendHistory(
+    order,
+    `concluiu a conferência: todos os entregáveis validados; enviou relatório, laudos e aceite` +
+      ` ao contato da planta (${recipientEmail}) — envio registrado no sistema`,
+    context.userName,
+  )
+  return true
+}
+
+/**
+ * Dados de exemplo para a fila: garante ao menos uma OS "Em conferência" com
+ * entregáveis anexados e um aceite por e-mail pendente (risco maior destacado).
+ * Idempotente: só semeia quando nenhuma OS está em conferência.
+ */
+let demoSeeded = false
+export function ensureDemoReviewOrders(): void {
+  if (demoSeeded) return
+  demoSeeded = true
+  const orders = exampleData.orders
+  if (orders.some((order) => order.status === 'Em conferência')) return
+  const candidate =
+    orders.find((order) => order.status !== 'Concluída' && Boolean(order.technicianId)) ??
+    orders.find((order) => order.status !== 'Concluída')
+  if (!candidate) return
+  const author = exampleData.users.tecnico.name
+  const nowIso = new Date().toISOString()
+  const stored = (candidate.deliverableItems ??= {})
+  for (const item of deliverableItemsFor(candidate)) {
+    if (item.status === 'Pendente') {
+      stored[item.id] = { status: 'Anexado', attachedBy: author, attachedAt: nowIso }
+    }
+  }
+  candidate.status = 'Em conferência'
+  candidate.validationPending = true
+  const plant = exampleData.plants.find((item) => item.id === candidate.plantId)
+  const recipientEmail = plant?.contactEmail?.trim() || 'contato.planta@exemplo.com.br'
+  const history = (candidate.acceptanceHistory ??= [])
+  if (!history.some((item) => item.method === 'email')) {
+    const record: AcceptanceRecord = {
+      id: `ace-${candidate.id.toLowerCase()}-demo`,
+      method: 'email',
+      collectedBy: author,
+      collectedAt: nowIso,
+      timestamp: nowIso,
+      locationText: 'Localização não disponível',
+      emailReason: 'Responsável ausente no atendimento; aceite solicitado por e-mail.',
+      recipientEmail,
+      emailToken: `aceite-${candidate.id.toLowerCase()}-demo`,
+      documents: ['Relatório de serviço'],
+      documentsHash: 'demo-v1',
+      emailApproval: 'pendente',
+    }
+    history.push(record)
+  }
+  appendHistory(
+    candidate,
+    'enviou a OS para conferência: checklist completo e entregáveis anexados',
+    author,
+  )
+}
+
+export const reviewService = {
+  /**
+   * Fila "Em conferência" do Líder Técnico/Gestor. Técnico e Parceiro
+   * Externo não acessam (erro de permissão).
+   */
+  async queue(): Promise<ReviewQueueItem[]> {
+    await simulateLatency()
+    ensureDemoReviewOrders()
+    const context = currentAccessContext()
+    requireReviewer(context)
+    return cloneValue(
+      exampleData.orders
+        .filter((order) => order.status === 'Em conferência' && canViewOrder(context, order))
+        .map(toQueueItem),
+    )
+  },
+
+  /**
+   * Valida um entregável na conferência (alçada do Líder — inclusive na
+   * própria OS — e do Gestor). Com todos validados, fecha a OS automaticamente.
+   */
+  async validateDeliverable(orderId: string, itemId: string): Promise<{ closed: boolean }> {
+    await simulateLatency()
+    const context = currentAccessContext()
+    requireReviewer(context)
+    await orderDeliverablesService.validateItem(orderId, itemId)
+    const order = rawOrder(orderId)
+    const closed = tryAutoClose(order, context)
+    return { closed }
+  },
+
+  /**
+   * Devolve um entregável com motivo OBRIGATÓRIO: a OS volta ao técnico no
+   * status "Devolvida para correção" (transição do serviço de entregáveis).
+   */
+  async returnDeliverable(orderId: string, itemId: string, reason: string): Promise<void> {
+    await simulateLatency()
+    const context = currentAccessContext()
+    requireReviewer(context)
+    if (!reason.trim()) {
+      throw new ValidationError('Informe o motivo da devolução.')
+    }
+    await orderDeliverablesService.returnItem(orderId, itemId, reason)
+  },
+
+  /**
+   * Aval do Gestor (OPCIONAL): o Líder compartilha a conferência e pede aval.
+   * Não bloqueia o fechamento automático da OS.
+   */
+  async requestManagerAssessment(orderId: string): Promise<ServiceOrder> {
+    await simulateLatency()
+    const context = currentAccessContext()
+    requireReviewer(context)
+    if (context.profile !== 'lider') {
+      throw new PermissionDeniedError('Apenas o Líder Técnico pede o aval do Gestor.')
+    }
+    const order = rawOrder(orderId)
+    if (order.status !== 'Em conferência') {
+      throw new ValidationError('O aval do Gestor só pode ser pedido com a OS em conferência.')
+    }
+    const assessment = (order.reviewAssessment ??= {
+      requestedAt: new Date().toISOString(),
+      requestedBy: context.userName,
+    })
+    assessment.requestedAt = new Date().toISOString()
+    assessment.requestedBy = context.userName
+    appendHistory(
+      order,
+      'compartilhou a conferência com o Gestor e pediu aval (opcional — não bloqueia a conclusão)',
+      context.userName,
+    )
+    return cloneValue(order)
+  },
+
+  /** O Gestor dá aval ou registra ressalva (opcional, não bloqueia). */
+  async giveAssessment(
+    orderId: string,
+    decision: 'aval' | 'ressalva',
+    comment?: string,
+  ): Promise<ServiceOrder> {
+    await simulateLatency()
+    const context = currentAccessContext()
+    requireReviewer(context)
+    if (context.profile !== 'gestor') {
+      throw new PermissionDeniedError('Apenas o Gestor dá o aval da conferência.')
+    }
+    const order = rawOrder(orderId)
+    if (!order.reviewAssessment) {
+      throw new ValidationError('O Líder Técnico ainda não pediu o aval do Gestor.')
+    }
+    const trimmed = comment?.trim() ?? ''
+    if (decision === 'ressalva' && !trimmed) {
+      throw new ValidationError('Descreva a ressalva do Gestor.')
+    }
+    order.reviewAssessment.decision = decision
+    order.reviewAssessment.decidedBy = context.userName
+    order.reviewAssessment.decidedAt = new Date().toISOString()
+    order.reviewAssessment.comment = trimmed || undefined
+    appendHistory(
+      order,
+      decision === 'aval'
+        ? 'deu aval à conferência do Líder Técnico'
+        : `registrou ressalva na conferência: ${trimmed}`,
+      context.userName,
+    )
+    return cloneValue(order)
+  },
+}
