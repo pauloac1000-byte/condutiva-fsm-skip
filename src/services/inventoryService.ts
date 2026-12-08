@@ -1,16 +1,3 @@
-/**
- * Estoque & Peças do Condutiva FSM (sem banco — persistência local no padrão
- * do agendaService): peças do almoxarifado Paulínia e do veículo de cada
- * técnico, com transferência entre locais, histórico de movimentações e
- * baixa automática quando a peça é registrada numa OS (chamada por
- * orderDeliverablesService.saveExecutionLog — nada muda na UI do técnico).
- *
- * Permissões (accessControl):
- * - gestor: vê tudo e edita (peças, saldos, transferências)
- * - lider: vê tudo, edita peças e faz transferências
- * - tecnico: apenas leitura do saldo do próprio veículo
- * - comercial e parceiro: sem acesso ao módulo
- */
 import { exampleData } from '@/data/exampleData'
 import {
   PermissionDeniedError,
@@ -89,12 +76,6 @@ export function locationById(locationId: string): StockLocation | undefined {
 /* Alertas de ponto de reposição                                       */
 /* ------------------------------------------------------------------ */
 
-/**
- * Alertas de estoque já emitidos nesta sessão: evita duplicar o alerta do
- * sino para a mesma peça enquanto o saldo não sobe acima do ponto.
- */
-const emittedLowStockAlerts = new Set<string>()
-
 function lowStockDescription(part: Part, total: number): string {
   const zeros = stockLocations()
     .filter((location) => location.kind === 'veiculo')
@@ -122,7 +103,6 @@ function notifyLowStockIfNeeded(part: Part, total: number): void {
     existing.date = new Date().toISOString()
     return
   }
-  emittedLowStockAlerts.add(alertId)
   exampleData.alerts.unshift({
     id: alertId,
     type: 'Estoque',
@@ -246,156 +226,226 @@ function locationForOrder(technicianId?: string): string {
 }
 
 /* ------------------------------------------------------------------ */
-/* Reserva de peças por OS                                             */
+/* Baixa automática de peças na execução da OS                          */
 /* ------------------------------------------------------------------ */
 
-/**
- * Reserva de peças na confirmação do agendamento (modelo escolhido: DEBÍTO
- * DIRETO do veículo do técnico, como a baixa da execução — simples e
- * coerente com o serviço de inventário; a OS fica registrada na movimentação
- * como destino a retirada, sem estoque "em reserva" fantasma).
- */
-export interface PartReservation {
-  partId: string
-  code: string
-  description: string
-  quantity: number
-  /** Saldo no veículo no momento da confirmação. */
-  availableAtVehicle: number
-  /** Unidades debitadas do veículo (≤ quantity). */
-  reserved: number
-  /** Unidades sem saldo no veículo (o aviso cita exatamente este número). */
-  missing: number
-  /** Saldo no almoxarifado, para orientar a retirada do que falta. */
-  availableAtWarehouse: number
-}
-
-/** Reservas por OS (persistidas junto com o estoque — ver inventoryStore). */
-export interface StoredOrderReservation {
+export interface ConsumePartsInput {
   orderId: string
-  technicianId: string
-  date: string
-  createdBy: string
-  createdAt: string
-  items: PartReservation[]
-}
-
-/** Persistência local das reservas (mesma chave/ritmo do estoque). */
-const RESERVATION_KEY = 'condutiva-fsm-part-reservations'
-
-let reservationsRestored = false
-
-/** Reaplica as reservas persistidas (idempotente). */
-function restoreReservations(): void {
-  if (reservationsRestored) return
-  reservationsRestored = true
-  try {
-    const raw = window.localStorage.getItem(RESERVATION_KEY)
-    if (!raw) return
-    const parsed = JSON.parse(raw) as { reservations: StoredOrderReservation[] }
-    if (Array.isArray(parsed.reservations)) orderReservations = parsed.reservations
-  } catch {
-    // Sem persistência local: reservas só em memória.
-  }
-}
-
-/** Grava as reservas no localStorage (silencioso quando indisponível). */
-function persistReservations(): void {
-  try {
-    window.localStorage.setItem(
-      RESERVATION_KEY,
-      JSON.stringify({ reservations: orderReservations }),
-    )
-  } catch {
-    // Sem persistência local disponível.
-  }
-}
-
-/** Reservas ativas por OS (a última confirmação de cada OS substitui a anterior). */
-let orderReservations: StoredOrderReservation[] = []
-
-/** Reservas de uma OS (lista vazia quando não há). */
-export function reservationsForOrder(orderId: string): StoredOrderReservation[] {
-  restoreReservations()
-  return orderReservations.filter((entry) => entry.orderId === orderId)
+  technicianId?: string
+  parts: Array<{ id?: string; name: string; quantity: number }>
+  author: string
 }
 
 /**
- * Confirma a reserva das peças sugeridas ao agendar a OS: debita o saldo do
- * VEÍCULO do técnico (movimentação "baixa-os" com orderId) quando há saldo;
- * o que falta fica registrado como "reserva pendente de retirada no
- * almoxarifado" na movimentação e no retorno — o agendamento não é bloqueado.
- * Apenas gestor/líder reservam (a UI já restringe; o serviço revalida).
+ * Baixa automática das peças registradas na execução da OS (chamada por
+ * orderDeliverablesService.saveExecutionLog, bastidores): cada peça é casada
+ * por id/nome/código com o cadastro e debitada do VEÍCULO do técnico da OS
+ * (ou do almoxarifado Paulínia quando a OS não tem técnico). Nunca lança por
+ * falta de saldo: o que não existe vira movimentação "ajuste" com nota de
+ * acerto pendente.
  */
-export async function reservePartsForOrder(input: {
-  orderId: string
-  technicianId: string
-  date: string
-  items: Array<{ partId: string; quantity: number }>
-}): Promise<PartReservation[]> {
+export async function consumePartsForOrder(input: ConsumePartsInput): Promise<void> {
   restorePersisted()
-  restoreReservations()
-  const context = currentAccessContext()
-  if (!INVENTORY_WRITE_PROFILES.includes(context.profile)) {
-    throw new PermissionDeniedError('Apenas o Gestor e o Líder Técnico reservam peças da agenda.')
-  }
-  const vehicleId = vehicleLocationId(input.technicianId)
-  const vehicle = locationById(vehicleId)
-  const results: PartReservation[] = []
-  for (const item of input.items) {
-    const quantity = Math.floor(item.quantity)
-    if (!Number.isFinite(quantity) || quantity <= 0) continue
-    const part = findPart(item.partId)
-    const availableAtVehicle = vehicle ? (stockOf(part.id)[vehicle.id] ?? 0) : 0
-    const reserved = Math.min(availableAtVehicle, quantity)
-    if (reserved > 0) {
-      addStock(part.id, vehicle.id, -reserved)
+  const fromLocationId = locationForOrder(input.technicianId)
+  for (const used of input.parts) {
+    const quantity = Math.max(0, Math.floor(used.quantity))
+    if (quantity <= 0) continue
+    const part = (used.id ? safeFindPart(used.id) : undefined) ?? findPartByName(used.name)
+    if (!part) {
+      // Sem cadastro: registra o ajuste para conferência no almoxarifado.
+      pushMovement({
+        partId: `sem-cadastro-${used.name.toLowerCase().replace(/\s+/g, '-').slice(0, 40)}`,
+        kind: 'ajuste',
+        quantity,
+        fromLocationId,
+        orderId: input.orderId,
+        author: input.author,
+        note: `Peça "${used.name}" sem cadastro no estoque — acerto pendente`,
+      })
+      continue
+    }
+    const available = stockOf(part.id)[fromLocationId] ?? 0
+    const consumed = Math.min(available, quantity)
+    if (consumed > 0) {
+      addStock(part.id, fromLocationId, -consumed)
       pushMovement({
         partId: part.id,
         kind: 'baixa-os',
-        quantity: reserved,
-        fromLocationId: vehicle.id,
+        quantity: consumed,
+        fromLocationId,
         orderId: input.orderId,
-        author: context.userName,
-        note: 'Reserva para a OS agendada (débito do veículo do técnico)',
+        author: input.author,
+        note: 'Baixa automática pelo registro de peças da OS',
       })
     }
-    const missing = quantity - reserved
-    if (missing > 0) {
+    if (consumed < quantity) {
       pushMovement({
         partId: part.id,
         kind: 'ajuste',
-        quantity: missing,
-        fromLocationId: vehicle.id,
+        quantity: quantity - consumed,
+        fromLocationId,
         orderId: input.orderId,
-        author: context.userName,
-        note: 'Reserva pendente de retirada no almoxarifado — saldo insuficiente no veículo',
+        author: input.author,
+        note: `Saldo insuficiente em ${locationById(fromLocationId)?.label ?? fromLocationId} — acerto pendente`,
       })
     }
-    results.push({
-      partId: part.id,
-      code: part.code,
-      description: part.description,
-      quantity,
-      availableAtVehicle,
-      reserved,
-      missing,
-      availableAtWarehouse: stockOf(part.id)[WAREHOUSE_ID] ?? 0,
-    })
     notifyLowStockIfNeeded(part, partView(part).totalStock)
   }
-  orderReservations = [
-    ...orderReservations.filter((entry) => entry.orderId !== input.orderId),
-    {
-      orderId: input.orderId,
-      technicianId: input.technicianId,
-      date: input.date,
-      createdBy: context.userName,
-      createdAt: new Date().toISOString(),
-      items: results,
-    },
-  ]
-  persistReservations()
   persistInventory()
-  return cloneValue(results)
+}
+
+function safeFindPart(partId: string): Part | undefined {
+  return inventoryStore.parts.find((item) => item.id === partId)
+}
+
+/* ------------------------------------------------------------------ */
+/* Serviço                                                             */
+/* ------------------------------------------------------------------ */
+
+export const inventoryService = {
+  /** Peças com saldos por local, recortadas por perfil. */
+  async listParts(): Promise<PartView[]> {
+    await simulateLatency()
+    const context = currentAccessContext()
+    requireInventoryAccess(context)
+    restorePersisted()
+    return cloneValue(inventoryStore.parts.map((part) => restrictView(partView(part), context)))
+  },
+
+  /** Locais de estoque (almoxarifado + veículos de técnicos ativos). */
+  async listLocations(): Promise<StockLocation[]> {
+    await simulateLatency()
+    const context = currentAccessContext()
+    requireInventoryAccess(context)
+    return cloneValue(stockLocations())
+  },
+
+  /** Histórico de movimentações, mais recente primeiro (recorte por perfil). */
+  async listMovements(): Promise<PartMovement[]> {
+    await simulateLatency()
+    const context = currentAccessContext()
+    requireInventoryAccess(context)
+    restorePersisted()
+    let movements = [...inventoryStore.movements]
+    if (context.profile === 'tecnico' && context.technicianId) {
+      const myLocationId = vehicleLocationId(context.technicianId)
+      movements = movements.filter(
+        (movement) =>
+          movement.fromLocationId === myLocationId || movement.toLocationId === myLocationId,
+      )
+    }
+    return cloneValue(movements)
+  },
+
+  /** Cadastra uma peça (Gestor/Líder) com saldo inicial no almoxarifado. */
+  async createPart(input: PartInput): Promise<PartView> {
+    await simulateLatency()
+    const context = currentAccessContext()
+    requireInventoryWrite(context)
+    restorePersisted()
+    validatePartInput(input)
+    const part: Part = {
+      id: `peca-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      code: input.code.trim(),
+      description: input.description.trim(),
+      compatibleEquipment: input.compatibleEquipment.map((item) => item.trim()).filter(Boolean),
+      cost: input.cost,
+      reorderPoint: Math.floor(input.reorderPoint),
+      createdAt: new Date().toISOString(),
+    }
+    inventoryStore.parts.push(part)
+    stockOf(part.id)
+    pushMovement({
+      partId: part.id,
+      kind: 'entrada',
+      quantity: 0,
+      toLocationId: WAREHOUSE_ID,
+      author: context.userName,
+      note: 'Cadastro da peça (sem saldo inicial)',
+    })
+    persistInventory()
+    return cloneValue(partView(part))
+  },
+
+  /** Atualiza o cadastro de uma peça (Gestor/Líder); saldos não mudam aqui. */
+  async updatePart(partId: string, input: PartInput): Promise<PartView> {
+    await simulateLatency()
+    const context = currentAccessContext()
+    requireInventoryWrite(context)
+    restorePersisted()
+    const part = findPart(partId)
+    validatePartInput(input, partId)
+    part.code = input.code.trim()
+    part.description = input.description.trim()
+    part.compatibleEquipment = input.compatibleEquipment.map((item) => item.trim()).filter(Boolean)
+    part.cost = input.cost
+    part.reorderPoint = Math.floor(input.reorderPoint)
+    persistInventory()
+    return cloneValue(partView(part))
+  },
+
+  /** Remove uma peça do cadastro (Gestor/Líder); mantém o histórico. */
+  async removePart(partId: string): Promise<void> {
+    await simulateLatency()
+    const context = currentAccessContext()
+    requireInventoryWrite(context)
+    restorePersisted()
+    const part = findPart(partId)
+    inventoryStore.parts = inventoryStore.parts.filter((item) => item.id !== partId)
+    delete inventoryStore.stock[partId]
+    pushMovement({
+      partId,
+      kind: 'ajuste',
+      quantity: 0,
+      author: context.userName,
+      note: `Peça ${part.code} removida do cadastro`,
+    })
+    persistInventory()
+  },
+
+  /**
+   * Transferência entre locais (Gestor/Líder): debita a origem, credita o
+   * destino e registra a movimentação. Recusa quantidade maior que o saldo.
+   */
+  async transfer(input: {
+    partId: string
+    fromLocationId: string
+    toLocationId: string
+    quantity: number
+  }): Promise<PartView> {
+    await simulateLatency()
+    const context = currentAccessContext()
+    requireInventoryWrite(context)
+    restorePersisted()
+    const part = findPart(input.partId)
+    if (input.fromLocationId === input.toLocationId) {
+      throw new ValidationError('Origem e destino devem ser locais diferentes.')
+    }
+    const from = locationById(input.fromLocationId)
+    const to = locationById(input.toLocationId)
+    if (!from || !to) throw new ValidationError('Local de origem ou destino inexistente.')
+    const quantity = Math.floor(input.quantity)
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      throw new ValidationError('Informe uma quantidade inteira maior que zero.')
+    }
+    const available = stockOf(part.id)[from.id] ?? 0
+    if (available < quantity) {
+      throw new ValidationError(
+        `Saldo insuficiente em ${from.label}: ${available} unidade(s) disponível(is).`,
+      )
+    }
+    addStock(part.id, from.id, -quantity)
+    addStock(part.id, to.id, quantity)
+    pushMovement({
+      partId: part.id,
+      kind: 'transferencia',
+      quantity,
+      fromLocationId: from.id,
+      toLocationId: to.id,
+      author: context.userName,
+    })
+    persistInventory()
+    notifyLowStockIfNeeded(part, partView(part).totalStock)
+    return cloneValue(partView(part))
+  },
 }

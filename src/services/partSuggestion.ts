@@ -28,31 +28,14 @@ import { ValidationError } from '@/services/clientService'
 import { cloneValue, simulateLatency } from '@/services/serviceUtils'
 import { inventoryStore, restorePersisted } from '@/services/inventoryStore'
 import { vehicleLocationId, WAREHOUSE_LABEL } from '@/services/inventoryService'
+import {
+  loadReservations,
+  saveReservations,
+  type PartReservation,
+  type PartReservationStatus,
+} from '@/services/partReservationStore'
 
-/** Store local das reservas (restaurado do localStorage na primeira leitura). */
-const RESERVATIONS_STORAGE_KEY = 'condutiva-fsm-part-reservations'
-
-/** A reserva saiu do saldo do próprio veículo ou ficou pendente de retirada. */
-export type PartReservationStatus = 'reservada' | 'pendente-retirada'
-
-/** Reserva de peça vinculada a uma OS agendada. */
-export interface PartReservation {
-  id: string
-  orderId: string
-  technicianId: string
-  technicianName: string
-  /** Data agendada da OS (AAAA-MM-DD). */
-  date: string
-  partId: string
-  partCode: string
-  partName: string
-  quantity: number
-  status: PartReservationStatus
-  /** Quantidade que faltou no veículo (quando status é pendente-retirada). */
-  missing?: number
-  createdAt: string
-  createdBy: string
-}
+export type { PartReservation, PartReservationStatus }
 
 /** Uma peça sugerida para levar na OS, com origem e saldo no veículo. */
 export interface PartSuggestion {
@@ -72,26 +55,19 @@ export interface PartSuggestion {
   hasStockInfo: boolean
 }
 
+// Reservas morrem no store ÚNICO (partReservationStore): este módulo só lê e
+// grava por lá — mesmo formato, mesma chave, um único caminho de acesso.
 let reservations: PartReservation[] = []
 let restored = false
 
 function restoreReservations(): void {
   if (restored) return
   restored = true
-  try {
-    const raw = window.localStorage.getItem(RESERVATIONS_STORAGE_KEY)
-    if (raw) reservations = (JSON.parse(raw) as PartReservation[]) ?? []
-  } catch {
-    // Sem persistência local disponível: reservas seguem só em memória.
-  }
+  reservations = loadReservations()
 }
 
 function persistReservations(): void {
-  try {
-    window.localStorage.setItem(RESERVATIONS_STORAGE_KEY, JSON.stringify(reservations))
-  } catch {
-    // Sem persistência local disponível.
-  }
+  saveReservations(reservations)
 }
 
 /* ------------------------------------------------------------------ */
