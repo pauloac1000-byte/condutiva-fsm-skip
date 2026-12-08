@@ -71,6 +71,7 @@ interface SidebarProps {
 const STORAGE_KEY = 'condutiva-fsm-sidebar-collapsed'
 
 export function Sidebar({ mobileOpen, onMobileClose, onComingSoon }: SidebarProps) {
+  const { profile } = useProfile()
   const [collapsed, setCollapsed] = useState(() => {
     try {
       const stored = window.localStorage.getItem(STORAGE_KEY)

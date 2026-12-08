@@ -14,6 +14,7 @@ import ContractsPage from '@/pages/Contracts'
 import OrdersPage from '@/pages/Orders'
 import AgendaPage from '@/pages/AgendaBoard'
 import { InventoryPage } from '@/pages/Inventory'
+import PartnerNetworkPage from '@/pages/PartnerNetworkPage'
 
 export default function App() {
   const [dataVersion, setDataVersion] = useState(0)
@@ -112,6 +113,14 @@ export default function App() {
             element={
               <Layout alertsVersion={dataVersion} onAlertsChanged={refreshData}>
                 <InventoryPage />
+              </Layout>
+            }
+          />
+          <Route
+            path="/rede-parceiros"
+            element={
+              <Layout alertsVersion={dataVersion} onAlertsChanged={refreshData}>
+                <PartnerNetworkPage />
               </Layout>
             }
           />
