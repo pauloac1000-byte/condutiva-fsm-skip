@@ -8,6 +8,7 @@ import {
   Loader2,
   MousePointerClick,
   Plus,
+  Route,
 } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
@@ -32,6 +33,7 @@ import {
   type BoardOrder,
   type BoardTechnician,
 } from '@/services/agendaService'
+import { TripPlanningDialog } from '@/pages/AgendaTripDialog'
 
 /** Cores de prioridade dos blocos (mesmas da tela de OS). */
 const PRIORITY_BLOCK_STYLES: Record<Priority, string> = {
@@ -65,6 +67,8 @@ export default function AgendaPage() {
   const [error, setError] = useState<string | null>(null)
   // Mobile: OS pendente selecionada por toque; toque numa célula agenda.
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  // Viagem regional: célula alvo da OS selecionada enquanto o diálogo está aberto.
+  const [tripTarget, setTripTarget] = useState<{ technicianId: string; date: string } | null>(null)
   const canEdit = canEditAgenda()
 
   const load = useCallback(async () => {
@@ -140,6 +144,12 @@ export default function AgendaPage() {
     } finally {
       setSaving(false)
     }
+  }
+
+  /** Abre o diálogo "Viagem regional" para a OS selecionada na célula tocada. */
+  function openTripPlanner(technicianId: string, date: string) {
+    if (!canEdit || saving || !selectedId) return
+    setTripTarget({ technicianId, date })
   }
 
   async function removeFromBoard(orderId: string) {
@@ -254,6 +264,14 @@ export default function AgendaPage() {
         </div>
       )}
 
+      {selectedId && canEdit && (
+        <p className="text-xs text-muted-foreground">
+          <Route className="mr-1 inline size-3.5 text-[#4D7C0F]" aria-hidden="true" />
+          A próxima célula que você tocar abre o planejamento de "Viagem regional" — confirme ali
+          quais OS da mesma região entram na mesma viagem.
+        </p>
+      )}
+
       <div className="grid items-start gap-4 lg:grid-cols-[1fr_320px]">
         {/* Quadro: linhas por técnico, colunas por dia */}
         <section aria-label="Quadro de agenda da equipe" className="min-w-0">
@@ -319,7 +337,10 @@ export default function AgendaPage() {
                                   onDrop: (event: DragEvent<HTMLDivElement>) => {
                                     event.preventDefault()
                                     const droppedId = event.dataTransfer.getData('text/plain')
-                                    if (droppedId) void move(droppedId, technician.id, day.dateKey)
+                                    if (droppedId) {
+                                      setSelectedId(droppedId)
+                                      openTripPlanner(technician.id, day.dateKey)
+                                    }
                                   },
                                 }
                               : {})}
@@ -329,7 +350,7 @@ export default function AgendaPage() {
                                 type="button"
                                 className="absolute inset-0 z-10 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4D7C0F]"
                                 aria-label={`Agendar OS ${selectedId} com ${technician.name} em ${day.label}`}
-                                onClick={() => void move(selectedId, technician.id, day.dateKey)}
+                                onClick={() => openTripPlanner(technician.id, day.dateKey)}
                               />
                             )}
                             {cellOrders.map((order) => (
@@ -456,6 +477,26 @@ export default function AgendaPage() {
       <span className="sr-only" aria-live="polite">
         {user ? `Agenda de ${user.name}` : ''}
       </span>
+
+      {tripTarget && selectedId && canEdit && (
+        <TripPlanningDialog
+          open={Boolean(tripTarget)}
+          onOpenChange={(next) => {
+            if (!next) setTripTarget(null)
+          }}
+          orderId={selectedId}
+          technicianId={tripTarget.technicianId}
+          technicianName={
+            technicians.find((item) => item.id === tripTarget.technicianId)?.name ??
+            tripTarget.technicianId
+          }
+          date={tripTarget.date}
+          onPlanned={async () => {
+            await load()
+            setSelectedId(null)
+          }}
+        />
+      )}
     </div>
   )
 }
