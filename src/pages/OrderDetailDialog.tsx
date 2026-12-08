@@ -49,6 +49,7 @@ import {
 import { orderAcceptanceService } from '@/services/orderAcceptance'
 import { reviewService } from '@/services/reviewService'
 import { ReviewPanel } from '@/pages/OrderReviewPanel'
+import { TechnicianSuggestionSection } from '@/pages/OrderTechnicianSuggestionSection'
 import { serviceCatalogService } from '@/services/serviceCatalogService'
 import { currentAccessContext } from '@/services/accessControl'
 import { triageService } from '@/services/triageService'
@@ -690,6 +691,25 @@ export function OrderDetailDialog({
                 </p>
               )}
             </section>
+
+            {/* Sugestão de técnico: nota por habilidade, distância,
+               certificações e carga; confirmação é do Líder Técnico.
+               Gestor acompanha em leitura (sem botão de designar). */}
+            {(profile === 'lider' || profile === 'gestor') && (
+              <section aria-labelledby="order-suggestion-outer-heading">
+                <h3 id="order-suggestion-outer-heading" className="sr-only">
+                  Sugestão de técnico para a OS
+                </h3>
+                <TechnicianSuggestionSection
+                  order={order}
+                  canConfirm={profile === 'lider'}
+                  onOrderChanged={() => {
+                    onOrderChanged()
+                    void reload()
+                  }}
+                />
+              </section>
+            )}
 
             <form onSubmit={handleRequestItem} className="mt-4 space-y-3">
               <div className="space-y-1.5">

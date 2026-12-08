@@ -1267,6 +1267,19 @@ export const exampleData: {
   ],
   plants: [
     {
+      id: 'plt-014',
+      clientId: 'cli-01',
+      name: 'Fazenda Boa Safra — Sorriso',
+      address: 'Rodovia BR-163, km 212, Zona Rural',
+      city: 'Sorriso',
+      state: 'MT',
+      latitude: -12.5453,
+      longitude: -55.7113,
+      accessHours: 'Seg a Sáb, 6h às 18h',
+      securityRequirements: 'NR-10; NR-35; integração de prestadores na portaria',
+      contactEmail: 'campo@boasafra.com.br',
+    },
+    {
       id: 'plt-001',
       clientId: 'cli-01',
       name: 'Unidade de Beneficiamento de Sementes',
@@ -2031,6 +2044,53 @@ export const exampleData: {
         [0, 9, 'solicitou item adicional', 'Carlos Mendes'],
       ]),
     },
+    {
+      // OS sem técnico designado em planta no Mato Grosso — demonstra a
+      // Sugestão de técnico: parceiros de MT primeiro (regra regional) e
+      // escolha do Líder Técnico em um clique.
+      id: 'OS-2024-061',
+      clientId: 'cli-01',
+      type: 'Calibração',
+      modality: 'Serviços Extras',
+      proposalDeadline: localDate(10),
+      status: 'Aberta',
+      priority: 'Alta',
+      origin: 'Proposta aceita',
+      openedAt: localDate(-1),
+      scheduledAt: localDate(2),
+      deadline: localDate(10),
+      value: 7300,
+      location: 'Fazenda Boa Safra — Sorriso/MT',
+      plantId: 'plt-014',
+      description:
+        'Calibração de seis sensores de umidade nos silos da fazenda, com emissão de laudo por sensor.',
+      internalNotes: 'Planta nova no MT — sugerir parceiro da região antes de internos.',
+      assetId: 'ast-021',
+      validationPending: false,
+      history: history('061', [[-1, 11, 'foi aberta', 'Paula N.']]),
+    },
+    {
+      // OS sem técnico designado em planta do Sudeste — demonstra a regra
+      // regional inversa: técnicos internos primeiro, parceiros depois.
+      id: 'OS-2024-062',
+      clientId: 'cli-02',
+      type: 'Manutenção de Painel Elétrico',
+      modality: 'Atendimento Técnico',
+      status: 'Aberta',
+      priority: 'Crítica',
+      origin: 'Telefone',
+      openedAt: localDate(0),
+      scheduledAt: localDate(1),
+      deadline: localDate(3),
+      value: 5600,
+      location: 'Galpão C — Campinas/SP',
+      plantId: 'plt-003',
+      description: 'Manutenção corretiva no CCM do galpão de expedição.',
+      internalNotes: 'Parada de produção — priorizar interno próximo.',
+      assetId: 'ast-005',
+      validationPending: false,
+      history: history('062', [[0, 10, 'foi aberta', 'Renato A.']]),
+    },
   ],
   proposals: [
     {
@@ -2518,6 +2578,19 @@ export const exampleData: {
       installationPoint: 'Saída de água tratada',
       controllerId: 'ast-011',
       createdAt: '2024-02-08T14:00:00',
+    },
+    // Fazenda Boa Safra (plt-014, MT) — sensor calibrado na OS de sugestão.
+    {
+      id: 'ast-021',
+      plantId: 'plt-014',
+      type: 'Sensor de Umidade',
+      model: 'SG4200 6 fios cilíndrico',
+      serialNumber: 'SU42-88710',
+      installedAt: '2024-03-02',
+      warrantyUntil: '2027-03-02',
+      installationPoint: 'Silo 3 — entrada do secador',
+      controllerId: 'ast-011',
+      createdAt: '2024-03-03T09:30:00',
     },
   ],
   // Base de conhecimento da triagem remota: soluções verificadas de OS
