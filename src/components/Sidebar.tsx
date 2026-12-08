@@ -7,6 +7,7 @@ import {
   ChevronRight,
   ClipboardList,
   FileCheck2,
+  Handshake,
   LayoutDashboard,
   Package,
   Settings,
@@ -26,8 +27,17 @@ import {
 } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import { useProfile } from '@/contexts/ProfileContext'
+import type { ProfileRole } from '@/services/sessionService'
 
-const navItems = [
+const navItems: Array<{
+  label: string
+  icon: typeof LayoutDashboard
+  href?: string
+  active?: boolean
+  /** Perfis que veem o item; ausente = todos. */
+  profiles?: ProfileRole[]
+}> = [
   { label: 'Painel', icon: LayoutDashboard, active: true },
   { label: 'Ordens de Serviço', icon: ClipboardList, href: '/os' },
   { label: 'Clientes', icon: UsersRound, href: '/clientes' },
@@ -35,8 +45,19 @@ const navItems = [
   { label: 'Serviços', icon: Wrench, href: '/servicos' },
   { label: 'Contratos', icon: FileCheck2, href: '/contratos' },
   { label: 'Agenda', icon: CalendarDays, href: '/agenda' },
+  {
+    label: 'Rede de Parceiros',
+    icon: Handshake,
+    href: '/rede-parceiros',
+    profiles: ['gestor', 'lider', 'comercial'],
+  },
   { label: 'Equipe', icon: Users },
-  { label: 'Estoque & Peças', icon: Boxes, href: '/estoque' },
+  {
+    label: 'Estoque & Peças',
+    icon: Boxes,
+    href: '/estoque',
+    profiles: ['gestor', 'lider', 'tecnico', 'comercial'],
+  },
   { label: 'Relatórios', icon: BarChart3 },
   { label: 'Configurações', icon: Settings },
 ]
@@ -105,70 +126,72 @@ export function Sidebar({ mobileOpen, onMobileClose, onComingSoon }: SidebarProp
           className="flex-1 overflow-y-auto px-2 py-5"
         >
           <ul className="space-y-1.5">
-            {navItems.map((item) => {
-              const Icon = item.icon
-              const navLinkClass = cn(
-                'relative flex min-h-11 w-full items-center rounded-lg text-left text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4D7C0F] focus-visible:ring-offset-2 focus-visible:ring-offset-white',
-                compact ? 'justify-center px-2' : 'gap-3 px-3',
-                item.active
-                  ? 'bg-[#B9D232]/15 text-[#111311] font-semibold before:absolute before:-left-2 before:top-2 before:bottom-2 before:w-1 before:rounded-r-full before:bg-[#B9D232]'
-                  : 'text-[#6B6B6B] hover:bg-[#F5F7EF] hover:text-[#111311]',
-              )
-
-              let control: ReactNode
-              if (item.href) {
-                control = (
-                  <a
-                    href={item.href}
-                    aria-label={compact ? item.label : undefined}
-                    onClick={mobile ? onMobileClose : undefined}
-                    className={navLinkClass}
-                  >
-                    <Icon className="size-5 shrink-0" aria-hidden="true" />
-                    {!compact && <span className="flex-1">{item.label}</span>}
-                  </a>
+            {navItems
+              .filter((item) => !item.profiles || item.profiles.includes(profile))
+              .map((item) => {
+                const Icon = item.icon
+                const navLinkClass = cn(
+                  'relative flex min-h-11 w-full items-center rounded-lg text-left text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4D7C0F] focus-visible:ring-offset-2 focus-visible:ring-offset-white',
+                  compact ? 'justify-center px-2' : 'gap-3 px-3',
+                  item.active
+                    ? 'bg-[#B9D232]/15 text-[#111311] font-semibold before:absolute before:-left-2 before:top-2 before:bottom-2 before:w-1 before:rounded-r-full before:bg-[#B9D232]'
+                    : 'text-[#6B6B6B] hover:bg-[#F5F7EF] hover:text-[#111311]',
                 )
-              } else {
-                control = (
-                  <button
-                    type="button"
-                    aria-current={item.active ? 'page' : undefined}
-                    aria-label={compact ? item.label : undefined}
-                    onClick={() => {
-                      if (!item.active) onComingSoon()
-                      if (mobile) onMobileClose()
-                    }}
-                    className={navLinkClass}
-                  >
-                    <Icon className="size-5 shrink-0" aria-hidden="true" />
-                    {!compact && <span className="flex-1">{item.label}</span>}
-                    {!compact && !item.active && (
-                      <span className="rounded-full border border-[#DFE3D4] bg-[#F5F7EF] px-2 py-0.5 text-[0.625rem] font-semibold uppercase tracking-wide text-[#6B6B6B]">
-                        Em breve
-                      </span>
+
+                let control: ReactNode
+                if (item.href) {
+                  control = (
+                    <a
+                      href={item.href}
+                      aria-label={compact ? item.label : undefined}
+                      onClick={mobile ? onMobileClose : undefined}
+                      className={navLinkClass}
+                    >
+                      <Icon className="size-5 shrink-0" aria-hidden="true" />
+                      {!compact && <span className="flex-1">{item.label}</span>}
+                    </a>
+                  )
+                } else {
+                  control = (
+                    <button
+                      type="button"
+                      aria-current={item.active ? 'page' : undefined}
+                      aria-label={compact ? item.label : undefined}
+                      onClick={() => {
+                        if (!item.active) onComingSoon()
+                        if (mobile) onMobileClose()
+                      }}
+                      className={navLinkClass}
+                    >
+                      <Icon className="size-5 shrink-0" aria-hidden="true" />
+                      {!compact && <span className="flex-1">{item.label}</span>}
+                      {!compact && !item.active && (
+                        <span className="rounded-full border border-[#DFE3D4] bg-[#F5F7EF] px-2 py-0.5 text-[0.625rem] font-semibold uppercase tracking-wide text-[#6B6B6B]">
+                          Em breve
+                        </span>
+                      )}
+                    </button>
+                  )
+                }
+
+                return (
+                  <li key={item.label}>
+                    {compact ? (
+                      <Tooltip>
+                        <TooltipTrigger asChild>{control}</TooltipTrigger>
+                        <TooltipContent side="right">
+                          <p>
+                            {item.label}
+                            {!item.active ? ' · Em breve' : ''}
+                          </p>
+                        </TooltipContent>
+                      </Tooltip>
+                    ) : (
+                      control
                     )}
-                  </button>
+                  </li>
                 )
-              }
-
-              return (
-                <li key={item.label}>
-                  {compact ? (
-                    <Tooltip>
-                      <TooltipTrigger asChild>{control}</TooltipTrigger>
-                      <TooltipContent side="right">
-                        <p>
-                          {item.label}
-                          {!item.active ? ' · Em breve' : ''}
-                        </p>
-                      </TooltipContent>
-                    </Tooltip>
-                  ) : (
-                    control
-                  )}
-                </li>
-              )
-            })}
+              })}
           </ul>
         </nav>
 

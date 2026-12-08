@@ -2,6 +2,7 @@ import { exampleData, type ServiceOrder } from '@/data/exampleData'
 import { canViewOrder, currentAccessContext, PermissionDeniedError } from '@/services/accessControl'
 import { ValidationError } from '@/services/clientService'
 import { deliverablesComplete } from '@/services/orderService'
+import { partnerNetworkService } from '@/services/partnerNetworkService'
 import { cloneValue, simulateLatency } from '@/services/serviceUtils'
 
 /**
@@ -260,6 +261,13 @@ export const partnerOfferService = {
       (item) => item.id === input.partnerId && item.active && item.type === 'Parceiro',
     )
     if (!member) throw new ValidationError('Selecione um parceiro externo ativo da Equipe.')
+    // Trava da rede: só parceiro APROVADO no funil da Rede de Parceiros recebe
+    // oferta de OS (casamento Equipe ↔ rede por nome ou e-mail).
+    if (!partnerNetworkService.isTeamMemberApproved(member)) {
+      throw new PermissionDeniedError(
+        `Parceiro ainda não aprovado na rede — conclua o funil antes de oferecer OS (${member.name} está fora da etapa "Aprovado").`,
+      )
+    }
     const value = Number(input.value)
     if (!Number.isFinite(value) || value <= 0) {
       throw new ValidationError('Informe o valor acordado por OS (obrigatório).')

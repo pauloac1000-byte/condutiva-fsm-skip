@@ -26,6 +26,7 @@ import { exampleData } from '@/data/exampleData'
 import { currentAccessContext } from '@/services/accessControl'
 import { partnerOfferService } from '@/services/partnerOfferService'
 import type { PartnerOffer } from '@/services/partnerOfferService'
+import { partnerNetworkService } from '@/services/partnerNetworkService'
 
 const FORMAT_BRL = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
@@ -83,17 +84,26 @@ export function OfferPartnerDialog({
   onOffered: () => void
 }) {
   const { toast } = useToast()
-  const [partners, setPartners] = useState<{ id: string; name: string; baseCity: string }[]>([])
+  const [partners, setPartners] = useState<
+    { id: string; name: string; baseCity: string; approved: boolean }[]
+  >([])
   const [partnerId, setPartnerId] = useState<string>('')
   const [valueText, setValueText] = useState('')
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     if (!open) return
+    // Só parceiros APROVADOS na Rede de Parceiros podem receber a oferta —
+    // os demais aparecem desabilitados com o selo "Não aprovado".
     setPartners(
       exampleData.team
         .filter((member) => member.active && member.type === 'Parceiro')
-        .map((member) => ({ id: member.id, name: member.name, baseCity: member.baseCity })),
+        .map((member) => ({
+          id: member.id,
+          name: member.name,
+          baseCity: member.baseCity,
+          approved: partnerNetworkService.isTeamMemberApproved(member),
+        })),
     )
     setPartnerId('')
     setValueText('')
@@ -150,12 +160,19 @@ export function OfferPartnerDialog({
               </SelectTrigger>
               <SelectContent>
                 {partners.map((partner) => (
-                  <SelectItem key={partner.id} value={partner.id}>
+                  <SelectItem key={partner.id} value={partner.id} disabled={!partner.approved}>
                     {partner.name} — {partner.baseCity}
+                    {!partner.approved && ' (Não aprovado na rede)'}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {partners.length > 0 && partners.every((partner) => !partner.approved) && (
+              <p role="alert" className="text-xs font-semibold text-destructive">
+                Nenhum parceiro aprovado na Rede de Parceiros — conclua o funil antes de oferecer
+                OS.
+              </p>
+            )}
           </div>
           <div className="space-y-2">
             <Label htmlFor="offer-value">Valor acordado por OS (R$)</Label>

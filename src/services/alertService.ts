@@ -3,6 +3,7 @@ import { currentAccessContext } from '@/services/accessControl'
 import { cloneValue, simulateLatency } from '@/services/serviceUtils'
 import { certificationAlertDrafts, certificationAlertText } from '@/services/teamService'
 import { SYNC_KIND_LABELS } from '@/services/offlineDb'
+import { ensureDemoPartnerNetwork, partnerNetworkService } from '@/services/partnerNetworkService'
 
 export type { OperationalAlert }
 
@@ -30,6 +31,36 @@ function certificationAlerts(): OperationalAlert[] {
 }
 
 /**
+ * Alertas da Rede de Parceiros (mesmo padrão derivado das certificações):
+ * documento/certificação de parceiro vencida (danger) ou vencendo em ≤ 30 dias
+ * (warning). O id é estável por documento/certificação (`alerta-rede-<id>`),
+ * então nunca duplica. Visíveis apenas a Gestor e Líder Técnico (Equipe sem
+ * teamProfile não passa no filtro dos demais perfis).
+ */
+function partnerNetworkAlerts(): OperationalAlert[] {
+  ensureDemoPartnerNetwork()
+  const today = new Date(new Date().toDateString()).getTime()
+  return partnerNetworkService.expiryWarnings().map((warning) => {
+    const days = Math.round(
+      (new Date(`${warning.item.expiresAt}T00:00:00`).getTime() - today) / 86400000,
+    )
+    const quando = warning.item.state === 'vencida' ? 'vencida' : `vence em ${days} dia(s)`
+    const [ano, mes, dia] = warning.item.expiresAt.split('-')
+    return {
+      id: `alerta-rede-${warning.item.id}`,
+      type: 'Equipe' as const,
+      severity: warning.item.state === 'vencida' ? ('danger' as const) : ('warning' as const),
+      title: `Rede de parceiros — ${warning.item.label} (${warning.partnerName})`,
+      description:
+        `${warning.partnerName}: ${warning.item.label.toLowerCase()} ${quando} ` +
+        `(validade ${dia}/${mes}/${ano}). Renove para manter o parceiro apto a receber OS.`,
+      date: `${warning.item.expiresAt}T08:00:00`,
+      read: false,
+    }
+  })
+}
+
+/**
  * Alertas visíveis por perfil:
  * - gestor e lider: todos (operação, estoque e equipe são da alçada deles)
  * - tecnico e parceiro: apenas os que citam as próprias ordens ou a própria pessoa
@@ -37,8 +68,8 @@ function certificationAlerts(): OperationalAlert[] {
  * - comercial: apenas os de SLA das ordens que ele acompanha
  */
 function visibleAlerts(profile: string): OperationalAlert[] {
-  const base = [...exampleData.alerts, ...certificationAlerts()].sort((a, b) =>
-    b.date.localeCompare(a.date),
+  const base = [...exampleData.alerts, ...certificationAlerts(), ...partnerNetworkAlerts()].sort(
+    (a, b) => b.date.localeCompare(a.date),
   )
   if (profile === 'gestor' || profile === 'lider') return base
   const myOrderIds = new Set(
@@ -130,11 +161,11 @@ export function notifyConflictResolvedByTechnician(
   })
 }
 
-/** Guarda de leitura dos alertas de certificação (sobrevive ao re-render). */
+/** Guarda de leitura dos alertas derivados (sobrevive ao re-render). */
 const readCertificationAlertIds = new Set<string>()
 
 function isCertificationAlert(alert: OperationalAlert): boolean {
-  return alert.id.startsWith('alerta-cert-')
+  return alert.id.startsWith('alerta-cert-') || alert.id.startsWith('alerta-rede-')
 }
 
 export const alertService = {

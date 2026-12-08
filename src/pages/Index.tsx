@@ -14,6 +14,7 @@ import { useToast } from '@/hooks/use-toast'
 import { alertService } from '@/services/alertService'
 import { dashboardService, type DashboardData } from '@/services/dashboardService'
 import { orderService, type OrderStatus, type Priority } from '@/services/orderService'
+import { ensureDemoPartnerNetwork } from '@/services/partnerNetworkService'
 import { ensureDemoReviewOrders } from '@/services/reviewService'
 
 interface IndexProps {
@@ -32,9 +33,11 @@ export default function Index({ dataVersion, onDataChanged }: IndexProps) {
     document.title = 'Painel | Condutiva FSM'
   }, [])
 
-  // Semeia a fila de conferência de demonstração (idempotente), antes do dashboard.
+  // Semeia a fila de conferência e a rede de parceiros de demonstração
+  // (idempotentes), antes do dashboard.
   useEffect(() => {
     ensureDemoReviewOrders()
+    ensureDemoPartnerNetwork()
   }, [])
 
   useEffect(() => {

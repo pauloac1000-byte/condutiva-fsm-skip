@@ -66,6 +66,8 @@ export interface PartnerInput {
   baseCity: string
   /** UFs de atuação informadas pelo parceiro. */
   states: string[]
+  /** Tipos de equipamento em que o parceiro atua (definem a trilha). */
+  equipmentTypes?: EquipmentType[]
   documents: PartnerDocument[]
   certifications: PartnerCertification[]
 }
@@ -271,6 +273,224 @@ function nextId(): string {
   return `pn-${max + 1}`
 }
 
+function normalizeKey(value: string): string {
+  return value
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+}
+
+/** Verdadeiro quando existe parceiro APROVADO na rede com este nome ou e-mail.
+ *  É o casamento com a Equipe (type "Parceiro"), que é um cadastro independente. */
+function teamMemberApproved(member: { name?: string; email?: string }): boolean {
+  const nameKey = normalizeKey(member.name ?? '')
+  const email = (member.email ?? '').trim().toLowerCase()
+  return partners.some(
+    (partner) =>
+      partner.stage === 'aprovado' &&
+      ((nameKey !== '' && normalizeKey(partner.name) === nameKey) ||
+        (email !== '' && partner.email.trim().toLowerCase() === email)),
+  )
+}
+
+/** Chaves (nomes normalizados) dos aprovados — filtro de listas na interface. */
+function approvedKeys(): string[] {
+  return partners
+    .filter((partner) => partner.stage === 'aprovado')
+    .map((partner) => normalizeKey(partner.name))
+}
+
+function dateOffset(days: number): string {
+  const date = new Date()
+  date.setDate(date.getDate() + days)
+  return date.toISOString().slice(0, 10)
+}
+
+let demoSeeded = false
+let seedSeq = 0
+
+function seedHistory(stage: PartnerStage): PartnerHistoryEntry[] {
+  const index = PARTNER_STAGES.indexOf(stage)
+  const entries: PartnerHistoryEntry[] = []
+  let from: PartnerStage | 'entrada' = 'entrada'
+  for (let i = 0; i <= index; i += 1) {
+    entries.push({
+      date: new Date(Date.now() - (index - i) * 7 * 86400000).toISOString(),
+      from,
+      to: PARTNER_STAGES[i],
+      author: i === 0 ? 'Comercial — Ana Prado' : 'Gestor — Marina Costa',
+      note: i === 0 ? 'Parceiro indicado cadastrado no funil.' : undefined,
+    })
+    from = PARTNER_STAGES[i]
+  }
+  return entries.reverse()
+}
+
+/**
+ * Semeia a rede de demonstração (idempotente — só roda com a rede vazia):
+ * 6 parceiros em etapas diferentes do funil, cobrindo MT, RS, PR, SP (além de
+ * GO/RO/MS/SC); as demais UFs ficam vazias para o mapa de cobertura mostrar
+ * lacunas. Documentos/certificações em estados variados: válidos, vencendo
+ * (≤ 30 dias) e vencidos — alimenta os alertas do sino.
+ */
+export function ensureDemoPartnerNetwork(): void {
+  if (demoSeeded || partners.length > 0) return
+  demoSeeded = true
+  const doc = (kind: string, number: string, expiresAt: string): PartnerDocument => ({
+    id: `pn-doc-${(seedSeq += 1)}`,
+    kind,
+    number,
+    expiresAt,
+  })
+  const cert = (type: string, expiresAt: string): PartnerCertification => ({
+    id: `pn-cert-${(seedSeq += 1)}`,
+    type,
+    expiresAt,
+  })
+  const trailFor = (doneCount: number): PartnerTrailStep[] =>
+    buildTrail().map((step, index) => ({
+      ...step,
+      done: index < doneCount,
+      doneAt: index < doneCount ? todayKey() : undefined,
+    }))
+  const seeds: Array<{
+    input: PartnerInput
+    stage: PartnerStage
+    trailDone: number
+    createdAt: string
+  }> = [
+    {
+      // aprovado, tudo válido — elegível a oferta (casa com a Equipe tec-06)
+      stage: 'aprovado',
+      trailDone: 11,
+      createdAt: dateOffset(-540),
+      input: {
+        name: 'Bruno Rocha',
+        company: 'EletroPar Serviços Elétricos',
+        email: 'bruno@eletropar.com.br',
+        phone: '(66) 99611-8080',
+        baseCity: 'Rondonópolis',
+        states: ['MT', 'GO'],
+        documents: [
+          doc('Contrato social', '12345678000199', '2030-12-31'),
+          doc('Cartão CNPJ', '12345678000199', '2031-05-20'),
+          doc('ART do responsável técnico', 'ART-2026-4411', dateOffset(400)),
+          doc('Comprovante de endereço', 'CR-5521', '2030-01-31'),
+        ],
+        certifications: [cert('NR-10', dateOffset(540)), cert('NR-35', dateOffset(320))],
+      },
+    },
+    {
+      // aprovado com NR-10 vencendo (≤ 30 dias) — alerta âmbar no sino
+      stage: 'aprovado',
+      trailDone: 11,
+      createdAt: dateOffset(-430),
+      input: {
+        name: 'Maristela Ferreira',
+        company: 'AgroPrisma Manutenção',
+        email: 'maristela@agroprisma.com.br',
+        phone: '(54) 99120-3344',
+        baseCity: 'Passo Fundo',
+        states: ['RS'],
+        documents: [
+          doc('Contrato social', '45789123000155', '2030-08-15'),
+          doc('Cartão CNPJ', '45789123000155', '2030-08-15'),
+          doc('ART do responsável técnico', 'ART-2026-5187', dateOffset(200)),
+        ],
+        certifications: [cert('NR-10', dateOffset(21)), cert('NR-35', dateOffset(300))],
+      },
+    },
+    {
+      // piloto com ART e NR-35 vencidas — bloqueios de aprovação em vermelho
+      stage: 'piloto',
+      trailDone: 6,
+      createdAt: dateOffset(-300),
+      input: {
+        name: 'Cleber Antunes',
+        company: 'AgroTec MT Automação',
+        email: 'cleber@agrotecmt.com.br',
+        phone: '(65) 99245-1177',
+        baseCity: 'Cuiabá',
+        states: ['MT', 'RO'],
+        documents: [
+          doc('Contrato social', '33445566000112', '2029-11-01'),
+          doc('Cartão CNPJ', '33445566000112', '2029-11-01'),
+          doc('ART do responsável técnico', 'ART-2024-0932', dateOffset(-10)),
+        ],
+        certifications: [cert('NR-35', dateOffset(-25)), cert('NR-10', dateOffset(200))],
+      },
+    },
+    {
+      // treinamento com NR-10 vencendo
+      stage: 'treinamento',
+      trailDone: 4,
+      createdAt: dateOffset(-160),
+      input: {
+        name: 'Rafaela Nunes',
+        company: 'CSI Automação',
+        email: 'rafaela@csiautomacao.com.br',
+        phone: '(62) 99814-6061',
+        baseCity: 'Goiânia',
+        states: ['GO', 'MT', 'MS'],
+        documents: [
+          doc('Contrato social', '22334455000188', '2030-02-20'),
+          doc('Cartão CNPJ', '22334455000188', '2030-02-20'),
+          doc('ART do responsável técnico', 'ART-2026-6120', dateOffset(150)),
+        ],
+        certifications: [cert('NR-10', dateOffset(18)), cert('NR-35', dateOffset(420))],
+      },
+    },
+    {
+      // documentação: falta ART e NR-35
+      stage: 'documentacao',
+      trailDone: 0,
+      createdAt: dateOffset(-45),
+      input: {
+        name: 'Dario Silveira',
+        company: 'Silveira Elétrica',
+        email: 'dario@silveiraeletrica.com.br',
+        phone: '(41) 99677-2211',
+        baseCity: 'Curitiba',
+        states: ['PR', 'SC'],
+        documents: [
+          doc('Contrato social', '55667788000133', '2030-06-30'),
+          doc('Cartão CNPJ', '55667788000133', '2030-06-30'),
+        ],
+        certifications: [cert('NR-10', dateOffset(90))],
+      },
+    },
+    {
+      // indicado recém-chegado: sem documentos nem certificações
+      stage: 'indicado',
+      trailDone: 0,
+      createdAt: dateOffset(-6),
+      input: {
+        name: 'Nelson Tavares',
+        company: 'Tavares Agronegócio Digital',
+        email: 'nelson@tavaresagro.com.br',
+        phone: '(19) 99123-4567',
+        baseCity: 'Campinas',
+        states: ['SP'],
+        documents: [],
+        certifications: [],
+      },
+    },
+  ]
+  for (const seed of seeds) {
+    const partner: Partner = {
+      ...cloneValue(seed.input),
+      id: nextId(),
+      stage: seed.stage,
+      trail: trailFor(seed.trailDone),
+      history: seedHistory(seed.stage),
+      createdAt: seed.createdAt,
+    }
+    partners.push(partner)
+  }
+  persist(partners)
+}
+
 export const partnerNetworkService = {
   async list(): Promise<PartnerWithStatus[]> {
     await simulateLatency()
@@ -415,6 +635,20 @@ export const partnerNetworkService = {
 
   isApproved(id: string | undefined): boolean {
     return typeof id === 'string' && partners.some((p) => p.id === id && p.stage === 'aprovado')
+  },
+
+  /**
+   * Verdadeiro quando a pessoa da Equipe (type "Parceiro") corresponde a um
+   * parceiro APROVADO na rede — casamento por nome ou e-mail. É a trava usada
+   * pelo partnerOfferService antes de criar uma oferta.
+   */
+  isTeamMemberApproved(member: { name?: string; email?: string }): boolean {
+    return teamMemberApproved(member)
+  },
+
+  /** Chaves (nomes normalizados) dos aprovados — filtro de listas na interface. */
+  approvedNameKeys(): string[] {
+    return approvedKeys()
   },
 
   stageLabel(stage: PartnerStage): string {
