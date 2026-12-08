@@ -65,6 +65,18 @@ function appendHistory(order: ServiceOrder, event: string, author: string): void
   })
 }
 
+/**
+ * Registra um evento no histórico de uma OS pelo id (usado pelo módulo de
+ * viagem regional, que só tem os ids das OS incluídas). Reaplica as marcações
+ * persistidas antes de localizar a OS.
+ */
+export function appendTripHistory(orderId: string, event: string, author: string): void {
+  restorePersisted()
+  const order = exampleData.orders.find((item) => item.id === orderId)
+  if (!order) return
+  appendHistory(order, event, author)
+}
+
 /** Apenas o Líder Técnico e o Gestor distribuem a agenda; demais perfis leem. */
 export function canEditAgenda(context: AccessContext = currentAccessContext()): boolean {
   return context.profile === 'lider' || context.profile === 'gestor'
