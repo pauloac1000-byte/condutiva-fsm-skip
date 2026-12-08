@@ -38,6 +38,8 @@ import { DeliverablesBoard } from '@/pages/OrderDeliverablesBoard'
 import { ExecutionLogForm } from '@/pages/OrderExecutionLogForm'
 import { AcceptanceSection } from '@/pages/OrderAcceptanceSection'
 import { ServiceReportSection } from '@/pages/OrderServiceReportSection'
+import { CalibrationReportsSection } from '@/pages/OrderCalibrationReportsSection'
+import { orderNeedsCalibration } from '@/services/orderDeliverables'
 import {
   deliverableItemsFor,
   executionReviewReadiness,
@@ -683,6 +685,31 @@ export function OrderDetailDialog({
                 />
               </div>
             </section>
+
+            {/* Laudos de Calibração: um por sensor calibrado; só existe em
+               OS com calibração. Regra no serviço de laudos. */}
+            {orderNeedsCalibration(order) && (
+              <section aria-labelledby="order-calibration-reports-heading">
+                <h3
+                  id="order-calibration-reports-heading"
+                  className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted-foreground"
+                >
+                  <FileText className="size-4" aria-hidden="true" />
+                  Laudos de Calibração
+                </h3>
+                <div className="mt-3">
+                  <CalibrationReportsSection
+                    order={order}
+                    canEdit={canAttachDeliverables}
+                    canReturn={profile === 'lider'}
+                    onOrderChanged={() => {
+                      onOrderChanged()
+                      void reload()
+                    }}
+                  />
+                </div>
+              </section>
+            )}
 
             {/* Aceite incontestável do cliente: assinatura direta (1ª opção)
                ou e-mail (risco maior, aprovação do Líder); ressalvas viram

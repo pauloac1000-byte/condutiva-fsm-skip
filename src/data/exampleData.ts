@@ -722,7 +722,7 @@ export interface ScheduleItem {
 
 export interface OperationalAlert {
   id: string
-  type: 'SLA' | 'Estoque' | 'Garantia' | 'Equipe' | 'Proposta' | 'Conflito'
+  type: 'SLA' | 'Estoque' | 'Garantia' | 'Equipe' | 'Proposta' | 'Conflito' | 'Laudo'
   severity: 'info' | 'warning' | 'danger'
   title: string
   description: string

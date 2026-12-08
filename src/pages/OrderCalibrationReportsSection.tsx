@@ -40,6 +40,7 @@ import {
 } from '@/services/calibrationReport'
 import { PermissionDeniedError } from '@/services/accessControl'
 import { ValidationError } from '@/services/clientService'
+import { calibratedSensorsFor } from '@/services/orderDeliverables'
 import type {
   CalibrationNaValue,
   CalibrationProbeKind,
@@ -179,6 +180,7 @@ function ReviewPanel({
   onConfirm,
   onSaveDraft,
   onDiscard,
+  onPickFile,
 }: {
   order: ServiceOrder
   draft: CalibrationReportInput
@@ -187,6 +189,7 @@ function ReviewPanel({
   onConfirm: () => void
   onSaveDraft: () => void
   onDiscard: () => void
+  onPickFile: () => void
 }) {
   const isConcreto = draft.probeKind === 'concreto'
   const warnings = calibrationReportWarnings(draft, order)
@@ -204,6 +207,21 @@ function ReviewPanel({
       <p className="mt-1 text-xs text-muted-foreground">
         Valores extraídos do PDF são sugestões — confira antes de confirmar.
       </p>
+
+      {/* Anexo do PDF do laudo: dispara o input de arquivo da seção. */}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button type="button" variant="outline" disabled={busy} onClick={onPickFile}>
+          {busy ? (
+            <Loader2 className="mr-1.5 size-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <Upload className="mr-1.5 size-4" aria-hidden="true" />
+          )}
+          {draft.fileName ? 'Trocar PDF do laudo' : 'Anexar PDF do laudo'}
+        </Button>
+        {draft.fileName && (
+          <span className="text-xs text-muted-foreground">PDF anexado: {draft.fileName}</span>
+        )}
+      </div>
 
       {warnings.length > 0 && (
         <div
@@ -492,6 +510,178 @@ function ReviewPanel({
   )
 }
 
+/** Cartão de um laudo já anexado (rascunho, confirmado ou devolvido). */
+function ReportCard({
+  report,
+  canReturn,
+  returnOpen,
+  returnReason,
+  returnBusy,
+  onReturnOpen,
+  onReturnReasonChange,
+  onReturnConfirm,
+}: {
+  report: CalibrationReportRecord
+  canReturn: boolean
+  returnOpen: boolean
+  returnReason: string
+  returnBusy: boolean
+  onReturnOpen: (open: boolean) => void
+  onReturnReasonChange: (reason: string) => void
+  onReturnConfirm: () => void
+}) {
+  const locked = report.status === 'confirmado'
+  return (
+    <article className="rounded-xl border border-border bg-background p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h4 className="text-sm font-semibold text-foreground">{report.title}</h4>
+        <StatusBadge status={report.status} />
+        {report.fileName && (
+          <span className="text-xs text-muted-foreground">· PDF: {report.fileName}</span>
+        )}
+      </div>
+
+      {report.status === 'devolvido' && report.returnReason && (
+        <p className="mt-2 rounded-lg border border-[#C62828]/30 bg-[#C62828]/[0.08] px-3 py-2 text-sm text-[#B32222]">
+          Devolvido por {report.returnedBy}: {report.returnReason}
+        </p>
+      )}
+      {report.warnings.length > 0 && (
+        <ul
+          className="mt-2 list-inside list-disc rounded-lg border border-[#E0A100]/40 bg-[#E0A100]/10 px-3 py-2 text-sm text-[#7A5800]"
+          role="list"
+        >
+          {report.warnings.map((warning) => (
+            <li key={warning}>{warning}</li>
+          ))}
+        </ul>
+      )}
+
+      <dl className="mt-3 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+        <InfoLine label="Ponto de instalação">{report.point || '—'}</InfoLine>
+        <InfoLine label="Produto">{report.product || '—'}</InfoLine>
+        {report.probeKind === 'concreto' && (
+          <>
+            <InfoLine label="Tipo de sonda">Sonda de concreto</InfoLine>
+            <InfoLine label="Alvo da sonda">
+              {report.probeTarget === 'agregado'
+                ? `Agregado — ${report.aggregateType ?? 'não informado'}`
+                : 'Misturador'}
+            </InfoLine>
+          </>
+        )}
+        <InfoLine label="Método de calibração">{report.calibrationMethod ?? '—'}</InfoLine>
+        <InfoLine label="Empresa">{report.companyName || '—'}</InfoLine>
+        <InfoLine label="Unidade">{report.unitName || '—'}</InfoLine>
+        <InfoLine label="Técnico">{report.technicianName || '—'}</InfoLine>
+        <InfoLine label="Período">
+          {formatCalibrationDate(report.periodStart) || '—'} a{' '}
+          {formatCalibrationDate(report.periodEnd) || '—'}
+        </InfoLine>
+        <InfoLine label="Equipamentos utilizados">{report.equipmentUsed ?? '—'}</InfoLine>
+        <InfoLine label="Equipamento referência">{report.referenceEquipment ?? '—'}</InfoLine>
+      </dl>
+
+      <div className="mt-3">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Conclusões
+        </p>
+        <dl className="mt-2 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+          <InfoLine label="Número de amostras">{naText(report.samples)}</InfoLine>
+          <InfoLine label="Faixa de umidade">
+            {report.humidityMin.na || report.humidityMax.na
+              ? 'NA'
+              : `${report.humidityMin.value}% ~ ${report.humidityMax.value}%`}
+          </InfoLine>
+          <InfoLine label="Desvio padrão">{naText(report.stdDeviation)}</InfoLine>
+          <InfoLine label="Incerteza">{naText(report.uncertainty)}</InfoLine>
+          <InfoLine label="Parâmetros (G | O | CT)">
+            {report.gain.na || report.offset.na || report.tempFactor.na
+              ? 'NA'
+              : `G: ${report.gain.value} | O: ${report.offset.value} | CT: ${report.tempFactor.value}`}
+          </InfoLine>
+          <InfoLine label="Garantia de calibração">{naText(report.warranty)}</InfoLine>
+          <InfoLine label="Observações" wide>
+            {naText(report.observations)}
+          </InfoLine>
+        </dl>
+      </div>
+
+      <p className="mt-3 text-xs text-muted-foreground">
+        {locked
+          ? `Confirmado por ${report.confirmedBy ?? '—'} em ${formatDateOnly(report.confirmedAt)}. Travado — correção somente por devolução do Líder Técnico.`
+          : report.status === 'rascunho'
+            ? `Rascunho salvo por ${report.createdBy ?? '—'} — confirme com o PDF do laudo.`
+            : ''}
+      </p>
+
+      {canReturn && (
+        <div className="mt-3">
+          {returnOpen ? (
+            <div className="space-y-2">
+              <Label htmlFor={`cal-return-${report.id}`}>Justificativa da devolução</Label>
+              <Textarea
+                id={`cal-return-${report.id}`}
+                rows={2}
+                value={returnReason}
+                onChange={(event) => onReturnReasonChange(event.target.value)}
+                placeholder="Descreva o que precisa ser corrigido no laudo…"
+              />
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={returnBusy || !returnReason.trim()}
+                  onClick={onReturnConfirm}
+                >
+                  <Undo2 className="mr-1.5 size-4" aria-hidden="true" />
+                  Devolver laudo
+                </Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => onReturnOpen(false)}>
+                  Cancelar
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <Button type="button" size="sm" variant="outline" onClick={() => onReturnOpen(true)}>
+              <Undo2 className="mr-1.5 size-4" aria-hidden="true" />
+              Devolver para correção
+            </Button>
+          )}
+        </div>
+      )}
+    </article>
+  )
+}
+
+function InfoLine({
+  label,
+  children,
+  wide,
+}: {
+  label: string
+  children: React.ReactNode
+  wide?: boolean
+}) {
+  return (
+    <div className={wide ? 'sm:col-span-2' : undefined}>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="text-sm text-foreground">{children}</dd>
+    </div>
+  )
+}
+
+/** Valor exibido de um campo NA (não se aplica). */
+function naText(field: CalibrationNaValue): string {
+  return field.na || String(field.value).trim() === '' ? 'NA' : String(field.value)
+}
+
+function formatDateOnly(iso?: string): string {
+  if (!iso) return '—'
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString('pt-BR')
+}
+
 /* ------------------------------------------------------------------ */
 /* Seção principal                                                     */
 /* ------------------------------------------------------------------ */
@@ -517,9 +707,40 @@ export function CalibrationReportsSection({
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const missing = missingCalibrationReportLabels(order)
+  const missingSensors = calibratedSensorsFor(order).filter((sensor) =>
+    missing.includes(sensor.label),
+  )
 
   function patchDraft(patch: Partial<CalibrationReportInput>) {
     setDraft((current) => (current ? { ...current, ...patch } : current))
+  }
+
+  /** Abre o rascunho em branco de um sensor (título no padrão do laudo). */
+  function openDraft(sensorId: string) {
+    const sensor = calibratedSensorsFor(order).find((item) => item.id === sensorId)
+    if (!sensor) return
+    const point = sensor.label.replace('Laudo de calibração — ', '')
+    const product = order.product?.trim() ?? ''
+    setDraft({
+      sensorId,
+      title: `Calibração sonda ${point}${product ? ` - ${product}` : ''}`,
+      point,
+      product,
+      probeKind: 'sonda',
+      companyName: order.clientName ?? '',
+      unitName: order.plantName ?? '',
+      technicianName: '',
+      samples: { na: true, value: '' as never },
+      humidityMin: { na: true, value: '' as never },
+      humidityMax: { na: true, value: '' as never },
+      stdDeviation: { na: true, value: '' as never },
+      uncertainty: { na: true, value: '' as never },
+      gain: { na: true, value: '' as never },
+      offset: { na: true, value: '' as never },
+      tempFactor: { na: true, value: '' as never },
+      warranty: { na: true, value: '' },
+      observations: { na: true, value: '' },
+    })
   }
 
   async function runAction(action: () => Promise<void>, fallbackError: string) {
@@ -621,6 +842,7 @@ export function CalibrationReportsSection({
           onConfirm={() => void handleConfirm()}
           onSaveDraft={() => void handleSaveDraft()}
           onDiscard={() => setDraft(null)}
+          onPickFile={() => fileInputRef.current?.click()}
         />
       ) : (
         <>
@@ -647,72 +869,38 @@ export function CalibrationReportsSection({
             />
           ))}
 
-          {canEdit && !draft && missing.length > 0 && (
+          {canEdit && !draft && missingSensors.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
-              <Select
-                value=""
-                onValueChange={(sensorId) => {
-                  const sensor = missingCalibrationReportLabels(order)
-                  void 0
-                  const sensorId0 = sensorId
-                  void sensorId0
-                  // Abre o rascunho para o sensor escolhido.
-                  setDraft({
-                    sensorId,
-                    title: '',
-                    point: '',
-                    product: order.product?.trim() ?? '',
-                    probeKind: 'sonda',
-                    companyName: order.clientName ?? '',
-                    unitName: order.plantName ?? '',
-                    technicianName: '',
-                    samples: { na: true, value: '' as never },
-                    humidityMin: { na: true, value: '' as never },
-                    humidityMax: { na: true, value: '' as never },
-                    stdDeviation: { na: true, value: '' as never },
-                    uncertainty: { na: true, value: '' as never },
-                    gain: { na: true, value: '' as never },
-                    offset: { na: true, value: '' as never },
-                    tempFactor: { na: true, value: '' as never },
-                    warranty: { na: true, value: '' },
-                    observations: { na: true, value: '' },
-                  })
-                  void sensorIdUsed(sensorId, order)
-                }}
-              >
-                <SelectTrigger className="w-full sm:w-80">
+              <Select value="" onValueChange={(sensorId) => openDraft(sensorId)}>
+                <SelectTrigger className="w-full sm:w-80" aria-label="Anexar laudo para o sensor">
                   <SelectValue placeholder="Anexar laudo para…" />
                 </SelectTrigger>
                 <SelectContent>
-                  {missing.map((label) => (
-                    <SelectItem key={label} value={label}>
-                      {label.replace('Laudo de calibração — ', '')}
+                  {missingSensors.map((sensor) => (
+                    <SelectItem key={sensor.id} value={sensor.id}>
+                      {sensor.label.replace('Laudo de calibração — ', '')}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="application/pdf"
-                className="hidden"
-                aria-label="Anexar PDF do laudo de calibração"
-                onChange={(event) => {
-                  const file = event.target.files?.[0]
-                  event.target.value = ''
-                  if (file && draft) void handleFile(file)
-                }}
-              />
             </div>
           )}
         </>
       )}
+
+      {/* Input de PDF oculto: acionado pelo painel de revisão (Anexar/Trocar). */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="application/pdf"
+        className="hidden"
+        aria-label="Anexar PDF do laudo de calibração"
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          event.target.value = ''
+          if (file) void handleFile(file)
+        }}
+      />
     </div>
   )
-}
-
-/** Resolve o id real do sensor a partir do value do Select (label→id). */
-function sensorIdUsed(label: string, order: ServiceOrder): string {
-  // O Select usa o label como value; o serviço resolve pelo label.
-  return label
 }
