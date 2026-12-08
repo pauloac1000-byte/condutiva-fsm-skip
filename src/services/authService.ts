@@ -130,7 +130,11 @@ export const authService = {
   },
 }
 
-/** Traduz erros do PocketBase para mensagens amigáveis em pt-BR. */
+/**
+ * Traduz erros do PocketBase para mensagens amigáveis em pt-BR.
+ * Nunca devolve o texto cru do servidor: qualquer caso não reconhecido
+ * cai em uma mensagem genérica em português.
+ */
 export function friendlyAuthError(error: unknown): string {
   const message = error instanceof Error ? error.message : ''
   const status =
@@ -138,21 +142,44 @@ export function friendlyAuthError(error: unknown): string {
       ? (error as { status?: number }).status
       : undefined
 
+  // Rede indisponível (status 0 = fetch falhou antes de responder).
+  if (
+    status === 0 ||
+    /failed to fetch|networkerror|network request failed|load failed|timeout/i.test(message)
+  ) {
+    return 'Não foi possível conectar ao servidor de autenticação. Verifique sua internet e tente novamente.'
+  }
   if (status === 400 && /failed to authenticate|invalid login|autenticar/i.test(message)) {
     return 'E-mail ou senha incorretos. Verifique e tente novamente.'
   }
   if (status === 400 && /email/i.test(message) && /valid|verif/i.test(message)) {
     return 'Informe um e-mail válido.'
   }
+  if (status === 401) {
+    return 'E-mail ou senha incorretos. Verifique e tente novamente.'
+  }
   if (status === 403) {
     return 'Sua conta não tem acesso liberado. Fale com o gestor.'
   }
-  if (/failed to fetch|networkerror|load failed/i.test(message)) {
-    return 'Sem conexão com o servidor de autenticação. Verifique sua internet.'
+  if (status === 404) {
+    return 'Serviço de autenticação indisponível no momento. Tente novamente em instantes.'
+  }
+  if (typeof status === 'number' && status >= 500) {
+    return 'O servidor de autenticação está com problemas no momento. Tente novamente em instantes.'
   }
   if (/Sessão expirada/i.test(message)) {
     return 'Sua sessão expirou. Entre novamente.'
   }
-  if (message) return message
-  return 'Não foi possível entrar. Tente novamente.'
+  // Texto cru do servidor em inglês (ex.: "Something went wrong.") —
+  // nunca mostrar assim para o usuário.
+  if (
+    /something went wrong|unexpected error|internal server error|file not found|an error occurred/i.test(
+      message,
+    )
+  ) {
+    return 'Algo deu errado ao falar com o servidor. Tente novamente em instantes.'
+  }
+  // Qualquer outro caso (incluindo texto cru em inglês que não casou com as
+  // regras acima) vira uma mensagem genérica em português — nunca o texto cru.
+  return 'Não foi possível entrar. Tente novamente em instantes se persistir.'
 }
