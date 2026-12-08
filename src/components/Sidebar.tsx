@@ -34,7 +34,7 @@ const navItems = [
   { label: 'Ativos', icon: Package, href: '/ativos' },
   { label: 'Serviços', icon: Wrench, href: '/servicos' },
   { label: 'Contratos', icon: FileCheck2, href: '/contratos' },
-  { label: 'Agenda', icon: CalendarDays },
+  { label: 'Agenda', icon: CalendarDays, href: '/agenda' },
   { label: 'Equipe', icon: Users },
   { label: 'Estoque & Peças', icon: Boxes },
   { label: 'Relatórios', icon: BarChart3 },
