@@ -25,6 +25,7 @@ import {
   type DashboardActions,
 } from '@/components/dashboard/OrderWidgets'
 import { Button } from '@/components/ui/button'
+import { PartnerOffersPanel } from '@/components/partner/PartnerOffers'
 import type { DashboardData, DashboardOrder } from '@/services/dashboardService'
 import type { SimulatedUser } from '@/services/sessionService'
 
@@ -254,6 +255,12 @@ export function PartnerDashboard({
           </span>
         }
       />
+      <SectionCard
+        title="Ofertas e pagamentos"
+        description="Responda às ofertas do Líder Técnico e acompanhe os valores validados."
+      >
+        <PartnerOffersPanel />
+      </SectionCard>
       <SectionCard
         title="Ordens Designadas a Mim"
         description="Visão restrita aos dados necessários para a execução."

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Loader2, MapPin, Sparkles, ThumbsUp, UserCheck } from 'lucide-react'
+import { Clock, HandCoins, Loader2, MapPin, Sparkles, ThumbsUp, UserCheck } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/hooks/use-toast'
@@ -8,6 +8,8 @@ import {
   technicianSuggestionService,
   type TechnicianSuggestion,
 } from '@/services/technicianSuggestion'
+import { partnerOfferService, type PartnerOffer } from '@/services/partnerOfferService'
+import { OfferPartnerDialog } from '@/components/partner/PartnerOffers'
 import type { ServiceOrder } from '@/data/exampleData'
 
 /**
@@ -30,6 +32,9 @@ export function TechnicianSuggestionSection({
   const [suggestions, setSuggestions] = useState<TechnicianSuggestion[]>([])
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [offerOpen, setOfferOpen] = useState(false)
+  const [existingOffer, setExistingOffer] = useState<PartnerOffer | null>(null)
+  const [offerValue, setOfferValue] = useState<number | undefined>(undefined)
 
   const reload = useCallback(async () => {
     setLoading(true)
@@ -45,6 +50,17 @@ export function TechnicianSuggestionSection({
   useEffect(() => {
     void reload()
   }, [reload])
+
+  // Oferta existente para esta OS (Líder/Gestor: estado atual; parceiro vê o valor).
+  useEffect(() => {
+    const offer = partnerOfferService.offerForOrder(order.id)
+    setExistingOffer(offer)
+    setOfferValue(offer?.value)
+  }, [order.id, offerOpen])
+
+  const showAgreedValue =
+    offerValue !== undefined &&
+    (canConfirm || (existingOffer !== null && existingOffer.status === 'Aceita'))
 
   async function handleConfirm(memberId: string, memberName: string) {
     setBusyId(memberId)
@@ -79,6 +95,41 @@ export function TechnicianSuggestionSection({
         Nota por habilidade no equipamento, distância da base até a planta, certificações exigidas e
         carga de OS na data. O Líder Técnico confirma — o sistema não designa sozinho.
       </p>
+
+      {/* Valor acordado por OS — Líder/Gestor veem sempre; o parceiro vê o valor
+          das próprias OS (oferta aceita). Nunca aparece para técnico interno. */}
+      {showAgreedValue && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Badge variant="outline" className="text-[11px]">
+            <HandCoins className="mr-1 size-3" aria-hidden="true" />
+            Valor acordado:{' '}
+            {offerValue?.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+          </Badge>
+          {existingOffer && existingOffer.status !== 'Aceita' && canConfirm && (
+            <Badge
+              variant="outline"
+              className="border-[#E0A100]/35 bg-[#E0A100]/[0.12] text-[11px] text-[#7A5800]"
+            >
+              <Clock className="mr-1 size-3" aria-hidden="true" />
+              Oferta {existingOffer.status.toLowerCase()} a {existingOffer.partnerName}
+            </Badge>
+          )}
+          {existingOffer && existingOffer.status === 'Aceita' && canConfirm && (
+            <Badge variant="outline" className="border-[#B9D232] text-[11px] text-foreground">
+              Aceita por {existingOffer.partnerName}
+            </Badge>
+          )}
+        </div>
+      )}
+
+      {canConfirm && (
+        <div className="mt-3">
+          <Button size="sm" variant="outline" onClick={() => setOfferOpen(true)}>
+            <HandCoins className="mr-1 size-4" aria-hidden="true" />
+            Oferecer a parceiro
+          </Button>
+        </div>
+      )}
 
       {loading ? (
         <div className="mt-3 flex items-center gap-2 rounded-xl border border-border bg-muted/35 p-4 text-sm text-muted-foreground">
@@ -165,6 +216,16 @@ export function TechnicianSuggestionSection({
           })}
         </ul>
       )}
+
+      <OfferPartnerDialog
+        order={order}
+        open={offerOpen}
+        onOpenChange={setOfferOpen}
+        onOffered={() => {
+          setExistingOffer(partnerOfferService.offerForOrder(order.id))
+          onOrderChanged?.()
+        }}
+      />
     </section>
   )
 }
