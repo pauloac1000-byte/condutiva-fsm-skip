@@ -334,7 +334,9 @@ function ReviewPanel({
               />
               <datalist id="cal-aggregate-options">
                 {CALIBRATION_AGGREGATE_OPTIONS.map((option) => (
-                  <option key={option} value={option} />
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
                 ))}
               </datalist>
             </div>
@@ -672,7 +674,7 @@ function InfoLine({
 }
 
 /** Valor exibido de um campo NA (não se aplica). */
-function naText(field: CalibrationNaValue): string {
+function naText(field: CalibrationNaValue<string | number>): string {
   return field.na || String(field.value).trim() === '' ? 'NA' : String(field.value)
 }
 
@@ -730,14 +732,14 @@ export function CalibrationReportsSection({
       companyName: order.clientName ?? '',
       unitName: order.plantName ?? '',
       technicianName: '',
-      samples: { na: true, value: '' as never },
-      humidityMin: { na: true, value: '' as never },
-      humidityMax: { na: true, value: '' as never },
-      stdDeviation: { na: true, value: '' as never },
-      uncertainty: { na: true, value: '' as never },
-      gain: { na: true, value: '' as never },
-      offset: { na: true, value: '' as never },
-      tempFactor: { na: true, value: '' as never },
+      samples: { na: true, value: 0 },
+      humidityMin: { na: true, value: 0 },
+      humidityMax: { na: true, value: 0 },
+      stdDeviation: { na: true, value: 0 },
+      uncertainty: { na: true, value: 0 },
+      gain: { na: true, value: 0 },
+      offset: { na: true, value: 0 },
+      tempFactor: { na: true, value: 0 },
       warranty: { na: true, value: '' },
       observations: { na: true, value: '' },
     })
