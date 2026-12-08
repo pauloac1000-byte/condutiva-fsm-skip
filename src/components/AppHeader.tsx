@@ -4,10 +4,9 @@ import {
   Bell,
   Check,
   CheckCheck,
-  ChevronDown,
-  CircleAlert,
   CloudUpload,
   FilePlus2,
+  LogOut,
   Menu,
   ShieldCheck,
   UserRound,
@@ -29,7 +28,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
 import { alertService, type OperationalAlert } from '@/services/alertService'
-import { sessionService, type SimulatedUser } from '@/services/sessionService'
+import { PROFILE_ROLES, type ProfileRole, type SimulatedUser } from '@/services/sessionService'
 import { useProfile, type DashboardPeriod } from '@/contexts/ProfileContext'
 import { useOfflineSync } from '@/hooks/useOfflineSync'
 import { SYNC_KIND_LABELS } from '@/services/offlineService'
@@ -40,33 +39,27 @@ const severityClasses = {
   danger: 'bg-[#C62828]',
 }
 
-interface AppHeaderProps {
-  onOpenMenu: () => void
-  alertsVersion: number
-  onAlertsChanged: () => void
+const ROLE_LABEL: Record<ProfileRole, string> = {
+  gestor: 'Gestor',
+  lider: 'Líder Técnico',
+  comercial: 'Comercial',
+  tecnico: 'Técnico',
+  parceiro: 'Parceiro Externo',
 }
 
-export function AppHeader({ onOpenMenu, alertsVersion, onAlertsChanged }: AppHeaderProps) {
-  const { profile, user, period, setPeriod, setProfile, loading } = useProfile()
+interface AppHeaderProps {
+  onMenuClick: () => void
+}
+
+export function AppHeader({ onMenuClick }: AppHeaderProps) {
+  const { profile, authRole, user, period, setPeriod, setProfile, logout, loading } = useProfile()
   const location = useLocation()
   const { toast } = useToast()
-  const [profiles, setProfiles] = useState<SimulatedUser[]>([])
   const [alerts, setAlerts] = useState<OperationalAlert[]>([])
   const [alertsLoading, setAlertsLoading] = useState(true)
   const { online, pendingCount, pendingItems, syncing, syncNow } = useOfflineSync()
 
-  useEffect(() => {
-    let active = true
-    async function loadProfiles() {
-      const result = await sessionService.listProfiles()
-      if (active) setProfiles(result)
-    }
-    void loadProfiles()
-    return () => {
-      active = false
-    }
-  }, [])
-
+  // Recarrega os alertas sempre que a rota muda (equivalente ao contador antigo).
   useEffect(() => {
     let active = true
     setAlertsLoading(true)
@@ -84,7 +77,7 @@ export function AppHeader({ onOpenMenu, alertsVersion, onAlertsChanged }: AppHea
     return () => {
       active = false
     }
-  }, [alertsVersion, toast])
+  }, [location.pathname, toast])
 
   const formattedDate = useMemo(
     () =>
@@ -99,23 +92,11 @@ export function AppHeader({ onOpenMenu, alertsVersion, onAlertsChanged }: AppHea
     [],
   )
 
-  async function changeProfile(nextProfile: SimulatedUser) {
-    if (nextProfile.profile === profile) return
-    try {
-      await setProfile(nextProfile.profile)
-      toast({
-        title: `Perfil alterado para ${nextProfile.profileName}`,
-        description: `Agora você está navegando como ${nextProfile.name}.`,
-      })
-    } catch {
-      toast({ title: 'Não foi possível alterar o perfil.', variant: 'destructive' })
-    }
-  }
-
   async function markRead(id: string) {
     try {
       await alertService.markAsRead(id)
-      onAlertsChanged()
+      const fresh = await alertService.listUnread()
+      setAlerts(fresh)
       toast({ title: 'Alerta marcado como lido.' })
     } catch {
       toast({ title: 'Não foi possível atualizar o alerta.', variant: 'destructive' })
@@ -125,11 +106,27 @@ export function AppHeader({ onOpenMenu, alertsVersion, onAlertsChanged }: AppHea
   async function markAllRead() {
     try {
       await alertService.markAllAsRead()
-      onAlertsChanged()
+      const fresh = await alertService.listUnread()
+      setAlerts(fresh)
       toast({ title: 'Todos os alertas foram marcados como lidos.' })
     } catch {
       toast({ title: 'Não foi possível atualizar os alertas.', variant: 'destructive' })
     }
+  }
+
+  async function changeProfile(nextProfile: ProfileRole) {
+    if (nextProfile === profile) return
+    try {
+      await setProfile(nextProfile)
+      toast({ title: `Modo demo ativado: ${ROLE_LABEL[nextProfile]}.` })
+    } catch {
+      toast({ title: 'Não foi possível alterar o perfil.', variant: 'destructive' })
+    }
+  }
+
+  function handleLogout() {
+    logout()
+    toast({ title: 'Sessão encerrada.' })
   }
 
   return (
@@ -142,7 +139,7 @@ export function AppHeader({ onOpenMenu, alertsVersion, onAlertsChanged }: AppHea
             size="icon"
             className="shrink-0 md:hidden"
             aria-label="Abrir menu"
-            onClick={onOpenMenu}
+            onClick={onMenuClick}
           >
             <Menu aria-hidden="true" />
           </Button>
@@ -380,75 +377,88 @@ export function AppHeader({ onOpenMenu, alertsVersion, onAlertsChanged }: AppHea
             </DropdownMenuContent>
           </DropdownMenu>
 
+          {/* Menu do usuário: papel autenticado + modo demo + Sair */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
                 variant="outline"
                 className="min-h-11 gap-2 rounded-xl border-border bg-card px-2.5 sm:px-3"
-                aria-label="Selecionar perfil simulado"
+                aria-label="Menu do usuário"
               >
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/20 text-xs font-bold text-primary-foreground">
                   {loading ? '··' : (user?.initials ?? '--')}
                 </span>
                 <span className="hidden min-w-0 text-left sm:block">
                   <span className="block text-xs font-bold leading-tight text-foreground">
-                    {loading ? 'Carregando…' : user?.profileName}
+                    {loading ? 'Carregando…' : (user?.name ?? 'Usuário')}
                   </span>
                   <span className="block max-w-28 truncate text-[0.6875rem] font-normal text-muted-foreground">
-                    {user?.name}
+                    {ROLE_LABEL[profile]}
                   </span>
                 </span>
-                <ChevronDown
-                  className="hidden size-4 text-muted-foreground sm:block"
-                  aria-hidden="true"
-                />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-[min(22rem,calc(100vw-2rem))]">
-              <DropdownMenuLabel>Alternar perfil</DropdownMenuLabel>
-              <p className="px-2 pb-2 text-xs text-muted-foreground">
-                Simule como cada função enxerga a operação.
-              </p>
+              <DropdownMenuLabel>Minha conta</DropdownMenuLabel>
+              <div className="px-2 pb-2">
+                <p className="truncate text-sm font-semibold text-foreground">
+                  {user?.name ?? 'Usuário'}
+                </p>
+                <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
+                <p className="mt-1 inline-flex items-center rounded-full bg-primary/15 px-2 py-0.5 text-[0.6875rem] font-semibold text-primary-foreground">
+                  {ROLE_LABEL[profile]}
+                </p>
+                {profile !== authRole && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Papel real do login: {ROLE_LABEL[authRole]}
+                  </p>
+                )}
+              </div>
               <DropdownMenuSeparator />
-              {profiles.map((item) => (
+              <DropdownMenuLabel className="text-xs text-muted-foreground">
+                Modo demo — ver como cada função
+              </DropdownMenuLabel>
+              {PROFILE_ROLES.map((role) => (
                 <DropdownMenuItem
-                  key={item.profile}
-                  onSelect={() => void changeProfile(item)}
-                  className="items-start gap-3 py-3"
+                  key={role}
+                  onSelect={() => void changeProfile(role)}
+                  className="items-start gap-3 py-2"
                 >
                   <span
                     className={cn(
-                      'mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full',
-                      item.profile === profile
+                      'mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full',
+                      role === profile
                         ? 'bg-primary/20 text-primary-foreground'
                         : 'bg-muted text-muted-foreground',
                     )}
                   >
-                    {item.profile === 'parceiro' ? (
+                    {role === 'parceiro' ? (
                       <ShieldCheck className="size-4" aria-hidden="true" />
-                    ) : item.profile === 'gestor' ? (
-                      <CircleAlert className="size-4" aria-hidden="true" />
+                    ) : role === 'gestor' ? (
+                      <UserRound className="size-4" aria-hidden="true" />
                     ) : (
                       <UserRound className="size-4" aria-hidden="true" />
                     )}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center justify-between gap-2 text-sm font-semibold text-foreground">
-                      {item.profileName}
-                      {item.profile === profile && (
+                      {ROLE_LABEL[role]}
+                      {role === profile && (
                         <Check
                           className="size-4 text-primary-foreground"
-                          aria-label="Perfil ativo"
+                          aria-label="Papel ativo"
                         />
                       )}
-                    </span>
-                    <span className="mt-0.5 block text-xs font-normal leading-relaxed text-muted-foreground">
-                      {item.description}
                     </span>
                   </span>
                 </DropdownMenuItem>
               ))}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={handleLogout} className="gap-2 py-2.5 text-[#C62828]">
+                <LogOut className="size-4" aria-hidden="true" />
+                Sair
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
