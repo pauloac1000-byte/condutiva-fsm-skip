@@ -5,50 +5,73 @@ import {
   type ProfileRole,
   type SimulatedUser,
 } from '@/data/exampleData'
-import { cloneValue, simulateLatency } from '@/services/serviceUtils'
+import { currentAccessContext } from '@/services/accessControl'
+import { setDemoProfileOverride } from '@/services/authService'
+import { cloneValue } from '@/services/serviceUtils'
 
 export type { AccessMatrix, ProfileRole, SimulatedUser }
 export { PROFILE_ROLES }
 
-const PROFILE_STORAGE_KEY = 'condutiva-fsm-profile'
-
-function isProfileRole(value: string | null): value is ProfileRole {
-  return value !== null && PROFILE_ROLES.some((role) => role === value)
+/**
+ * Camada de sessão do app. O papel efetivo vem da sessão autenticada
+ * (accessControl → collection `user_profiles` no Skip Cloud); o "modo demo"
+ * troca o papel dentro da sessão sem novo login, apenas para testes.
+ */
+export function currentSessionRole(): ProfileRole {
+  return currentAccessContext().profile
 }
 
 export const sessionService = {
+  /** Sessão autenticada do Skip Cloud (PocketBase authStore). */
+  get authenticated(): boolean {
+    return currentAccessContext().authenticated
+  },
+
   async getSelectedProfile(): Promise<ProfileRole> {
-    await simulateLatency()
-    try {
-      const stored = window.localStorage.getItem(PROFILE_STORAGE_KEY)
-      return isProfileRole(stored) ? stored : 'gestor'
-    } catch {
-      return 'gestor'
-    }
+    return currentSessionRole()
   },
 
   async getUser(profile: ProfileRole): Promise<SimulatedUser> {
-    await simulateLatency()
-    return cloneValue(exampleData.users[profile])
-  },
-
-  async selectProfile(profile: ProfileRole): Promise<SimulatedUser> {
-    await simulateLatency()
-    try {
-      window.localStorage.setItem(PROFILE_STORAGE_KEY, profile)
-    } catch {
-      // A sessão simulada continua funcional mesmo sem armazenamento local.
+    if (profile === currentSessionRole()) {
+      const context = currentAccessContext()
+      const base = exampleData.users[profile]
+      return cloneValue({
+        ...base,
+        id: context.userId,
+        name: context.userName,
+        initials: initialsOf(context.userName),
+        email: context.userEmail ?? base.email,
+        technicianId: context.technicianId,
+      })
     }
+    // Papel de demo ainda não em vigor: dados de exemplo do papel.
     return cloneValue(exampleData.users[profile])
   },
 
   async getAccess(profile: ProfileRole): Promise<AccessMatrix> {
-    await simulateLatency()
     return cloneValue(exampleData.access[profile])
   },
 
+  /** Troca o papel em modo demo (override local da sessão autenticada). */
+  async selectProfile(profile: ProfileRole): Promise<SimulatedUser> {
+    const authRole = currentAccessContext().authRole
+    setDemoProfileOverride(profile === authRole ? null : profile)
+    return this.getUser(currentSessionRole())
+  },
+
   async listProfiles(): Promise<SimulatedUser[]> {
-    await simulateLatency()
     return cloneValue(PROFILE_ROLES.map((role) => exampleData.users[role]))
   },
+
+  async logout(): Promise<void> {
+    setDemoProfileOverride(null)
+    currentAccessContext().logout?.()
+  },
+}
+
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/)
+  const first = parts[0]?.charAt(0) ?? ''
+  const last = parts.length > 1 ? (parts[parts.length - 1]?.charAt(0) ?? '') : ''
+  return `${first}${last}`.toUpperCase() || 'U'
 }

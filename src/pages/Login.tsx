@@ -1,0 +1,217 @@
+import { useState, type FormEvent } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { Eye, EyeOff, KeyRound, Loader2, LogIn, Mail } from 'lucide-react'
+
+import logo from '@/assets/logo-condutiva-fsm-d909b.png'
+import { useProfile } from '@/contexts/ProfileContext'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { cn } from '@/lib/utils'
+
+/**
+ * Tela de login do Condutiva FSM (Skip Cloud, e-mail + senha).
+ * Entrar destrava o app inteiro — nada de seletor de perfil simulado.
+ */
+export function Login() {
+  const { login, requestPasswordReset } = useProfile()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const from = (location.state as { from?: string } | null)?.from ?? '/'
+
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState<'login' | 'reset' | null>(null)
+  const [resetSent, setResetSent] = useState(false)
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault()
+    setError('')
+    setBusy('login')
+    try {
+      await login(email.trim(), password)
+      navigate(from, { replace: true })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível entrar.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function handleReset() {
+    if (!email.trim()) {
+      setError('Informe seu e-mail para receber as instruções.')
+      return
+    }
+    setError('')
+    setBusy('reset')
+    try {
+      await requestPasswordReset(email.trim())
+      setResetSent(true)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível enviar o e-mail.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <div className="flex min-h-dvh flex-col items-center justify-center bg-[#F5F7EF] px-4 py-10">
+      <div className="w-full max-w-sm">
+        <div className="mb-8 flex flex-col items-center text-center">
+          <img
+            src={logo}
+            alt="Condutiva tecnologia — Serviços FSM"
+            width={280}
+            height={160}
+            className="h-auto w-auto max-h-28 object-contain"
+            fetchPriority="high"
+          />
+          <h1 className="mt-6 text-xl font-semibold text-[#111311]">Acesse sua conta</h1>
+          <p className="mt-1 text-sm text-[#6B6B6B]">
+            Entre com o e-mail e a senha do Condutiva FSM.
+          </p>
+        </div>
+
+        <form
+          onSubmit={handleSubmit}
+          className="rounded-2xl border border-[#DFE3D4] bg-white p-6 shadow-sm"
+          noValidate
+        >
+          {resetSent ? (
+            <div className="space-y-4 text-center" role="status">
+              <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-[#B9D232]/15">
+                <Mail className="size-6 text-[#4D7C0F]" aria-hidden="true" />
+              </div>
+              <div>
+                <p className="font-semibold text-[#111311]">Verifique seu e-mail</p>
+                <p className="mt-1 text-sm text-[#6B6B6B]">
+                  Enviaremos as instruções de redefinição para{' '}
+                  <span className="font-medium text-[#111311]">{email.trim()}</span> se ele estiver
+                  cadastrado.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                onClick={() => setResetSent(false)}
+              >
+                Voltar ao login
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="login-email">E-mail</Label>
+                <Input
+                  id="login-email"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="voce@empresa.com.br"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="login-password">Senha</Label>
+                  <button
+                    type="button"
+                    onClick={handleReset}
+                    disabled={busy !== null}
+                    className="text-xs font-medium text-[#4D7C0F] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4D7C0F] focus-visible:ring-offset-2 focus-visible:ring-offset-white rounded"
+                  >
+                    Esqueci minha senha
+                  </button>
+                </div>
+                <div className="relative">
+                  <Input
+                    id="login-password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    placeholder="Sua senha"
+                    className="pr-10"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                    className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded text-[#6B6B6B] hover:text-[#111311] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4D7C0F]"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="size-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="size-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {error ? (
+                <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+                  {error}
+                </p>
+              ) : null}
+
+              <Button type="submit" disabled={busy !== null} className="w-full gap-2">
+                {busy === 'login' ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                    Entrando…
+                  </>
+                ) : (
+                  <>
+                    <LogIn className="size-4" aria-hidden="true" />
+                    Entrar
+                  </>
+                )}
+              </Button>
+            </div>
+          )}
+        </form>
+
+        <div className="mt-6 rounded-2xl border border-[#DFE3D4] bg-white/70 p-4 text-xs text-[#6B6B6B]">
+          <p className="flex items-center gap-2 font-semibold text-[#111311]">
+            <KeyRound className="size-3.5" aria-hidden="true" />
+            Contas de demonstração
+          </p>
+          <ul className="mt-2 space-y-1">
+            {DEMO_ACCOUNTS.map((account) => (
+              <li key={account.email} className="flex items-center justify-between gap-2">
+                <span className="font-medium text-[#111311]">{account.role}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmail(account.email)
+                    setPassword(account.password)
+                  }}
+                  className={cn('truncate hover:underline focus-visible:outline-none')}
+                  aria-label={`Preencher credenciais de ${account.role}`}
+                >
+                  {account.email}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2">Senha padrão das contas de demonstração: Condutiva@2026</p>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+const DEMO_ACCOUNTS = [
+  { email: 'gestor@condutiva.com.br', password: 'Condutiva@2026', role: 'Gestor' },
+  { email: 'lider@condutiva.com.br', password: 'Condutiva@2026', role: 'Líder Técnico' },
+  { email: 'comercial@condutiva.com.br', password: 'Condutiva@2026', role: 'Comercial' },
+  { email: 'carlos@condutiva.com.br', password: 'Condutiva@2026', role: 'Técnico' },
+  { email: 'bruno@eletropar.com.br', password: 'Condutiva@2026', role: 'Parceiro Externo' },
+]

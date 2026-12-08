@@ -4,12 +4,23 @@ import {
   type ProfileRole,
   type SimulatedUser,
 } from '@/data/exampleData'
+import pb from '@/lib/pocketbase/client'
+import {
+  DEMO_MODE_STORAGE_KEY,
+  demoProfileOverride,
+  loadAuthProfile,
+  type AuthProfile,
+} from '@/services/authService'
 import { cloneValue } from '@/services/serviceUtils'
 
 /**
  * Controle de acesso por perfil na camada de serviços.
  * Todas as consultas e mutações passam por aqui: o serviço devolve/aceita
- * somente o que o perfil simulado atual pode ver ou fazer.
+ * somente o que o perfil da SESSÃO AUTENTICADA pode ver ou fazer.
+ *
+ * O papel real vem da collection `user_profiles` (usuário autenticado → papel
+ * e vínculo com o cadastro de pessoas). O override de demo troca o papel sem
+ * novo login, apenas para facilitar os testes dos demais perfis.
  */
 
 export class PermissionDeniedError extends Error {
@@ -24,54 +35,135 @@ export interface AccessContext {
   access: AccessMatrix
   technicianId?: string
   userName: string
+  userEmail?: string
   userId: string
+  /** Papel real do login (sem override demo). */
+  authRole: ProfileRole
+  authenticated: boolean
+  /** Limpa a sessão autenticada (usado pelo botão Sair). */
+  logout?: () => void
 }
 
-function userFor(profile: ProfileRole): SimulatedUser {
-  return exampleData.users[profile]
+const PROFILE_STORAGE_KEY = DEMO_MODE_STORAGE_KEY
+
+function cachedAuth(): AuthProfile | null {
+  const value = (globalThis as { __condutivaAuthProfile?: AuthProfile | null })
+    .__condutivaAuthProfile
+  return value ?? null
 }
 
-/** Perfil atual da sessão simulada (mesma chave usada pelo sessionService). */
-export function currentProfile(): ProfileRole {
-  try {
-    const stored = window.localStorage.getItem('condutiva-fsm-profile')
-    if (
-      stored === 'gestor' ||
-      stored === 'lider' ||
-      stored === 'comercial' ||
-      stored === 'tecnico' ||
-      stored === 'parceiro'
-    ) {
-      return stored
-    }
-  } catch {
-    // Sem armazenamento local: assume o perfil padrão.
+function storeAuth(auth: AuthProfile | null): void {
+  ;(globalThis as { __condutivaAuthProfile?: AuthProfile | null }).__condutivaAuthProfile = auth
+}
+
+function accessFor(profile: ProfileRole): AccessMatrix {
+  return cloneValue(exampleData.access[profile])
+}
+
+function userFor(profile: ProfileRole, auth: AuthProfile): SimulatedUser {
+  const base = exampleData.users[profile]
+  const record = pb.authStore.record
+  const name = (record?.name as string | undefined)?.trim() || base.name
+  const initials =
+    name
+      .trim()
+      .split(/\s+/)
+      .map((part) => part.charAt(0))
+      .slice(0, 2)
+      .join('')
+      .toUpperCase() || base.initials
+  return {
+    ...base,
+    id: record?.id ?? base.id,
+    name,
+    initials,
+    email: (record?.email as string | undefined) ?? base.email,
+    // Vínculo com o cadastro de pessoas: banco (personId) tem precedência
+    // sobre o mapeamento demo do papel.
+    technicianId: auth.personId || base.technicianId,
   }
-  return 'gestor'
 }
 
-/** Monta o contexto de acesso a partir do perfil atual (simulado). */
+function contextFor(profile: ProfileRole, auth: AuthProfile | null): AccessContext {
+  const resolvedAuth = auth ?? {
+    role: profile,
+    personId: exampleData.users[profile].technicianId,
+  }
+  const user = userFor(profile, resolvedAuth)
+  return {
+    profile,
+    access: accessFor(profile),
+    technicianId: user.technicianId,
+    userName: user.name,
+    userEmail: user.email,
+    userId: user.id,
+    authRole: resolvedAuth.role,
+    authenticated: Boolean(pb.authStore.isValid),
+    logout: () => pb.authStore.clear(),
+  }
+}
+
+/**
+ * Papel efetivo da sessão autenticada: override demo quando existe e o login
+ * está válido, senão o papel do banco. Enquanto a sessão carrega (auth ainda
+ * não resolvido) usa o papel persistido, para as telas não piscarem.
+ */
+export function currentProfile(): ProfileRole {
+  const override = demoProfileOverride()
+  if (override && pb.authStore.isValid) return override
+  return cachedAuth()?.role ?? 'gestor'
+}
+
+/** Contexto de acesso do usuário autenticado (papel + vínculo do banco). */
 export function currentAccessContext(): AccessContext {
   const profile = currentProfile()
-  const user = userFor(profile)
-  return {
-    profile,
-    access: cloneValue(exampleData.access[profile]),
-    technicianId: user.technicianId,
-    userName: user.name,
-    userId: user.id,
+  return contextFor(profile, cachedAuth())
+}
+
+/** Contexto a partir de um papel explícito (usado pelo dashboardService). */
+export function accessContextFor(profile: ProfileRole): AccessContext {
+  return contextFor(profile, cachedAuth())
+}
+
+/** Carrega a sessão ao abrir o app já logado (token válido → papel do banco). */
+export async function restoreSession(): Promise<AccessContext> {
+  if (!pb.authStore.isValid) {
+    storeAuth(null)
+    try {
+      window.localStorage.removeItem(PROFILE_STORAGE_KEY)
+    } catch {
+      // Sem armazenamento local.
+    }
+    return currentAccessContext()
+  }
+  const auth = await loadAuthProfile()
+  storeAuth(auth)
+  // Override demo inválido: papel de demo que não combina com nada real.
+  if (demoProfileOverride() && demoProfileOverride() === auth.role) {
+    try {
+      window.localStorage.removeItem(PROFILE_STORAGE_KEY)
+    } catch {
+      // Sem armazenamento local.
+    }
+  }
+  return currentAccessContext()
+}
+
+/** Limpa o papel de demo (volta ao papel real do login). */
+export function clearDemoOverride(): void {
+  try {
+    window.localStorage.removeItem(PROFILE_STORAGE_KEY)
+  } catch {
+    // Sem armazenamento local.
   }
 }
 
-/** Contexto a partir de um perfil explícito (usado pelo dashboardService). */
-export function accessContextFor(profile: ProfileRole): AccessContext {
-  const user = userFor(profile)
-  return {
-    profile,
-    access: cloneValue(exampleData.access[profile]),
-    technicianId: user.technicianId,
-    userName: user.name,
-    userId: user.id,
+/** Aplica o papel de demo na sessão atual (só enquanto logado). */
+export function applyDemoOverride(profile: ProfileRole): void {
+  try {
+    window.localStorage.setItem(PROFILE_STORAGE_KEY, profile)
+  } catch {
+    // Sem armazenamento local.
   }
 }
 
@@ -100,103 +192,41 @@ export function canViewOrder(
   }
 }
 
-/** O perfil pode executar a mutação na ordem? Recusa com erro quando não pode. */
-export function requireOrderMutation(
-  context: AccessContext,
-  order: { id: string; technicianId?: string; history?: Array<{ event: string; author: string }> },
-  action: string,
-): void {
-  switch (context.profile) {
-    case 'gestor':
-      return
-    case 'lider':
-      // Líder Técnico atribui, reagenda e acompanha as OS da equipe e parceiros.
-      return
-    case 'comercial':
-      if (!isOrderOpenedByCommercial(order, context.userName)) {
-        throw new PermissionDeniedError(`Seu perfil só pode ${action} ordens abertas por você.`)
-      }
-      return
-    case 'tecnico':
-    case 'parceiro':
-      if (order.technicianId !== context.technicianId) {
-        throw new PermissionDeniedError(`Seu perfil só pode ${action} ordens atribuídas a você.`)
-      }
-      return
-    default:
-      throw new PermissionDeniedError('Perfil sem permissão para esta ação.')
-  }
-}
-
-/** Valida uma permissão da matriz de acesso (ex.: canChangePriority). */
-export function requirePermission(
-  context: AccessContext,
-  check: keyof AccessMatrix,
-  action: string,
-): void {
-  if (!context.access[check]) {
-    throw new PermissionDeniedError(`Seu perfil não tem permissão para ${action}.`)
-  }
-}
-
-/**
- * Remove os campos financeiros quando o perfil não tem acesso: valor da
- * OS/proposta, horas previstas, deslocamento previsto e o valor dos itens
- * adicionais. O escopo contratado continua visível para quem executa.
- */
-export function stripFinancial<
-  T extends {
-    value?: number
-    plannedHours?: number
-    plannedTravelHours?: number
-    additionalItems?: Array<{ value?: number }>
-  },
->(order: T, context: AccessContext): T {
-  if (context.access.financial) return order
-  const stripped = {
-    ...order,
-    value: undefined,
-    plannedHours: undefined,
-    plannedTravelHours: undefined,
-  }
-  if (stripped.additionalItems) {
-    stripped.additionalItems = stripped.additionalItems.map((item) => ({
-      ...item,
-      value: undefined,
-    }))
-  }
-  return stripped as T
-}
-
-/**
- * O Comercial acompanha apenas as ordens criadas a partir das propostas dele.
- * Na base simulada, a abertura é registrada no histórico da ordem
- * ("foi aberta", autor = nome do comercial).
- */
 function isOrderOpenedByCommercial(
   order: { history?: Array<{ event: string; author: string }> },
   userName: string,
 ): boolean {
-  if (!order.history) return false
-  const firstNames = userName
-    .split(' ')
-    .map((part) => part.split(' ')[0])
-    .filter(Boolean)
-  return order.history.some(
-    (entry) => entry.event.startsWith('foi aberta') && matchesAuthor(entry.author, firstNames),
+  return Boolean(
+    order.history?.some((entry) => entry.event === 'created' && entry.author === userName),
   )
 }
 
-function matchesAuthor(author: string, names: string[]): boolean {
-  const normalized = author
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-  return names.some((name) => {
-    const candidate = name
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-    return normalized.startsWith(candidate) || normalized.includes(candidate)
-  })
+/** Exige uma permissão do papel atual; lança quando não tem. */
+export function requirePermission(
+  context: AccessContext,
+  permission: keyof AccessMatrix,
+  message: string,
+): void {
+  if (!context.access[permission]) throw new PermissionDeniedError(message)
+}
+
+/** Exige permissão para mutar uma ordem visível ao perfil. */
+export function requireOrderMutation(
+  context: AccessContext,
+  order: { technicianId?: string; history?: Array<{ event: string; author: string }> },
+  message: string,
+): void {
+  if (!canViewOrder(context, order)) throw new PermissionDeniedError(message)
+}
+
+/** Oculta campos financeiros para perfis sem permissão. */
+export function stripFinancial<T extends Record<string, unknown>>(
+  context: AccessContext,
+  value: T,
+  keys: Array<keyof T>,
+): T {
+  if (context.access.financial) return value
+  const copy = cloneValue(value)
+  for (const key of keys) delete copy[key]
+  return copy
 }

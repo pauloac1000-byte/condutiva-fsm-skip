@@ -1,132 +1,98 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 
-import logo from '@/assets/logo-condutiva-fsm-d909b.png'
-import Layout from '@/components/Layout'
-import { ProfileProvider } from '@/contexts/ProfileContext'
-import ClientsPage from '@/pages/Clients'
-import Index from '@/pages/Index'
-import NewOrder from '@/pages/NewOrder'
+import { AppHeader } from '@/components/AppHeader'
+import { Layout } from '@/components/Layout'
+import { Sidebar } from '@/components/Sidebar'
+import { Toaster } from '@/components/ui/toaster'
+import { ProfileProvider, useProfile } from '@/contexts/ProfileContext'
+import { agendaService } from '@/services/agendaService'
+import { clientService } from '@/services/clientService'
+import { ensureDemoPartnerNetwork } from '@/services/partnerNetworkService'
+import { ensureDemoReviewOrders } from '@/services/reviewService'
+import { Login } from '@/pages/Login'
+import { NotFound } from '@/pages/NotFound'
+import { Index } from '@/pages/Index'
+import { OrdersPage } from '@/pages/Orders'
+import { ClientsPage } from '@/pages/Clients'
+import { NewOrder } from '@/pages/NewOrder'
+import { ContractsPage } from '@/pages/Contracts'
 import { AssetsPage } from '@/pages/Assets'
 import { AssetDetailPage } from '@/pages/AssetDetail'
-import { ServiceCatalogPage } from '@/pages/ServiceCatalog'
-import ContractsPage from '@/pages/Contracts'
-import OrdersPage from '@/pages/Orders'
-import AgendaPage from '@/pages/AgendaBoard'
 import { InventoryPage } from '@/pages/Inventory'
-import PartnerNetworkPage from '@/pages/PartnerNetworkPage'
+import { AgendaPage } from '@/pages/AgendaBoard'
+import { ServiceCatalogPage } from '@/pages/ServiceCatalog'
+import { PartnerNetworkPage } from '@/pages/PartnerNetworkPage'
+
+function AuthenticatedApp() {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+
+  return (
+    <BrowserRouter>
+      <Layout>
+        <Sidebar mobileOpen={mobileMenuOpen} onMobileClose={() => setMobileMenuOpen(false)} />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <AppHeader onMenuClick={() => setMobileMenuOpen(true)} />
+          <main className="flex-1 p-4 md:p-6">
+            <Routes>
+              <Route path="/" element={<Index />} />
+              <Route path="/ordens" element={<OrdersPage />} />
+              <Route path="/ordens/nova" element={<NewOrder />} />
+              <Route path="/clientes" element={<ClientsPage />} />
+              <Route path="/clientes/novo" element={<ClientsPage />} />
+              <Route path="/contratos" element={<ContractsPage />} />
+              <Route path="/ativos" element={<AssetsPage />} />
+              <Route path="/ativos/:id" element={<AssetDetailPage />} />
+              <Route path="/estoque" element={<InventoryPage />} />
+              <Route path="/agenda" element={<AgendaPage />} />
+              <Route path="/catalogo-servicos" element={<ServiceCatalogPage />} />
+              <Route path="/rede-parceiros" element={<PartnerNetworkPage />} />
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </main>
+        </div>
+      </Layout>
+      <Toaster />
+    </BrowserRouter>
+  )
+}
+
+function AppRoutes() {
+  const { authenticated, loading } = useProfile()
+
+  if (loading) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-[#F5F7EF]" role="status">
+        <span className="sr-only">Carregando sua sessão…</span>
+        <div className="size-8 animate-spin rounded-full border-2 border-[#B9D232] border-t-transparent" />
+      </div>
+    )
+  }
+
+  if (!authenticated) {
+    return (
+      <BrowserRouter>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Routes>
+      </BrowserRouter>
+    )
+  }
+
+  return <AuthenticatedApp />
+}
 
 export default function App() {
-  const [dataVersion, setDataVersion] = useState(0)
-  const refreshData = useCallback(() => setDataVersion((version) => version + 1), [])
-
-  useEffect(() => {
-    document.documentElement.lang = 'pt-BR'
-    let icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
-    if (!icon) {
-      icon = document.createElement('link')
-      icon.rel = 'icon'
-      document.head.append(icon)
-    }
-    icon.type = 'image/png'
-    icon.href = logo
-  }, [])
+  // Inicializações de dados de demonstração (mesmas de antes, fora do login).
+  agendaService.seedDemoData()
+  clientService.seedDemoClients()
+  ensureDemoPartnerNetwork()
+  ensureDemoReviewOrders()
 
   return (
     <ProfileProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route
-            path="/"
-            element={
-              <Layout alertsVersion={dataVersion} onAlertsChanged={refreshData}>
-                <Index dataVersion={dataVersion} onDataChanged={refreshData} />
-              </Layout>
-            }
-          />
-          <Route
-            path="/clientes"
-            element={
-              <Layout alertsVersion={dataVersion} onAlertsChanged={refreshData}>
-                <ClientsPage onDataChanged={refreshData} />
-              </Layout>
-            }
-          />
-          <Route
-            path="/ativos"
-            element={
-              <Layout alertsVersion={dataVersion} onAlertsChanged={refreshData}>
-                <AssetsPage />
-              </Layout>
-            }
-          />
-          <Route
-            path="/ativos/:id"
-            element={
-              <Layout alertsVersion={dataVersion} onAlertsChanged={refreshData}>
-                <AssetDetailPage />
-              </Layout>
-            }
-          />
-          <Route
-            path="/contratos"
-            element={
-              <Layout alertsVersion={dataVersion} onAlertsChanged={refreshData}>
-                <ContractsPage dataVersion={dataVersion} />
-              </Layout>
-            }
-          />
-          <Route
-            path="/servicos"
-            element={
-              <Layout alertsVersion={dataVersion} onAlertsChanged={refreshData}>
-                <ServiceCatalogPage />
-              </Layout>
-            }
-          />
-          <Route
-            path="/ordens/nova"
-            element={
-              <Layout alertsVersion={dataVersion} onAlertsChanged={refreshData}>
-                <NewOrder />
-              </Layout>
-            }
-          />
-          <Route
-            path="/os"
-            element={
-              <Layout alertsVersion={dataVersion} onAlertsChanged={refreshData}>
-                <OrdersPage />
-              </Layout>
-            }
-          />
-          <Route
-            path="/agenda"
-            element={
-              <Layout alertsVersion={dataVersion} onAlertsChanged={refreshData}>
-                <AgendaPage />
-              </Layout>
-            }
-          />
-          <Route
-            path="/estoque"
-            element={
-              <Layout alertsVersion={dataVersion} onAlertsChanged={refreshData}>
-                <InventoryPage />
-              </Layout>
-            }
-          />
-          <Route
-            path="/rede-parceiros"
-            element={
-              <Layout alertsVersion={dataVersion} onAlertsChanged={refreshData}>
-                <PartnerNetworkPage />
-              </Layout>
-            }
-          />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </BrowserRouter>
+      <AppRoutes />
     </ProfileProvider>
   )
 }
