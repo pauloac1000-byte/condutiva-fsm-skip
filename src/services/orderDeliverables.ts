@@ -25,6 +25,7 @@ import {
   type AccessContext,
 } from '@/services/accessControl'
 import { ValidationError } from '@/services/clientService'
+import { consumePartsForOrder } from '@/services/inventoryService'
 import { cloneValue, simulateLatency } from '@/services/serviceUtils'
 
 export type { DeliverableItemStatus, DeliverableItemState, UsedPartItem }
@@ -284,6 +285,19 @@ export const orderDeliverablesService = {
         ...part,
         id: part.id || `${orderId}-P${index + 1}-${Date.now()}`,
       }))
+      // Baixa automática no estoque (bastidores): peças reconhecidas saem do
+      // veículo do técnico da OS (ou do almoxarifado Paulínia, sem técnico).
+      // Nunca lança — falha de estoque não pode travar o registro da execução.
+      try {
+        await consumePartsForOrder({
+          orderId,
+          technicianId: order.technicianId,
+          parts: order.partsUsed,
+          author: context.userName,
+        })
+      } catch {
+        // Estoque indisponível: o registro de peças segue válido.
+      }
     }
     appendHistory(
       order,
