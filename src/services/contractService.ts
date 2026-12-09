@@ -4,11 +4,11 @@ import {
   currentAccessContext,
   type AccessContext,
 } from '@/services/accessControl'
-import { ValidationError, clientService } from '@/services/clientService'
-import { cloneValue, simulateLatency, todayKey } from '@/services/serviceUtils'
+import { ValidationError, clientService, type Client, type Plant } from '@/services/clientService'
+import { cloneValue, todayKey } from '@/services/serviceUtils'
+import { RemoteCollection, type PbRecord } from '@/services/remoteStore'
 import {
   MODALITY_OPTIONS,
-  exampleData,
   type Contract,
   type ContractSla,
   type Priority,
@@ -57,10 +57,69 @@ const CONTRACT_WRITE_PROFILES: AccessContext['profile'][] = ['gestor', 'comercia
 /** Perfis que podem consultar contratos (técnico/parceiro não veem). */
 const CONTRACT_READ_PROFILES: AccessContext['profile'][] = ['gestor', 'comercial', 'lider']
 
-/** Armazenamento em memória, semeado dos dados de exemplo. */
-const store: { contracts: Contract[] } = {
-  contracts: cloneValue(exampleData.contracts),
+/* ------------------------------------------------------------------ */
+/* Coleção remota `contratos` (PocketBase) com cache local             */
+/* ------------------------------------------------------------------ */
+
+type ContractRecord = {
+  id: string
+  inicia_em?: string
+  termina_em?: string
+  valor_mensal?: number
+  visitas_preventivas_ano?: number
+  sla?: unknown
+  cliente?: string
+  plantas?: unknown
+  created?: string
 }
+
+function jsonValue<T>(value: unknown, fallback: T): T {
+  if (value === null || value === undefined || value === '') return fallback
+  if (typeof value === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(value)
+      return (parsed ?? fallback) as T
+    } catch {
+      return fallback
+    }
+  }
+  return value as T
+}
+
+const dateOnly = (value?: string): string => (value ?? '').slice(0, 10)
+
+function contractFromRecord(record: ContractRecord): Contract {
+  return {
+    id: record.id,
+    clientId: record.cliente ?? '',
+    plantIds: jsonValue<string[]>(record.plantas, []),
+    startsAt: dateOnly(record.inicia_em),
+    endsAt: dateOnly(record.termina_em),
+    monthlyValue: record.valor_mensal ?? 0,
+    preventiveVisitsPerYear: record.visitas_preventivas_ano ?? 0,
+    sla: jsonValue<ContractSla[]>(record.sla, []),
+    createdAt: dateOnly(record.created) || todayKey(),
+  }
+}
+
+function contractToRecord(contract: Contract): Record<string, unknown> {
+  return {
+    inicia_em: contract.startsAt,
+    termina_em: contract.endsAt,
+    valor_mensal: contract.monthlyValue,
+    visitas_preventivas_ano: contract.preventiveVisitsPerYear,
+    sla: contract.sla,
+    cliente: contract.clientId,
+    plantas: contract.plantIds,
+  }
+}
+
+const contractsRemote = new RemoteCollection<Contract>(
+  'contratos',
+  contractFromRecord,
+  contractToRecord,
+  'condutiva-remote-contratos',
+)
 
 function requireRead(context: AccessContext): void {
   if (!CONTRACT_READ_PROFILES.includes(context.profile)) {
@@ -158,24 +217,25 @@ function validate(input: ContractInput): void {
   }
 }
 
-function nextId(): string {
-  const numericIds = store.contracts
-    .map((contract) => Number(contract.id.replace(/\D/g, '')))
-    .filter((value) => Number.isFinite(value))
-  const next = (numericIds.length > 0 ? Math.max(...numericIds) : 0) + 1
-  return `ctr-${String(next).padStart(2, '0')}`
-}
-
-function toView(contract: Contract): ContractView {
-  const client = clientService.findById(contract.clientId)
-  const plants = clientService.plantsByClient(contract.clientId)
-  const today = todayKey()
+/** Nome do cliente + nomes das plantas para a exibição (tolerante a cache vazio). */
+function displayNames(contract: Contract): { clientName: string; plantNames: string[] } {
+  const client: Client | undefined = clientService.findById(contract.clientId)
+  const plants: Plant[] = clientService.allPlants()
   return {
-    ...cloneValue(contract),
     clientName: client?.name ?? 'Cliente removido',
     plantNames: contract.plantIds
       .map((plantId) => plants.find((plant) => plant.id === plantId)?.name ?? 'Planta removida')
       .filter(Boolean),
+  }
+}
+
+function toView(contract: Contract): ContractView {
+  const { clientName, plantNames } = displayNames(contract)
+  const today = todayKey()
+  return {
+    ...cloneValue(contract),
+    clientName,
+    plantNames,
     active: contract.startsAt <= today && contract.endsAt >= today,
   }
 }
@@ -195,6 +255,29 @@ function currentMonthKey(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 }
 
+/** Ordens de serviço visíveis, lidas do cache do orderService (evita ciclo de import). */
+function visibleOrders(context: AccessContext): Array<{
+  modality?: string
+  openedAt?: string
+}> {
+  const cache: PbRecord[] = []
+  try {
+    // Import preguiçoso: orderService importa este módulo para o tipo Contract.
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const cached = window.localStorage.getItem('condutiva-remote-ordens')
+    if (cached) {
+      const parsed: unknown = JSON.parse(cached)
+      if (Array.isArray(parsed)) cache.push(...(parsed as PbRecord[]))
+    }
+  } catch {
+    // Sem cache: contagem fica em zero até a próxima carga de OS.
+  }
+  return cache.filter((order) => canViewOrder(context, order as never)) as Array<{
+    modality?: string
+    openedAt?: string
+  }>
+}
+
 export const contractService = {
   /**
    * Conta quantas OS de cada uma das 8 modalidades foram abertas no mês
@@ -202,31 +285,34 @@ export const contractService = {
    * (mesma regra de visibilidade da listagem de OS).
    */
   async modalityCountsThisMonth(): Promise<ModalityCount[]> {
-    await simulateLatency()
     const context = currentAccessContext()
     requireRead(context)
     const monthKey = currentMonthKey()
+    const orders = visibleOrders(context)
     return MODALITY_OPTIONS.map((modality) => ({
       modality,
-      count: exampleData.orders.filter(
+      count: orders.filter(
         (order) =>
           order.modality === modality &&
           typeof order.openedAt === 'string' &&
-          order.openedAt.startsWith(monthKey) &&
-          canViewOrder(context, order),
+          order.openedAt.startsWith(monthKey),
       ).length,
     }))
   },
 
   /** Lista os contratos visíveis ao perfil atual, ordenados por cliente. */
   async list(): Promise<ContractView[]> {
-    await simulateLatency()
+    await contractsRemote.ensureHydrated()
+    if (!contractsRemote.loaded) {
+      throw new ContractValidationError(
+        'Não foi possível carregar os contratos. Verifique sua conexão e tente novamente.',
+      )
+    }
     const context = currentAccessContext()
     requireRead(context)
-    const sorted = [...store.contracts].sort((a, b) =>
-      toView(a).clientName.localeCompare(toView(b).clientName, 'pt-BR'),
-    )
-    return sorted.map((contract) => toView(contract))
+    return [...contractsRemote.peek()]
+      .sort((a, b) => toView(a).clientName.localeCompare(toView(b).clientName, 'pt-BR'))
+      .map((contract) => toView(contract))
   },
 
   /** Contratos ativos de um cliente (usado pela Nova OS e por exibições de OS). */
@@ -235,38 +321,42 @@ export const contractService = {
     requireRead(context)
     const today = todayKey()
     return cloneValue(
-      store.contracts.filter(
-        (contract) =>
-          contract.clientId === clientId && contract.startsAt <= today && contract.endsAt >= today,
-      ),
+      contractsRemote
+        .peek()
+        .filter(
+          (contract) =>
+            contract.clientId === clientId &&
+            contract.startsAt <= today &&
+            contract.endsAt >= today,
+        ),
     )
   },
 
   /** Busca um contrato (gestor/comercial/líder). */
   async get(id: string): Promise<ContractView> {
-    await simulateLatency()
+    await contractsRemote.ensureHydrated()
     const context = currentAccessContext()
     requireRead(context)
-    const contract = store.contracts.find((entry) => entry.id === id)
+    const contract = contractsRemote.find((entry) => entry.id === id)
     if (!contract) throw new ContractValidationError('Contrato não encontrado.')
     return toView(contract)
   },
 
   /** Busca síncrona para exibições de OS: SLA do contrato vinculado. */
   getByIdSync(id: string): Contract | undefined {
-    const contract = store.contracts.find((entry) => entry.id === id)
+    const contract = contractsRemote.find((entry) => entry.id === id)
     return contract ? cloneValue(contract) : undefined
   },
 
   /** Cria um contrato (gestor ou comercial). */
   async create(input: ContractInput): Promise<ContractView> {
-    await simulateLatency()
     const context = currentAccessContext()
     requireWrite(context)
+    await contractsRemote.ensureHydrated()
     const clean = cloneValue(input)
     validate(clean)
-    const contract: Contract = {
-      id: nextId(),
+    const created = await contractsRemote.create({
+      id: '',
       clientId: clean.clientId,
       plantIds: [...new Set(clean.plantIds)],
       startsAt: clean.startsAt,
@@ -275,37 +365,38 @@ export const contractService = {
       preventiveVisitsPerYear: clean.preventiveVisitsPerYear,
       sla: clean.sla,
       createdAt: todayKey(),
-    }
-    store.contracts.push(contract)
-    return toView(contract)
+    })
+    return toView(created)
   },
 
   /** Atualiza um contrato (gestor ou comercial). */
   async update(id: string, input: ContractInput): Promise<ContractView> {
-    await simulateLatency()
     const context = currentAccessContext()
     requireWrite(context)
-    const contract = store.contracts.find((entry) => entry.id === id)
+    await contractsRemote.ensureHydrated()
+    const contract = contractsRemote.find((entry) => entry.id === id)
     if (!contract) throw new ContractValidationError('Contrato não encontrado.')
     const clean = cloneValue(input)
     validate(clean)
-    contract.clientId = clean.clientId
-    contract.plantIds = [...new Set(clean.plantIds)]
-    contract.startsAt = clean.startsAt
-    contract.endsAt = clean.endsAt
-    contract.monthlyValue = clean.monthlyValue
-    contract.preventiveVisitsPerYear = clean.preventiveVisitsPerYear
-    contract.sla = clean.sla
-    return toView(contract)
+    const updated = await contractsRemote.update(id, {
+      clientId: clean.clientId,
+      plantIds: [...new Set(clean.plantIds)],
+      startsAt: clean.startsAt,
+      endsAt: clean.endsAt,
+      monthlyValue: clean.monthlyValue,
+      preventiveVisitsPerYear: clean.preventiveVisitsPerYear,
+      sla: clean.sla,
+    })
+    return toView(updated)
   },
 
   /** Exclui um contrato (gestor ou comercial). Ordens antigas mantêm o texto do histórico. */
   async remove(id: string): Promise<void> {
-    await simulateLatency()
     const context = currentAccessContext()
     requireWrite(context)
-    const index = store.contracts.findIndex((entry) => entry.id === id)
-    if (index === -1) throw new ContractValidationError('Contrato não encontrado.')
-    store.contracts.splice(index, 1)
+    await contractsRemote.ensureHydrated()
+    const contract = contractsRemote.find((entry) => entry.id === id)
+    if (!contract) throw new ContractValidationError('Contrato não encontrado.')
+    await contractsRemote.remove(id)
   },
 }

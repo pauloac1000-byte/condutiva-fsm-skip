@@ -49,7 +49,7 @@ export function toRemoteError(error: unknown, fallback: string): RemoteDataError
   return new RemoteDataError(fallback)
 }
 
-type PbRecord = Record<string, unknown> & { id: string }
+export type PbRecord = Record<string, unknown> & { id: string }
 
 /**
  * Coleção remota com cache local: hydrate() busca do PocketBase; peek/find/
@@ -176,6 +176,18 @@ export class RemoteCollection<T> {
     this.persist()
     this.listeners.forEach((listener) => listener())
     return cloneValue(mapped)
+  }
+
+  /** Exclui o registro no PocketBase e o retira do cache. */
+  async remove(id: string): Promise<void> {
+    try {
+      await pb.collection(this.collection).delete(id, { requestKey: null })
+    } catch (error) {
+      throw toRemoteError(error, 'Falha ao excluir o registro no servidor.')
+    }
+    this.cache = this.cache.filter((item) => (item as { id: string }).id !== id)
+    this.persist()
+    this.listeners.forEach((listener) => listener())
   }
 
   /** Assina mudanças do cache (recarrega telas sem trocar de rota). */
