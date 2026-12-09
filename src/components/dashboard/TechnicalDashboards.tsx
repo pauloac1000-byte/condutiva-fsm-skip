@@ -94,7 +94,7 @@ export function LeaderDashboard({
                     <Button
                       type="button"
                       size="sm"
-                      onClick={() => navigate(`/os?order=${order.id}`)}
+                      onClick={() => navigate(`/ordens?order=${order.id}`)}
                     >
                       <ClipboardList className="mr-1.5 size-4" aria-hidden="true" />
                       Abrir conferência

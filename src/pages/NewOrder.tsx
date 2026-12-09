@@ -213,7 +213,7 @@ export default function NewOrder() {
       toast({
         title: `Ordem ${order.id} criada com os dados do cliente aprovados.`,
       })
-      navigate('/os')
+      navigate('/ordens')
     } catch (error) {
       toast({
         title:
@@ -229,7 +229,7 @@ export default function NewOrder() {
     <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-8 md:px-6">
       <div className="space-y-1">
         <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground">
-          <Link to="/os">
+          <Link to="/ordens">
             <ArrowLeft className="size-4" aria-hidden="true" />
             Voltar para as ordens
           </Link>

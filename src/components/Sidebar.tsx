@@ -39,10 +39,10 @@ const navItems: Array<{
   profiles?: ProfileRole[]
 }> = [
   { label: 'Painel', icon: LayoutDashboard, active: true },
-  { label: 'Ordens de Serviço', icon: ClipboardList, href: '/os' },
+  { label: 'Ordens de Serviço', icon: ClipboardList, href: '/ordens' },
   { label: 'Clientes', icon: UsersRound, href: '/clientes' },
   { label: 'Ativos', icon: Package, href: '/ativos' },
-  { label: 'Serviços', icon: Wrench, href: '/servicos' },
+  { label: 'Serviços', icon: Wrench, href: '/catalogo-servicos' },
   { label: 'Contratos', icon: FileCheck2, href: '/contratos' },
   { label: 'Agenda', icon: CalendarDays, href: '/agenda' },
   {

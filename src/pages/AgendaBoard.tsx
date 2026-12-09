@@ -462,7 +462,7 @@ export default function AgendaPage() {
       {scheduled.length === 0 && pending.length === 0 && (
         <p className="text-sm text-muted-foreground">
           Nenhuma ordem de serviço disponível para o seu perfil.{' '}
-          <Link to="/os" className="underline">
+          <Link to="/ordens" className="underline">
             Ver ordens de serviço
           </Link>
         </p>
