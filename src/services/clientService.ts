@@ -1,6 +1,7 @@
-import { exampleData, type Client, type Plant, type ServiceType } from '@/data/exampleData'
+import type { Client, Plant, ServiceType } from '@/data/exampleData'
 import { currentAccessContext } from '@/services/accessControl'
-import { cloneValue, simulateLatency } from '@/services/serviceUtils'
+import { cloneValue } from '@/services/serviceUtils'
+import { RemoteCollection, RemoteDataError } from '@/services/remoteStore'
 
 export { SEGMENT_OPTIONS } from '@/data/exampleData'
 
@@ -56,30 +57,114 @@ export interface PlantInput {
   contactEmail?: string
 }
 
-/**
- * Armazenamento em memória da rodada atual, semeado a partir do arquivo
- * central de dados (8 clientes de exemplo). Nada é persistido.
- */
-let clientStore: Client[] | null = null
-let plantStore: Plant[] | null = null
+/* ------------------------------------------------------------------ */
+/* Coleções remotas (PocketBase) com cache local                       */
+/* ------------------------------------------------------------------ */
 
-function readStore(): Client[] {
-  if (!clientStore) clientStore = cloneValue(exampleData.clients)
-  return clientStore
+type ClientRecord = {
+  id: string
+  nome: string
+  cnpj?: string
+  codigo_erp?: string
+  segmento?: string
+  cidade?: string
+  estado?: string
+  contato?: string
+  telefone?: string
+  status?: string
+  created?: string
 }
 
-function readPlantStore(): Plant[] {
-  if (!plantStore) plantStore = cloneValue(exampleData.plants)
-  return plantStore
+function clientFromRecord(record: ClientRecord): Client {
+  return {
+    id: record.id,
+    name: record.nome ?? '',
+    cnpj: record.cnpj ?? '',
+    erpCode: record.codigo_erp ?? '',
+    segment: (record.segmento ?? 'Agro') as Client['segment'],
+    city: record.cidade ?? '',
+    state: record.estado ?? '',
+    contact: record.contato ?? '',
+    phone: record.telefone ?? '',
+    status: (record.status ?? 'Ativo') as Client['status'],
+    createdAt: (record.created ?? new Date().toISOString()).slice(0, 10),
+  }
 }
 
-function nextId(prefix: string, items: Array<{ id: string }>) {
-  const maxNumber = items.reduce((max, item) => {
-    const numeric = Number(item.id.replace(/\D/g, ''))
-    return Number.isFinite(numeric) && numeric > max ? numeric : max
-  }, 0)
-  return `${prefix}-${maxNumber + 1}`
+function clientToRecord(client: Client): Record<string, unknown> {
+  return {
+    nome: client.name,
+    cnpj: client.cnpj,
+    codigo_erp: client.erpCode,
+    segmento: client.segment,
+    cidade: client.city,
+    estado: client.state,
+    contato: client.contact,
+    telefone: client.phone,
+    status: client.status,
+  }
 }
+
+type PlantRecord = {
+  id: string
+  nome: string
+  endereco?: string
+  cidade?: string
+  estado?: string
+  latitude?: number
+  longitude?: number
+  horario_acesso?: string
+  requisitos_seguranca?: string
+  email_contato?: string
+  cliente?: string
+  expand?: { cliente?: ClientRecord }
+  created?: string
+}
+
+function plantFromRecord(record: PlantRecord): Plant {
+  return {
+    id: record.id,
+    clientId: record.cliente ?? record.expand?.cliente?.id ?? '',
+    name: record.nome ?? '',
+    address: record.endereco ?? '',
+    city: record.cidade ?? '',
+    state: record.estado ?? '',
+    latitude: record.latitude,
+    longitude: record.longitude,
+    accessHours: record.horario_acesso ?? '',
+    securityRequirements: record.requisitos_seguranca ?? '',
+    contactEmail: record.email_contato || undefined,
+  }
+}
+
+function plantToRecord(plant: Plant): Record<string, unknown> {
+  return {
+    nome: plant.name,
+    endereco: plant.address,
+    cidade: plant.city,
+    estado: plant.state,
+    latitude: plant.latitude,
+    longitude: plant.longitude,
+    horario_acesso: plant.accessHours,
+    requisitos_seguranca: plant.securityRequirements,
+    email_contato: plant.contactEmail ?? '',
+    cliente: plant.clientId,
+  }
+}
+
+const clientsRemote = new RemoteCollection<Client>(
+  'clientes',
+  clientFromRecord,
+  clientToRecord,
+  'condutiva-remote-clientes',
+)
+
+const plantsRemote = new RemoteCollection<Plant>(
+  'plantas',
+  plantFromRecord,
+  plantToRecord,
+  'condutiva-remote-plantas',
+)
 
 /** Leitura do cadastro é liberada a todos os perfis; escrita só gestor/comercial. */
 function requireWriteAccess(operation: string) {
@@ -90,49 +175,70 @@ function requireWriteAccess(operation: string) {
   return context
 }
 
+function validateClientInput(input: ClientInput, duplicate: boolean): void {
+  const normalizedCnpj = input.cnpj.replace(/\D/g, '')
+  if (normalizedCnpj.length !== 14) {
+    throw new ValidationError('CNPJ deve ter 14 dígitos.')
+  }
+  if (duplicate) {
+    throw new ValidationError('Já existe um cliente cadastrado com este CNPJ.')
+  }
+}
+
 export const clientService = {
+  /**
+   * Carrega clientes e plantas do PocketBase (cache local serve quando
+   * offline). Lança RemoteDataError quando nem o cache está disponível.
+   */
+  async load(): Promise<{ clients: Client[]; plants: Plant[] }> {
+    await Promise.all([clientsRemote.ensureHydrated(), plantsRemote.ensureHydrated()])
+    if (!clientsRemote.loaded && !plantsRemote.loaded) {
+      throw new RemoteDataError(
+        'Não foi possível carregar clientes e plantas. Verifique sua conexão e tente novamente.',
+      )
+    }
+    return { clients: clientsRemote.peek(), plants: plantsRemote.peek() }
+  },
+
   list(): Client[] {
-    return cloneValue(readStore())
+    return clientsRemote.peek()
   },
 
   async listAsync(): Promise<Client[]> {
-    await simulateLatency()
-    return this.list()
+    await clientService.load()
+    return clientService.list()
   },
 
   findById(id: string): Client | undefined {
-    return readStore().find((client) => client.id === id)
+    return clientsRemote.find((client) => client.id === id)
   },
 
   plantsByClient(clientId: string): Plant[] {
-    return cloneValue(readPlantStore().filter((plant) => plant.clientId === clientId))
+    return plantsRemote.filter((plant) => plant.clientId === clientId)
   },
 
   allPlants(): Plant[] {
-    return cloneValue(readPlantStore())
+    return plantsRemote.peek()
   },
 
   async listPlants(): Promise<Plant[]> {
-    await simulateLatency()
-    return this.allPlants()
+    await clientService.load()
+    return clientService.allPlants()
   },
 
   async create(input: ClientInput): Promise<Client> {
-    await simulateLatency()
     requireWriteAccess('cadastrar clientes')
-
-    const clients = readStore()
-    const normalizedCnpj = input.cnpj.replace(/\D/g, '')
-    if (normalizedCnpj.length !== 14) {
-      throw new ValidationError('CNPJ deve ter 14 dígitos.')
-    }
-    if (clients.some((client) => client.cnpj.replace(/\D/g, '') === normalizedCnpj)) {
-      throw new ValidationError('Já existe um cliente cadastrado com este CNPJ.')
-    }
+    await clientsRemote.ensureHydrated()
+    validateClientInput(
+      input,
+      clientsRemote
+        .peek()
+        .some((client) => client.cnpj.replace(/\D/g, '') === input.cnpj.replace(/\D/g, '')),
+    )
 
     const now = new Date().toISOString()
     const created: Client = {
-      id: nextId('cli', clients),
+      id: '',
       name: input.name.trim(),
       cnpj: input.cnpj.trim(),
       erpCode: input.erpCode.trim(),
@@ -144,33 +250,31 @@ export const clientService = {
       status: 'Ativo',
       createdAt: now.slice(0, 10),
     }
-    clients.push(created)
-    return cloneValue(created)
+    return clientsRemote.create(created)
   },
 
   async createPlant(input: PlantInput): Promise<Plant> {
-    await simulateLatency()
     requireWriteAccess('cadastrar plantas')
-
-    const clients = readStore()
-    const client = clients.find((item) => item.id === input.clientId)
+    await clientsRemote.ensureHydrated()
+    await plantsRemote.ensureHydrated()
+    const client = clientsRemote.find((item) => item.id === input.clientId)
     if (!client) {
       throw new ValidationError('Cliente não encontrado para vincular a planta.')
     }
-
-    const plants = readPlantStore()
     if (
-      plants.some(
-        (plant) =>
-          plant.clientId === input.clientId &&
-          plant.name.trim().toLowerCase() === input.name.trim().toLowerCase(),
-      )
+      plantsRemote
+        .peek()
+        .some(
+          (plant) =>
+            plant.clientId === input.clientId &&
+            plant.name.trim().toLowerCase() === input.name.trim().toLowerCase(),
+        )
     ) {
       throw new ValidationError('Este cliente já possui uma planta com este nome.')
     }
 
     const created: Plant = {
-      id: nextId('plt', plants),
+      id: '',
       clientId: input.clientId,
       name: input.name.trim(),
       address: input.address.trim(),
@@ -182,8 +286,17 @@ export const clientService = {
       securityRequirements: input.securityRequirements.trim(),
       contactEmail: input.contactEmail?.trim() || undefined,
     }
-    plants.push(created)
-    return cloneValue(created)
+    return plantsRemote.create(created)
+  },
+
+  /** Assina mudanças nos cadastros (recarrega as telas sem trocar de rota). */
+  onChange(listener: () => void): () => void {
+    const offClients = clientsRemote.onChange(listener)
+    const offPlants = plantsRemote.onChange(listener)
+    return () => {
+      offClients()
+      offPlants()
+    }
   },
 
   /** Sugestões de cadastro (cliente + plantas) para o autocomplete da OS. */
@@ -207,7 +320,7 @@ export const clientService = {
       }>
     }>
   > {
-    await simulateLatency()
+    await clientService.load()
     const normalized = term
       .toLowerCase()
       .normalize('NFD')
@@ -215,9 +328,10 @@ export const clientService = {
       .trim()
     if (!normalized) return []
 
-    const plants = readPlantStore()
+    const plants = plantsRemote.peek()
     return cloneValue(
-      readStore()
+      clientsRemote
+        .peek()
         .filter((client) =>
           [client.name, client.cnpj, client.erpCode]
             .join(' ')
