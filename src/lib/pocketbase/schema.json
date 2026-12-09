@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-09T19:58:21.509Z",
+  "generatedAt": "2026-12-09T22:49:59.605Z",
   "collections": [
     {
       "name": "users",
@@ -961,6 +961,12 @@
         {
           "name": "seed_ref",
           "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "extras",
+          "type": "json",
           "required": false,
           "system": false
         }
