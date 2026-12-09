@@ -32,8 +32,9 @@ import { cloneValue, todayKey } from '@/services/serviceUtils'
 import { RemoteDataError } from '@/services/remoteStore'
 import { ordersRemote, type StoredOrder } from '@/services/orderRemote'
 
-import { contractService } from '@/services/contractService'
+import { contractService, type Contract } from '@/services/contractService'
 import { openAcceptanceBlocks } from '@/services/acceptanceRules'
+import { stripFinancial } from '@/services/accessControl'
 
 export type {
   AdditionalItem,
