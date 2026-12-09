@@ -114,7 +114,7 @@ function pessoaToRecord(member: TeamMember): Record<string, unknown> {
   }
 }
 
-const teamRemote = new RemoteCollection<TeamMember>(
+export const teamRemote = new RemoteCollection<TeamMember>(
   'pessoas',
   pessoaFromRecord,
   pessoaToRecord,

@@ -202,10 +202,10 @@ export function Sidebar({ mobileOpen, onMobileClose, onComingSoon }: SidebarProp
             <div className="rounded-xl border border-[#B9D232]/30 bg-[#B9D232]/[0.08] p-3">
               <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-[#111311]">
                 <span className="size-2 rounded-full bg-[#B9D232]" aria-hidden="true" />
-                Modo demonstração
+                Banco conectado
               </div>
               <p className="text-xs leading-relaxed text-[#6B6B6B]">
-                Dados locais, não persistidos
+                Dados sincronizados com o servidor
               </p>
               <p className="mt-2 text-[0.6875rem] text-[#6B6B6B]">Condutiva FSM v0.1</p>
             </div>

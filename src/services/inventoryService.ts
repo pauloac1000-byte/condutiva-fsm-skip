@@ -19,6 +19,7 @@ import {
   stockLocations,
   locationById,
   totalStockOf,
+  type StockLocation,
 } from './inventoryLocations'
 import {
   fetchPecas,
@@ -30,7 +31,6 @@ import {
   createMovimentoRecord,
   upsertSaldoRecord,
   deleteSaldosOfPeca,
-  movimentoFromRecord,
   isPocketBaseId,
 } from './inventoryRemote'
 import { seedParts } from './inventorySeed'
@@ -69,8 +69,6 @@ async function hydrate(): Promise<void> {
   inventoryStore.parts = parts
   inventoryStore.stock = stock
   inventoryStore.movements = movimentos
-    .filter((movimento) => movimento.peca && movimento.peca.trim() !== '')
-    .map(movimentoFromRecord)
   hydrated = true
 }
 

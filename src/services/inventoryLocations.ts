@@ -1,6 +1,5 @@
 /** Locais de estoque: almoxarifado + veículos dos técnicos ativos. */
-import { currentAccessContext, type AccessContext } from '@/services/accessControl'
-import { teamService } from '@/services/teamService'
+import { teamRemote } from '@/services/teamService'
 import type { Part, PartStock } from './inventoryTypes'
 
 /** Local fixo do almoxarifado (id estável usado em saldos e movimentações). */
@@ -31,22 +30,16 @@ export function vehicleLocationLabel(technicianName: string): string {
 
 /**
  * Locais de estoque existentes: almoxarifado + veículo dos técnicos ativos
- * (dados agora lidos do cadastro de pessoas no PocketBase — cache local serve
- * quando o carregamento ainda não terminou ou quando o app está offline).
+ * (dados lidos do cache do cadastro de pessoas no PocketBase — o cache local
+ * serve quando o carregamento ainda não terminou ou quando o app está offline).
  */
 export function stockLocations(): StockLocation[] {
   const locations: StockLocation[] = [
     { id: WAREHOUSE_ID, label: WAREHOUSE_LABEL, kind: 'almoxarifado' },
   ]
-  let members: Array<{ id: string; name: string; type: string; active: boolean }> = []
-  try {
-    const context: AccessContext = currentAccessContext()
-    members = context.profile === 'tecnico' ? [] : teamService.listLocal()
-  } catch {
-    members = teamService.listLocal()
-  }
+  const members = teamMembersForLocations()
   for (const member of members) {
-    if (member.active && member.type === 'Interno') {
+    {
       locations.push({
         id: vehicleLocationId(member.id),
         label: vehicleLocationLabel(member.name),
@@ -56,6 +49,17 @@ export function stockLocations(): StockLocation[] {
     }
   }
   return locations
+}
+
+/** Membros da equipe ativos e internos (cache do cadastro de pessoas). */
+function teamMembersForLocations(): Array<{ id: string; name: string }> {
+  try {
+    return teamRemote
+      .filter((member) => member.active && member.type === 'Interno')
+      .map((member) => ({ id: member.id, name: member.name }))
+  } catch {
+    return []
+  }
 }
 
 /** Local de estoque a partir do id (undefined quando não existe). */
