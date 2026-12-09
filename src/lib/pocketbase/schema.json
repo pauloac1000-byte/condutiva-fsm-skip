@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-09T18:01:25.051Z",
+  "generatedAt": "2026-12-09T18:41:18.296Z",
   "collections": [
     {
       "name": "users",
@@ -284,6 +284,12 @@
           "type": "text",
           "required": false,
           "system": false
+        },
+        {
+          "name": "seed_ref",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": ["CREATE UNIQUE INDEX idx_clientes_cnpj ON clientes (cnpj) WHERE cnpj != ''"]
@@ -359,6 +365,12 @@
           "required": false,
           "system": false,
           "collectionRef": "clientes"
+        },
+        {
+          "name": "seed_ref",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": []
@@ -435,6 +447,12 @@
           "required": false,
           "system": false,
           "collectionRef": "ativos"
+        },
+        {
+          "name": "seed_ref",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
@@ -541,6 +559,12 @@
           "type": "bool",
           "required": false,
           "system": false
+        },
+        {
+          "name": "seed_ref",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": ["CREATE UNIQUE INDEX idx_pessoas_email ON pessoas (email) WHERE email != ''"]
@@ -615,6 +639,12 @@
           "type": "bool",
           "required": false,
           "system": false
+        },
+        {
+          "name": "seed_ref",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": []
@@ -673,6 +703,12 @@
           "required": false,
           "system": false,
           "collectionRef": "plantas"
+        },
+        {
+          "name": "seed_ref",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": []
@@ -921,6 +957,12 @@
           "required": false,
           "system": false,
           "collectionRef": "ordens_servico"
+        },
+        {
+          "name": "seed_ref",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": ["CREATE UNIQUE INDEX idx_ordens_numero ON ordens_servico (numero)"]
@@ -972,6 +1014,12 @@
           "required": false,
           "system": false,
           "collectionRef": "ordens_servico"
+        },
+        {
+          "name": "seed_ref",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": []
@@ -1065,6 +1113,12 @@
           "required": false,
           "system": false,
           "collectionRef": "ordens_servico"
+        },
+        {
+          "name": "seed_ref",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": []
@@ -1109,6 +1163,12 @@
           "type": "number",
           "required": false,
           "system": false
+        },
+        {
+          "name": "seed_ref",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": ["CREATE UNIQUE INDEX idx_pecas_codigo ON pecas (codigo)"]
@@ -1142,6 +1202,12 @@
           "required": false,
           "system": false,
           "collectionRef": "pecas"
+        },
+        {
+          "name": "seed_ref",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": []
@@ -1212,6 +1278,12 @@
           "required": false,
           "system": false,
           "collectionRef": "ordens_servico"
+        },
+        {
+          "name": "seed_ref",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": []
@@ -1288,6 +1360,12 @@
           "required": false,
           "system": false,
           "collectionRef": "pessoas"
+        },
+        {
+          "name": "seed_ref",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": []
