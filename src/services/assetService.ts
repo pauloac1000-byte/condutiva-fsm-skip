@@ -7,9 +7,18 @@ import {
 import { cloneValue } from './serviceUtils'
 import { RemoteCollection, RemoteDataError } from './remoteStore'
 import { clientService } from './clientService'
-import type { Asset, AssetType, ProfileRole, ServiceOrder, ServiceType } from '../data/exampleData'
+import {
+  ASSET_TYPE_OPTIONS,
+  type Asset,
+  type AssetType,
+  type ProfileRole,
+  type ServiceOrder,
+  type ServiceType,
+} from '../data/exampleData'
+import { orderService } from './orderService'
+import { teamService } from './teamService'
 
-export { ASSET_TYPE_OPTIONS } from '../data/exampleData'
+export { ASSET_TYPE_OPTIONS }
 export type { Asset, AssetType }
 
 /** Dados de entrada do formulário de ativo. */
@@ -132,9 +141,18 @@ const FULL_VIEW_PROFILES: ProfileRole[] = ['gestor', 'lider', 'comercial']
 const ASSET_WRITE_PROFILES: ProfileRole[] = ['gestor', 'lider']
 
 async function ordersForAccessAndTimeline(): Promise<ServiceOrder[]> {
-  // As OS migram no módulo 6; por enquanto a ordem continua vindo de exampleData.
-  const { exampleData } = await import('../data/exampleData')
-  return exampleData.orders as unknown as ServiceOrder[]
+  // OS vêm do banco (coleção ordens_servico) via orderService.
+  return orderService.list()
+}
+
+/** Nome do técnico responsável, buscado no banco via teamService. */
+async function technicianNames(): Promise<Map<string, string>> {
+  try {
+    const members = await teamService.list()
+    return new Map(members.map((m) => [m.id, m.name]))
+  } catch {
+    return new Map()
+  }
 }
 
 /**
@@ -232,31 +250,30 @@ async function validate(input: AssetInput, idToIgnore?: string): Promise<void> {
 /** Linha do tempo de um ativo: todas as ordens de serviço feitas nele. */
 async function buildTimeline(assetId: string, context: AccessContext): Promise<AssetOrderItem[]> {
   const orders = await ordersForAccessAndTimeline()
-  const technicianById = new Map(
-    (await import('../data/exampleData')).exampleData.technicians.map((t) => [t.id, t]),
-  )
   const canSeeValue = context.access.financial
+  const namesById = await technicianNames()
   return orders
     .filter((o) => o.assetId === assetId)
     .sort((a, b) => a.openedAt.localeCompare(b.openedAt))
-    .map((o) =>
-      stripFinancial(
-        {
-          id: o.id,
-          type: o.type,
-          status: o.status,
-          priority: o.priority,
-          openedAt: o.openedAt,
-          scheduledAt: o.scheduledAt,
-          deadline: o.deadline,
-          concludedAt: o.concludedAt,
-          location: o.location,
-          description: o.description,
-          technicianName: o.technicianId ? technicianById.get(o.technicianId)?.name : undefined,
-          value: canSeeValue ? o.value : undefined,
-        },
-        context,
-      ),
+    .map(
+      (o) =>
+        stripFinancial(
+          {
+            id: o.id,
+            type: o.type,
+            status: o.status,
+            priority: o.priority,
+            openedAt: o.openedAt,
+            scheduledAt: o.scheduledAt,
+            deadline: o.deadline,
+            concludedAt: o.concludedAt,
+            location: o.location,
+            description: o.description,
+            technicianName: o.technicianId ? namesById.get(o.technicianId) : undefined,
+            value: canSeeValue ? o.value : undefined,
+          },
+          context,
+        ) as AssetOrderItem,
     )
 }
 
