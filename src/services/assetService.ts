@@ -4,18 +4,12 @@ import {
   stripFinancial,
   type AccessContext,
 } from './accessControl'
-import { cloneValue, simulateLatency } from './serviceUtils'
-import {
-  ASSET_TYPE_OPTIONS,
-  exampleData,
-  type Asset,
-  type AssetType,
-  type ProfileRole,
-  type ServiceOrder,
-  type ServiceType,
-} from '../data/exampleData'
+import { cloneValue } from './serviceUtils'
+import { RemoteCollection, RemoteDataError } from './remoteStore'
+import { clientService } from './clientService'
+import type { Asset, AssetType, ProfileRole, ServiceOrder, ServiceType } from '../data/exampleData'
 
-export { ASSET_TYPE_OPTIONS }
+export { ASSET_TYPE_OPTIONS } from '../data/exampleData'
 export type { Asset, AssetType }
 
 /** Dados de entrada do formulário de ativo. */
@@ -68,10 +62,59 @@ export class ValidationError extends Error {
   }
 }
 
-/** Armazenamento em memória, semeado dos dados de exemplo. */
-const store: { assets: Asset[] } = {
-  assets: cloneValue(exampleData.assets),
+type AssetRecord = {
+  id: string
+  tipo?: string
+  modelo?: string
+  numero_serie?: string
+  instalado_em?: string
+  garantia_ate?: string
+  ponto_instalacao?: string
+  versao_programa?: string
+  observacoes?: string
+  planta?: string
+  controlador?: string
 }
+
+function assetFromRecord(record: AssetRecord): Asset {
+  return {
+    id: record.id,
+    plantId: record.planta ?? '',
+    type: (record.tipo ?? 'Outro') as AssetType,
+    model: record.modelo ?? '',
+    serialNumber: record.numero_serie ?? '',
+    installedAt: (record.instalado_em ?? '').slice(0, 10),
+    warrantyUntil: record.garantia_ate ? record.garantia_ate.slice(0, 10) : undefined,
+    installationPoint: record.ponto_instalacao || undefined,
+    controllerId: record.controlador || undefined,
+    programVersion: record.versao_programa || undefined,
+    notes: record.observacoes || undefined,
+    createdAt: record.id ? record.id : record.id,
+  } as Asset
+}
+
+function assetToRecord(asset: Asset): Record<string, unknown> {
+  const record: Record<string, unknown> = {
+    tipo: asset.type,
+    modelo: asset.model,
+    numero_serie: asset.serialNumber,
+    instalado_em: asset.installedAt,
+    garantia_ate: asset.warrantyUntil ?? '',
+    ponto_instalacao: asset.installationPoint ?? '',
+    versao_programa: asset.programVersion ?? '',
+    observacoes: asset.notes ?? '',
+    planta: asset.plantId,
+    controlador: asset.controllerId ?? '',
+  }
+  return record
+}
+
+const assetsRemote = new RemoteCollection<Asset>(
+  'ativos',
+  assetFromRecord,
+  assetToRecord,
+  'condutiva-remote-ativos',
+)
 
 const normalize = (value: string) =>
   value
@@ -82,38 +125,48 @@ const normalize = (value: string) =>
 const isValidDate = (value: string) =>
   /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(new Date(`${value}T12:00:00`).getTime())
 
-const plantById = (plantId: string) => exampleData.plants.find((p) => p.id === plantId)
-
 /** Perfis com visão completa de ativos (mesma matriz de outros módulos). */
 const FULL_VIEW_PROFILES: ProfileRole[] = ['gestor', 'lider', 'comercial']
 
 /** Perfis que podem cadastrar/editar ativos. */
 const ASSET_WRITE_PROFILES: ProfileRole[] = ['gestor', 'lider']
 
+async function ordersForAccessAndTimeline(): Promise<ServiceOrder[]> {
+  // As OS migram no módulo 6; por enquanto a ordem continua vindo de exampleData.
+  const { exampleData } = await import('../data/exampleData')
+  return exampleData.orders as unknown as ServiceOrder[]
+}
+
 /**
  * Visibilidade por perfil: gestor, lider e comercial veem todos os ativos;
  * tecnico e parceiro veem apenas ativos de plantas/clientes com ordem
  * atribuída a eles (mesmo padrão de otherService/orderService).
  */
-function filterByAccess(assets: AssetView[], context: AccessContext): AssetView[] {
+async function filterByAccess(assets: AssetView[], context: AccessContext): Promise<AssetView[]> {
   if (FULL_VIEW_PROFILES.includes(context.profile)) return assets
   const technicianId = context.technicianId
   if (!technicianId) return []
-  const assignedOrders = exampleData.orders.filter((o) => o.technicianId === technicianId)
+  const orders = await ordersForAccessAndTimeline()
+  const assignedOrders = orders.filter((o) => o.technicianId === technicianId)
   const plantIds = new Set(assignedOrders.map((o) => o.plantId).filter(Boolean) as string[])
-  const clientIds = new Set(assignedOrders.map((o) => o.clientId).filter(Boolean))
+  const plants = clientService.allPlants()
+  const clientIds = new Set(
+    assignedOrders
+      .map((o) => plants.find((p) => p.id === o.plantId)?.clientId)
+      .filter(Boolean) as string[],
+  )
   return assets.filter((asset) => {
-    const plant = plantById(asset.plantId)
+    const plant = plants.find((p) => p.id === asset.plantId)
     if (!plant) return false
     return plantIds.has(asset.plantId) || clientIds.has(plant.clientId)
   })
 }
 
 function enrich(asset: Asset): AssetView {
-  const plant = plantById(asset.plantId)
-  const client = plant ? exampleData.clients.find((c) => c.id === plant.clientId) : undefined
+  const plant = clientService.findById(asset.plantId)
+  const client = plant ? clientService.findById(plant.clientId) : undefined
   const controller = asset.controllerId
-    ? store.assets.find((a) => a.id === asset.controllerId)
+    ? assetsRemote.find((a) => a.id === asset.controllerId)
     : undefined
   return {
     ...cloneValue(asset),
@@ -124,7 +177,7 @@ function enrich(asset: Asset): AssetView {
   }
 }
 
-function validate(input: AssetInput, idToIgnore?: string): void {
+async function validate(input: AssetInput, idToIgnore?: string): Promise<void> {
   const required: Array<[keyof AssetInput, string]> = [
     ['plantId', 'Planta é obrigatória.'],
     ['type', 'Tipo do ativo é obrigatório.'],
@@ -141,11 +194,14 @@ function validate(input: AssetInput, idToIgnore?: string): void {
   if (input.warrantyUntil && !isValidDate(input.warrantyUntil)) {
     throw new ValidationError('Fim de garantia inválido.')
   }
-  if (!plantById(input.plantId)) throw new ValidationError('Planta não encontrada.')
-  const serialTaken = store.assets.some(
-    (a) =>
-      a.id !== idToIgnore && normalize(a.serialNumber) === normalize(input.serialNumber.trim()),
-  )
+  const plant = clientService.findById(input.plantId)
+  if (!plant) throw new ValidationError('Planta não encontrada.')
+  const serialTaken = assetsRemote
+    .peek()
+    .some(
+      (a) =>
+        a.id !== idToIgnore && normalize(a.serialNumber) === normalize(input.serialNumber.trim()),
+    )
   if (serialTaken) {
     throw new ValidationError('Já existe um ativo com este número de série.')
   }
@@ -156,7 +212,7 @@ function validate(input: AssetInput, idToIgnore?: string): void {
     if (!input.controllerId) {
       throw new ValidationError('Ligação ao controlador é obrigatória para sensor de umidade.')
     }
-    const controller = store.assets.find((a) => a.id === input.controllerId)
+    const controller = assetsRemote.find((a) => a.id === input.controllerId)
     if (!controller) throw new ValidationError('Controlador não encontrado.')
     if (controller.type !== 'Controlador') {
       throw new ValidationError('O ativo selecionado não é um controlador.')
@@ -174,10 +230,13 @@ function validate(input: AssetInput, idToIgnore?: string): void {
 }
 
 /** Linha do tempo de um ativo: todas as ordens de serviço feitas nele. */
-function buildTimeline(assetId: string, context: AccessContext): AssetOrderItem[] {
-  const technicianById = new Map(exampleData.technicians.map((t) => [t.id, t]))
+async function buildTimeline(assetId: string, context: AccessContext): Promise<AssetOrderItem[]> {
+  const orders = await ordersForAccessAndTimeline()
+  const technicianById = new Map(
+    (await import('../data/exampleData')).exampleData.technicians.map((t) => [t.id, t]),
+  )
   const canSeeValue = context.access.financial
-  return exampleData.orders
+  return orders
     .filter((o) => o.assetId === assetId)
     .sort((a, b) => a.openedAt.localeCompare(b.openedAt))
     .map((o) =>
@@ -194,7 +253,7 @@ function buildTimeline(assetId: string, context: AccessContext): AssetOrderItem[
           location: o.location,
           description: o.description,
           technicianName: o.technicianId ? technicianById.get(o.technicianId)?.name : undefined,
-          value: o.value,
+          value: canSeeValue ? o.value : undefined,
         },
         context,
       ),
@@ -204,19 +263,24 @@ function buildTimeline(assetId: string, context: AccessContext): AssetOrderItem[
 export const assetService = {
   /** Lista de ativos visíveis para o perfil atual. */
   async list(): Promise<AssetView[]> {
-    await simulateLatency()
+    await assetsRemote.ensureHydrated()
+    if (!assetsRemote.loaded) {
+      throw new RemoteDataError(
+        'Não foi possível carregar os ativos. Verifique sua conexão e tente novamente.',
+      )
+    }
     const context = currentAccessContext()
-    const all = store.assets.map(enrich)
-    return cloneValue(filterByAccess(all, context))
+    const all = assetsRemote.peek().map(enrich)
+    return cloneValue(await filterByAccess(all, context))
   },
 
   /** Busca um ativo visível para o perfil atual. */
   async get(id: string): Promise<AssetView> {
-    await simulateLatency()
+    await assetService.list()
     const context = currentAccessContext()
-    const asset = store.assets.find((a) => a.id === id)
+    const asset = assetsRemote.find((a) => a.id === id)
     if (!asset) throw new ValidationError('Ativo não encontrado.')
-    const visible = filterByAccess([enrich(asset)], context)
+    const visible = await filterByAccess([enrich(asset)], context)
     if (visible.length === 0) {
       throw new PermissionDeniedError('Você não tem permissão para ver este ativo.')
     }
@@ -229,9 +293,10 @@ export const assetService = {
    * A abertura de OS é restrita a gestor/comercial (visão completa).
    */
   listForClientSync(filter: { plantId?: string; clientId?: string }): Asset[] {
-    const result = store.assets.filter((asset) => {
+    const result = assetsRemote.peek().filter((asset) => {
       if (filter.plantId) return asset.plantId === filter.plantId
-      if (filter.clientId) return plantById(asset.plantId)?.clientId === filter.clientId
+      if (filter.clientId)
+        return clientService.findById(asset.plantId)?.clientId === filter.clientId
       return true
     })
     return cloneValue(result)
@@ -239,56 +304,54 @@ export const assetService = {
 
   /** Lista de controladores da mesma planta, para ligar sensores. */
   async listControllers(plantId: string, excludeId?: string): Promise<AssetView[]> {
-    await simulateLatency()
+    await assetsRemote.ensureHydrated()
     const context = currentAccessContext()
-    const all = store.assets
+    const all = assetsRemote
+      .peek()
       .filter((a) => a.type === 'Controlador' && a.plantId === plantId && a.id !== excludeId)
       .map(enrich)
-    return cloneValue(filterByAccess(all, context))
+    return cloneValue(await filterByAccess(all, context))
   },
 
   /** Cria um ativo (gestor ou lider técnico). */
   async create(input: AssetInput): Promise<AssetView> {
-    await simulateLatency()
     const context = currentAccessContext()
     if (!ASSET_WRITE_PROFILES.includes(context.profile)) {
       throw new PermissionDeniedError('Seu perfil não tem permissão para criar ativos.')
     }
+    await assetsRemote.ensureHydrated()
     const clean: AssetInput = cloneValue(input)
-    validate(clean)
-    const asset: Asset = {
+    await validate(clean)
+    const created = await assetsRemote.create({
       ...clean,
-      id: `ast-${String(store.assets.length + 1).padStart(3, '0')}`,
+      id: '',
       createdAt: new Date().toISOString(),
-    }
-    store.assets.push(asset)
-    return enrich(asset)
+    })
+    return enrich(created)
   },
 
   /** Atualiza um ativo (gestor ou lider técnico). */
   async update(id: string, input: AssetInput): Promise<AssetView> {
-    await simulateLatency()
     const context = currentAccessContext()
     if (!ASSET_WRITE_PROFILES.includes(context.profile)) {
       throw new PermissionDeniedError('Seu perfil não tem permissão para editar ativos.')
     }
-    const asset = store.assets.find((a) => a.id === id)
-    if (!asset) throw new ValidationError('Ativo não encontrado.')
+    await assetsRemote.ensureHydrated()
+    if (!assetsRemote.find((a) => a.id === id)) throw new ValidationError('Ativo não encontrado.')
     const clean: AssetInput = cloneValue(input)
-    validate(clean, id)
-    Object.assign(asset, clean)
+    await validate(clean, id)
+    const updated = await assetsRemote.update(id, { ...clean } as Partial<Asset>)
     // O tipo pode ter mudado para não-sensor: limpa campos exclusivos de sensor.
-    if (asset.type !== 'Sensor de Umidade') {
-      delete asset.installationPoint
-      delete asset.controllerId
+    if (clean.type !== 'Sensor de Umidade') {
+      await assetsRemote.update(id, { installationPoint: undefined, controllerId: undefined })
+      return enrich(assetsRemote.find((a) => a.id === id)!)
     }
-    return enrich(asset)
+    return enrich(updated)
   },
 
   /** Linha do tempo do ativo: ordens de serviço, em ordem cronológica. */
   async getTimeline(id: string): Promise<AssetOrderItem[]> {
-    await simulateLatency()
     const context = currentAccessContext()
-    return cloneValue(buildTimeline(id, context))
+    return cloneValue(await buildTimeline(id, context))
   },
 }
