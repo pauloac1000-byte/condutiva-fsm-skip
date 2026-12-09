@@ -18,6 +18,7 @@ import {
   isSessionRejected,
 } from '@/services/authService'
 import { restoreSession, sessionResolution, type AccessContext } from '@/services/accessControl'
+import { clearLock, isAppLocked, lockApp, restoreLockedSession } from '@/services/lockSession'
 import { clearPin, pinExists, pinLocked, resetPinAttempts } from '@/services/pinService'
 import {
   sessionService,
@@ -101,6 +102,19 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     })
   }, [loadContext])
 
+  // Mudança de conexão reavalia as rotas: app travado pelo "Sair" + internet
+  // de volta → a tela de PIN dá lugar ao login normal com e-mail/senha.
+  const [, setConnectionTick] = useState(0)
+  useEffect(() => {
+    const bump = () => setConnectionTick((t) => t + 1)
+    window.addEventListener('online', bump)
+    window.addEventListener('offline', bump)
+    return () => {
+      window.removeEventListener('online', bump)
+      window.removeEventListener('offline', bump)
+    }
+  }, [])
+
   // Ao voltar o sinal com o portão ativo: 401 real derruba a sessão (volta ao login);
   // reconexão bem-sucedida renova a sessão sozinha e o PIN segue válido.
   useEffect(() => {
@@ -121,7 +135,9 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         })
         .catch((error) => {
           if (isSessionRejected(error)) {
+            // 401 real: PIN e bloqueio ("Sair") perdem a sessão guardada.
             clearPin()
+            clearLock()
             setPinGate(false)
           }
           // Falha de rede de novo: segue aguardando reconexão.
@@ -161,6 +177,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       await authService.login(email, password)
       // Login válido com sinal: o contador de erros do PIN começa zerado.
       resetPinAttempts()
+      clearLock()
       const restored = await restoreSession()
       setContext(restored)
       setPinGate(false)
@@ -171,7 +188,11 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
 
   const unlockOfflineSession = useCallback(async () => {
     try {
+      // "Sair" com PIN guarda a sessão validada à parte: devolve ela ao
+      // authStore antes de restaurar o papel (o PIN destrava, nunca cria).
+      restoreLockedSession()
       const restored = await restoreSession()
+      clearLock()
       setContext(restored)
       setPinGate(false)
     } catch (error) {
@@ -190,6 +211,16 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const logout = useCallback(() => {
+    if (pinExists() && hasStoredSession()) {
+      // "Sair" como bloqueio: preserva PIN, biometria e a última sessão
+      // validada deste usuário. Sem sinal, reabrir mostra "Destravar com PIN".
+      lockApp()
+      setContext(null)
+      setUser(null)
+      setPinGate(false)
+      return
+    }
+    // Sem PIN (ou sem sessão guardada): sair de verdade, como sempre.
     authService.logout()
     clearPin()
     setContext(null)

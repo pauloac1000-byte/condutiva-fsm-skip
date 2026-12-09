@@ -7,8 +7,7 @@ import { Toaster } from '@/components/ui/toaster'
 import { ProfileProvider, useProfile } from '@/contexts/ProfileContext'
 import { Login } from '@/pages/Login'
 import { UnlockScreen } from '@/pages/UnlockScreen'
-import { hasStoredSession, isDeviceOffline } from '@/services/authService'
-import { pinExists } from '@/services/pinService'
+import { shouldShowUnlockScreen } from '@/services/lockSession'
 import NotFound from '@/pages/NotFound'
 import Index from '@/pages/Index'
 import OrdersPage from '@/pages/Orders'
@@ -54,6 +53,10 @@ function AuthenticatedApp() {
           <Route path="/agenda" element={<AgendaPage />} />
           <Route path="/catalogo-servicos" element={<ServiceCatalogPage />} />
           <Route path="/rede-parceiros" element={<PartnerNetworkPage />} />
+          {/* Dentro do app autenticado não existe tela de login: depois de criar
+              o PIN (ou abrir em /login já logado), /login volta ao Painel —
+              antes caía na página 404. */}
+          <Route path="/login" element={<Navigate to="/" replace />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Layout>
@@ -73,8 +76,10 @@ function AppRoutes() {
     )
   }
 
-  if (pinGate || (!authenticated && hasStoredSession() && pinExists() && isDeviceOffline())) {
-    // Sessão guardada + PIN criado + sem sinal: tela "Destravar com PIN".
+  if (pinGate || (!authenticated && shouldShowUnlockScreen())) {
+    // Portão de PIN: sessão guardada aberta com dados do aparelho (pinGate) ou
+    // app bloqueado pelo "Sair" — tela "Destravar com PIN", nunca o
+    // e-mail/senha, que não funciona offline.
     return (
       <BrowserRouter>
         <UnlockScreen />

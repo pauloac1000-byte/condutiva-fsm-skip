@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { pinExists } from '@/services/pinService'
 import { Link, useLocation } from 'react-router-dom'
 import {
   Bell,
@@ -133,8 +134,13 @@ export function AppHeader({ onMenuClick, alertsVersion, onAlertsChanged }: AppHe
   }
 
   function handleLogout() {
+    const withPin = pinExists()
     logout()
-    toast({ title: 'Sessão encerrada.' })
+    toast({
+      title: withPin
+        ? 'App bloqueado. Sem sinal, reabra com o PIN deste aparelho.'
+        : 'Sessão encerrada.',
+    })
   }
 
   return (
