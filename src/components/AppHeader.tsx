@@ -222,6 +222,24 @@ export function AppHeader({ onMenuClick, alertsVersion, onAlertsChanged }: AppHe
               {online ? 'Online' : 'Offline'}
             </span>
 
+            {/* Indicador discreto do estado da fila: "Tudo enviado" / "N itens pendentes". */}
+            <span
+              className={cn(
+                'hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium lg:flex',
+                pendingCount === 0
+                  ? 'border-[#B9D232]/40 bg-[#B9D232]/10 text-[#4C5B06]'
+                  : 'border-[#E0A100]/40 bg-[#E0A100]/10 text-[#8A6100]',
+              )}
+              role="status"
+              aria-live="polite"
+            >
+              {pendingCount === 0
+                ? 'Tudo enviado'
+                : syncing
+                  ? `Enviando ${pendingCount} registro${pendingCount === 1 ? '' : 's'}…`
+                  : `${pendingCount} item${pendingCount === 1 ? '' : 's'} pendente${pendingCount === 1 ? '' : 's'}`}
+            </span>
+
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -232,7 +250,7 @@ export function AppHeader({ onMenuClick, alertsVersion, onAlertsChanged }: AppHe
                   aria-label={
                     pendingCount > 0
                       ? `${pendingCount} registro${pendingCount === 1 ? '' : 's'} pendente${pendingCount === 1 ? '' : 's'} de sincronização`
-                      : 'Sincronização offline: nada pendente'
+                      : 'Sincronização offline: tudo enviado'
                   }
                 >
                   <CloudUpload aria-hidden="true" />
@@ -249,9 +267,9 @@ export function AppHeader({ onMenuClick, alertsVersion, onAlertsChanged }: AppHe
                     <DropdownMenuLabel className="p-0 text-sm">
                       Sincronização offline
                     </DropdownMenuLabel>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
+                    <p className="mt-0.5 text-xs text-muted-foreground" aria-live="polite">
                       {pendingCount === 0
-                        ? 'Nada pendente de envio.'
+                        ? 'Tudo enviado ao Skip Cloud.'
                         : `${pendingCount} registro${pendingCount === 1 ? '' : 's'} pendente${pendingCount === 1 ? '' : 's'} de envio.`}
                     </p>
                   </div>

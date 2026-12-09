@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-08T22:23:00.357Z",
+  "generatedAt": "2026-12-09T00:54:30.980Z",
   "collections": [
     {
       "name": "users",
@@ -91,6 +91,134 @@
         }
       ],
       "indexes": ["CREATE UNIQUE INDEX idx_user_profiles_user ON user_profiles (user)"]
+    },
+    {
+      "name": "sync_log",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "orderId",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "itemId",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "savedBy",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "conflict",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "syncedAt",
+          "type": "date",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_sync_log_order_item ON sync_log (orderId, itemId)",
+        "CREATE INDEX idx_sync_log_order ON sync_log (orderId)"
+      ]
+    },
+    {
+      "name": "offline_media",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "orderId",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "itemId",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "savedBy",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "file",
+          "type": "file",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_offline_media_item ON offline_media (itemId)",
+        "CREATE INDEX idx_offline_media_order ON offline_media (orderId)"
+      ]
     }
   ]
 }

@@ -327,20 +327,38 @@ export const offlineService = {
    * prevalece e o gestor é avisado pelo alertaService.
    */
   async syncAll(): Promise<{ synced: number; conflicts: number }> {
+    return this.syncOrdered()
+  },
+
+  /**
+   * Sincroniza a fila em ORDEM de criação (savedAt): check-in, checklist,
+   * medições, fotos, relatório, laudos e aceite da mesma OS nessa ordem.
+   * Envio real ao Skip Cloud via offlineSyncSender, com retry automático em
+   * backoff por item (quem falha permanece na fila) e idempotência pelo
+   * sync_log — nunca perde nem duplica item. `onProgress` entrega a contagem
+   * ao vivo de pendentes após cada item (indicador do cabeçalho).
+   */
+  async syncOrdered(
+    onProgress?: (pendingCount: number) => void,
+  ): Promise<{ synced: number; conflicts: number }> {
     if (!isOnline()) return { synced: 0, conflicts: 0 }
-    const items = await offlineService.listPending()
+    const { sendQueueItem, itemsInOrder } = await import('./offlineSyncSender')
+    const items = itemsInOrder(await offlineQueue.all())
     let synced = 0
     let conflicts = 0
     for (const item of items) {
       try {
-        const conflict = await applySyncItem(item)
-        if (conflict) conflicts += 1
-        await offlineQueue.remove(item.id)
-        synced += 1
+        const result = await sendQueueItem(item)
+        if (result.done) {
+          await offlineQueue.remove(item.id)
+          synced += 1
+          if (result.conflict) conflicts += 1
+        }
       } catch {
-        // Item ainda não aplicável (ex.: validação da camada de serviços):
-        // permanece na fila para tentar de novo na próxima sincronização.
+        // Falha (transitória ou permanente): o item PERMANECE na fila para
+        // nova tentativa no próximo ciclo — nunca é descartado.
       }
+      onProgress?.(await offlineQueue.count())
     }
     if (synced > 0) {
       try {

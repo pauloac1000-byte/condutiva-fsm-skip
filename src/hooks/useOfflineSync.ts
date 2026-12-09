@@ -5,13 +5,22 @@ import { offlineService, type SyncQueueItem } from '@/services/offlineService'
 
 /** Frequência de atualização do contador de pendentes no cabeçalho. */
 const COUNT_POLL_MS = 5_000
-/** Intervalo da sincronização automática (quando há pendentes e há sinal). */
-const AUTO_SYNC_MS = 60_000
+/** Varredura automática da fila quando há pendentes e há sinal. */
+const AUTO_SYNC_MS = 30_000
+/** Backoff após um ciclo com falha de envio: 15s, 30s, 60s (teto). */
+const RETRY_BACKOFF_MS = [15_000, 30_000, 60_000]
 
 /**
  * Estado de conexão + fila de sincronização offline para a interface.
- * Gatilhos implementados aqui: evento "online" do navegador, intervalo
- * automático de 60s quando há pendentes e chamada manual (syncNow).
+ *
+ * O envio usa offlineService.syncOrdered — percorre a fila em ordem de
+ * criação (check-in, checklist, medições, fotos, relatório, laudos e aceite
+ * da mesma OS nessa ordem), com nova tentativa automática em backoff por
+ * item: quem falha permanece na fila e o ciclo seguinte reenvia, sem perder
+ * nem duplicar (idempotência no sync_log do Skip Cloud).
+ *
+ * Gatilhos: evento "online" do navegador, varredura automática de 30s
+ * quando há pendentes, backoff após falha e chamada manual (syncNow).
  * O gatilho "pós-save" fica no painel de execução offline, que chama
  * offlineService.syncAll() logo depois de gravar no aparelho.
  */
@@ -24,6 +33,7 @@ export function useOfflineSync() {
   const [pendingItems, setPendingItems] = useState<SyncQueueItem[]>([])
   const [syncing, setSyncing] = useState(false)
   const syncingRef = useRef(false)
+  const backoffRef = useRef(0)
 
   const refreshCount = useCallback(async () => {
     try {
@@ -41,7 +51,8 @@ export function useOfflineSync() {
       syncingRef.current = true
       setSyncing(true)
       try {
-        const result = await offlineService.syncAll()
+        // Contagem ao vivo: atualiza a cada item enviado da fila.
+        const result = await offlineService.syncOrdered((pending) => setPendingCount(pending))
         if (result.synced > 0 && !options?.silent) {
           toast({
             title: `${result.synced} registro${result.synced === 1 ? '' : 's'} sincronizado${result.synced === 1 ? '' : 's'}.`,
@@ -67,7 +78,8 @@ export function useOfflineSync() {
   useEffect(() => {
     const handleOnline = () => {
       setOnline(true)
-      void syncNow()
+      backoffRef.current = 0
+      void syncNow({ silent: true })
     }
     const handleOffline = () => setOnline(false)
     window.addEventListener('online', handleOnline)
@@ -85,12 +97,20 @@ export function useOfflineSync() {
     return () => clearInterval(timer)
   }, [refreshCount])
 
-  // Gatilho 2: sincronização automática a cada 60s quando há pendentes.
+  // Gatilhos 2 e 3: varredura automática quando há pendentes; após um ciclo
+  // com falha, nova tentativa em backoff (15s → 30s → 60s).
   useEffect(() => {
     if (!online || pendingCount === 0) return
-    const timer = setInterval(() => void syncNow({ silent: true }), AUTO_SYNC_MS)
-    return () => clearInterval(timer)
-  }, [online, pendingCount, syncNow])
+    const delay =
+      backoffRef.current > 0 ? RETRY_BACKOFF_MS[Math.min(backoffRef.current - 1, 2)] : AUTO_SYNC_MS
+    const timer = setTimeout(() => {
+      void syncNow({ silent: true }).then((result) => {
+        const hadFailure = result.synced === 0 && syncingRef.current === false
+        backoffRef.current = hadFailure ? Math.min(backoffRef.current + 1, 3) : 0
+      })
+    }, delay)
+    return () => clearTimeout(timer)
+  }, [online, pendingCount, syncing, syncNow])
 
   return { online, pendingCount, pendingItems, syncing, syncNow, refreshCount }
 }

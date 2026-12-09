@@ -178,6 +178,10 @@ export const offlineQueue = {
   },
 }
 
+/** Alias curto usado pelo sincronizador (fila inteira, sem ordem garantida). */
+export const offlineQueueList = offlineQueue.all
+export const offlineQueueRemove = offlineQueue.remove
+
 /* ------------------------------------------------------------------ */
 /* Fotos (blob → dataURL)                                              */
 /* ------------------------------------------------------------------ */
