@@ -1,8 +1,8 @@
 import { currentAccessContext, PermissionDeniedError, type AccessContext } from './accessControl'
-import { cloneValue, simulateLatency } from './serviceUtils'
+import { cloneValue } from './serviceUtils'
+import { RemoteCollection, RemoteDataError } from './remoteStore'
 import {
   ASSET_TYPE_OPTIONS,
-  exampleData,
   UF_OPTIONS,
   type AssetType,
   type ProfileRole,
@@ -40,10 +40,86 @@ export class TeamValidationError extends Error {
   }
 }
 
-/** Armazenamento em memória, semeado dos dados de exemplo. */
-const store: { team: TeamMember[] } = {
-  team: cloneValue(exampleData.team),
+/* ------------------------------------------------------------------ */
+/* Coleção remota (PocketBase) com cache local                         */
+/* ------------------------------------------------------------------ */
+
+type PessoaRecord = {
+  id: string
+  nome?: string
+  tipo?: string
+  cidade_base?: string
+  estados?: unknown
+  custo_hora?: number
+  custo_km?: number
+  diaria_deslocamento?: number
+  telefone?: string
+  email?: string
+  perfil_login?: string
+  habilidades?: unknown
+  certificacoes?: unknown
+  ativo?: boolean
+  created?: string
 }
+
+/** Campos JSON do PocketBase chegam como valor já parseado ou como string. */
+function jsonValue<T>(value: unknown, fallback: T): T {
+  if (value === null || value === undefined || value === '') return fallback
+  if (typeof value === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(value)
+      return (parsed ?? fallback) as T
+    } catch {
+      return fallback
+    }
+  }
+  return value as T
+}
+
+function pessoaFromRecord(record: PessoaRecord): TeamMember {
+  return {
+    id: record.id,
+    name: record.nome ?? '',
+    type: record.tipo === 'Parceiro' ? 'Parceiro' : 'Interno',
+    baseCity: record.cidade_base ?? '',
+    states: jsonValue<string[]>(record.estados, []),
+    costPerHour: record.custo_hora,
+    costPerKm: record.custo_km,
+    travelDayRate: record.diaria_deslocamento,
+    phone: record.telefone ?? '',
+    email: record.email ?? '',
+    loginProfile: (record.perfil_login || undefined) as ProfileRole | undefined,
+    skills: jsonValue<TeamSkill[]>(record.habilidades, []),
+    certifications: jsonValue<TeamCertification[]>(record.certificacoes, []),
+    active: record.ativo !== false,
+    createdAt: (record.created ?? new Date().toISOString()).slice(0, 10),
+  }
+}
+
+function pessoaToRecord(member: TeamMember): Record<string, unknown> {
+  return {
+    nome: member.name,
+    tipo: member.type,
+    cidade_base: member.baseCity,
+    estados: member.states,
+    custo_hora: member.costPerHour,
+    custo_km: member.costPerKm,
+    diaria_deslocamento: member.travelDayRate,
+    telefone: member.phone,
+    email: member.email,
+    perfil_login: member.loginProfile ?? '',
+    habilidades: member.skills,
+    certificacoes: member.certifications,
+    ativo: member.active,
+  }
+}
+
+const teamRemote = new RemoteCollection<TeamMember>(
+  'pessoas',
+  pessoaFromRecord,
+  pessoaToRecord,
+  'condutiva-remote-pessoas',
+)
 
 const normalize = (value: string) =>
   value
@@ -79,7 +155,7 @@ const TEAM_WRITE_PROFILES: ProfileRole[] = ['gestor', 'lider']
  * - tecnico e parceiro: apenas o próprio cadastro (vínculo loginProfile)
  */
 function visibleTeam(context: AccessContext): TeamMember[] {
-  const all = store.team
+  const all = teamRemote.peek()
   if (FULL_TEAM_VIEW.includes(context.profile)) return all
   const linked = all.filter((member) => member.loginProfile === context.profile)
   return linked.length > 0 ? linked : []
@@ -231,7 +307,7 @@ export const CERTIFICATION_WARNING_DAYS = 30
 /** Calcula os alertas de certificação de toda a equipe (na camada de serviços). */
 export function certificationAlertDrafts(): CertificationAlertDraft[] {
   const drafts: CertificationAlertDraft[] = []
-  for (const member of store.team) {
+  for (const member of teamRemote.peek()) {
     if (!member.active) continue
     for (const cert of member.certifications) {
       const daysLeft = daysUntil(cert.expiresAt)
@@ -273,14 +349,6 @@ export function certificationAlertText(draft: CertificationAlertDraft): {
   }
 }
 
-function nextId(): string {
-  const numericIds = store.team
-    .map((member) => Number(member.id.replace(/\D/g, '')))
-    .filter((value) => Number.isFinite(value))
-  const next = (numericIds.length > 0 ? Math.max(...numericIds) : 0) + 1
-  return `mem-${String(next).padStart(2, '0')}`
-}
-
 function requireTeamView(context: AccessContext): void {
   if (
     !FULL_TEAM_VIEW.includes(context.profile) &&
@@ -292,9 +360,25 @@ function requireTeamView(context: AccessContext): void {
 }
 
 export const teamService = {
+  /**
+   * Carrega a equipe do PocketBase (cache local serve quando offline).
+   * Lança RemoteDataError quando nem o cache está disponível.
+   */
+  async load(): Promise<TeamMemberView[]> {
+    await teamRemote.ensureHydrated()
+    if (!teamRemote.loaded) {
+      throw new RemoteDataError(
+        'Não foi possível carregar a equipe. Verifique sua conexão e tente novamente.',
+      )
+    }
+    const context = currentAccessContext()
+    requireTeamView(context)
+    return visibleTeam(context).map((member) => applyViewRestrictions(member, context))
+  },
+
   /** Lista de pessoas visíveis para o perfil atual, com o recorte aplicado. */
   async list(): Promise<TeamMemberView[]> {
-    await simulateLatency()
+    await teamRemote.ensureHydrated()
     const context = currentAccessContext()
     requireTeamView(context)
     return visibleTeam(context).map((member) => applyViewRestrictions(member, context))
@@ -302,7 +386,7 @@ export const teamService = {
 
   /** Busca uma pessoa visível para o perfil atual. */
   async get(id: string): Promise<TeamMemberView> {
-    await simulateLatency()
+    await teamRemote.ensureHydrated()
     const context = currentAccessContext()
     requireTeamView(context)
     const member = visibleTeam(context).find((item) => item.id === id)
@@ -314,21 +398,20 @@ export const teamService = {
 
   /** UFs disponíveis no multi-select de estados atendidos. */
   async listStates(): Promise<string[]> {
-    await simulateLatency()
     return cloneValue([...UF_OPTIONS])
   },
 
   /** Cria uma pessoa (gestor ou líder técnico). */
   async create(input: TeamMemberInput): Promise<TeamMemberView> {
-    await simulateLatency()
     const context = currentAccessContext()
     if (!TEAM_WRITE_PROFILES.includes(context.profile)) {
       throw new PermissionDeniedError('Seu perfil não tem permissão para cadastrar pessoas.')
     }
+    await teamRemote.ensureHydrated()
     const clean: TeamMemberInput = cloneValue(input)
     validate(clean)
-    const member: TeamMember = {
-      id: nextId(),
+    const created = await teamRemote.create({
+      id: '',
       name: clean.name.trim(),
       type: clean.type,
       baseCity: clean.baseCity.trim(),
@@ -347,45 +430,45 @@ export const teamService = {
       })),
       active: true,
       createdAt: new Date().toISOString().slice(0, 10),
-    }
-    store.team.push(member)
-    return applyViewRestrictions(member, context)
+    })
+    return applyViewRestrictions(created, context)
   },
 
   /** Atualiza uma pessoa (gestor ou líder técnico). */
   async update(id: string, input: TeamMemberInput): Promise<TeamMemberView> {
-    await simulateLatency()
     const context = currentAccessContext()
     if (!TEAM_WRITE_PROFILES.includes(context.profile)) {
       throw new PermissionDeniedError('Seu perfil não tem permissão para editar pessoas.')
     }
-    const member = store.team.find((item) => item.id === id)
+    await teamRemote.ensureHydrated()
+    const member = teamRemote.find((item) => item.id === id)
     if (!member) throw new TeamValidationError('Pessoa da equipe não encontrada.')
     const clean: TeamMemberInput = cloneValue(input)
     validate(clean)
-    member.name = clean.name.trim()
-    member.type = clean.type
-    member.baseCity = clean.baseCity.trim()
-    member.states = [...new Set(clean.states)]
-    // Perfis que não enxergam custos enviam undefined: preserva o valor atual.
-    member.costPerHour = clean.costPerHour ?? member.costPerHour
-    member.costPerKm = clean.costPerKm ?? member.costPerKm
-    member.travelDayRate = clean.travelDayRate ?? member.travelDayRate
-    member.phone = clean.phone.trim()
-    member.email = clean.email.trim().toLowerCase()
-    member.loginProfile = clean.loginProfile
-    member.skills = clean.skills
-    member.certifications = clean.certifications.map((cert, index) => ({
-      id: cert.id ?? `cert-${Date.now()}-${index}`,
-      type: cert.type.trim(),
-      expiresAt: cert.expiresAt,
-    }))
-    return applyViewRestrictions(member, context)
+    const updated = await teamRemote.update(id, {
+      name: clean.name.trim(),
+      type: clean.type,
+      baseCity: clean.baseCity.trim(),
+      states: [...new Set(clean.states)],
+      // Perfis que não enxergam custos enviam undefined: preserva o valor atual.
+      costPerHour: clean.costPerHour ?? member.costPerHour,
+      costPerKm: clean.costPerKm ?? member.costPerKm,
+      travelDayRate: clean.travelDayRate ?? member.travelDayRate,
+      phone: clean.phone.trim(),
+      email: clean.email.trim().toLowerCase(),
+      loginProfile: clean.loginProfile,
+      skills: clean.skills,
+      certifications: clean.certifications.map((cert, index) => ({
+        id: cert.id ?? `cert-${Date.now()}-${index}`,
+        type: cert.type.trim(),
+        expiresAt: cert.expiresAt,
+      })),
+    } as Partial<TeamMember>)
+    return applyViewRestrictions(updated, context)
   },
 
   /** Soft delete: desativa a pessoa sem apagar o histórico. Reativa com true. */
   async setActive(id: string, active: boolean): Promise<TeamMemberView> {
-    await simulateLatency()
     const context = currentAccessContext()
     if (!TEAM_WRITE_PROFILES.includes(context.profile)) {
       throw new PermissionDeniedError(
@@ -394,10 +477,12 @@ export const teamService = {
           : 'Seu perfil não tem permissão para desativar pessoas.',
       )
     }
-    const member = store.team.find((item) => item.id === id)
-    if (!member) throw new TeamValidationError('Pessoa da equipe não encontrada.')
-    member.active = active
-    return applyViewRestrictions(member, context)
+    await teamRemote.ensureHydrated()
+    if (!teamRemote.find((item) => item.id === id)) {
+      throw new TeamValidationError('Pessoa da equipe não encontrada.')
+    }
+    const updated = await teamRemote.update(id, { active } as Partial<TeamMember>)
+    return applyViewRestrictions(updated, context)
   },
 
   /**
@@ -405,8 +490,9 @@ export const teamService = {
    * Derivado da equipe ativa, sem expor custos nem matriz completa.
    */
   async listAvailable(): Promise<Technician[]> {
-    await simulateLatency()
-    return store.team
+    await teamRemote.ensureHydrated()
+    return teamRemote
+      .peek()
       .filter((member) => member.active)
       .map((member) => {
         const topSkill = [...member.skills].sort((a, b) => b.level - a.level)[0]
@@ -429,7 +515,7 @@ export const teamService = {
    * Parceiro Externo usam isto para casar com as próprias ordens).
    */
   async getByUserId(profile: ProfileRole): Promise<TeamMemberView | null> {
-    await simulateLatency()
+    await teamRemote.ensureHydrated()
     const context = currentAccessContext()
     requireTeamView(context)
     if (
@@ -439,8 +525,13 @@ export const teamService = {
     ) {
       throw new PermissionDeniedError('Você não tem permissão para ver esta pessoa da equipe.')
     }
-    const member = store.team.find((item) => item.loginProfile === profile)
+    const member = teamRemote.peek().find((item) => item.loginProfile === profile)
     if (!member) return null
     return applyViewRestrictions(member, context)
+  },
+
+  /** Assina mudanças no cadastro de pessoas (recarrega telas sem trocar de rota). */
+  onChange(listener: () => void): () => void {
+    return teamRemote.onChange(listener)
   },
 }
