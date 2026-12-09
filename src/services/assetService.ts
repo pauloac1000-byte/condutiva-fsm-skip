@@ -163,7 +163,7 @@ async function filterByAccess(assets: AssetView[], context: AccessContext): Prom
 }
 
 function enrich(asset: Asset): AssetView {
-  const plant = clientService.findById(asset.plantId)
+  const plant = clientService.allPlants().find((p) => p.id === asset.plantId)
   const client = plant ? clientService.findById(plant.clientId) : undefined
   const controller = asset.controllerId
     ? assetsRemote.find((a) => a.id === asset.controllerId)
@@ -194,7 +194,7 @@ async function validate(input: AssetInput, idToIgnore?: string): Promise<void> {
   if (input.warrantyUntil && !isValidDate(input.warrantyUntil)) {
     throw new ValidationError('Fim de garantia inválido.')
   }
-  const plant = clientService.findById(input.plantId)
+  const plant = clientService.allPlants().find((p) => p.id === input.plantId)
   if (!plant) throw new ValidationError('Planta não encontrada.')
   const serialTaken = assetsRemote
     .peek()
@@ -296,7 +296,10 @@ export const assetService = {
     const result = assetsRemote.peek().filter((asset) => {
       if (filter.plantId) return asset.plantId === filter.plantId
       if (filter.clientId)
-        return clientService.findById(asset.plantId)?.clientId === filter.clientId
+        return (
+          clientService.allPlants().find((p) => p.id === asset.plantId)?.clientId ===
+          filter.clientId
+        )
       return true
     })
     return cloneValue(result)
