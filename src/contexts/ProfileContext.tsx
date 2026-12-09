@@ -9,7 +9,7 @@ import {
 } from 'react'
 
 import pb from '@/lib/pocketbase/client'
-import { authService, friendlyAuthError } from '@/services/authService'
+import { authService, friendlyAuthError, hasStoredSession } from '@/services/authService'
 import { restoreSession, type AccessContext } from '@/services/accessControl'
 import {
   sessionService,
@@ -64,7 +64,8 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     void loadContext()
     // Logout em outra aba (authStore local) também derruba a sessão aqui.
     return pb.authStore.onChange(() => {
-      if (!pb.authStore.isValid) setContext(null)
+      // Token vencido sem sinal não derruba a sessão: só a limpeza da sessão guardada (logout/401) desloga.
+      if (!hasStoredSession()) setContext(null)
     })
   }, [loadContext])
 

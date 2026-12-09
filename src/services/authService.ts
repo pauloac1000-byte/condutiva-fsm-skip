@@ -100,22 +100,165 @@ export function sessionUserFor(auth: AuthProfile, role: ProfileRole): SimulatedU
   }
 }
 
+/** Papel guardado no aparelho para abrir o app sem sinal (vinculado ao usuário logado). */
+export const OFFLINE_PROFILE_STORAGE_KEY = 'condutiva-fsm-auth-profile'
+/** Tempo máximo esperando o servidor antes de tratar a falha como "sem sinal". */
+export const NETWORK_TIMEOUT_MS = 8000
+
+interface PersistedAuth extends AuthProfile {
+  userId: string
+  savedAt: string
+}
+
+/** Há token e usuário guardados (mesmo que o token já tenha vencido). */
+export function hasStoredSession(): boolean {
+  return Boolean(pb.authStore.token && pb.authStore.record)
+}
+
+/** O navegador informa que não há conexão. */
+export function isDeviceOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false
+}
+
+/** Falha de rede (sem resposta do servidor, incluindo timeout). */
+export function isNetworkFailure(error: unknown): boolean {
+  const status = (error as { status?: number } | null)?.status
+  if (status === 0) return true
+  if (typeof status === 'number') return false
+  const message = error instanceof Error ? error.message : ''
+  return /failed to fetch|networkerror|network request failed|load failed/i.test(message)
+}
+
+/** O servidor respondeu 401: a sessão expirou de verdade. */
+export function isSessionRejected(error: unknown): boolean {
+  return (error as { status?: number } | null)?.status === 401
+}
+
+/** Limita a espera por uma chamada ao servidor; estouro conta como falha de rede. */
+export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      reject(Object.assign(new Error('Tempo esgotado ao falar com o servidor.'), { status: 0 }))
+    }, ms)
+    promise.then(
+      (value) => {
+        window.clearTimeout(timer)
+        resolve(value)
+      },
+      (error: unknown) => {
+        window.clearTimeout(timer)
+        reject(error)
+      },
+    )
+  })
+}
+
+/** Guarda o papel do usuário logado no aparelho (para abrir offline). */
+export function persistAuthProfile(auth: AuthProfile): void {
+  const userId = pb.authStore.record?.id
+  if (!userId) return
+  const value: PersistedAuth = {
+    userId,
+    role: auth.role,
+    personId: auth.personId,
+    savedAt: new Date().toISOString(),
+  }
+  try {
+    window.localStorage.setItem(OFFLINE_PROFILE_STORAGE_KEY, JSON.stringify(value))
+  } catch {
+    // Sem armazenamento local: o app só abre offline se já houver papel salvo.
+  }
+}
+
+/** Papel guardado no aparelho, somente se pertence ao usuário da sessão atual. */
+export function readPersistedAuthProfile(): AuthProfile | null {
+  try {
+    const raw = window.localStorage.getItem(OFFLINE_PROFILE_STORAGE_KEY)
+    if (!raw) return null
+    const value = JSON.parse(raw) as Partial<PersistedAuth> | null
+    if (!value || value.userId !== pb.authStore.record?.id) return null
+    const role = value.role
+    if (!isProfileRole(role)) return null
+    const personId =
+      typeof value.personId === 'string' && value.personId ? value.personId : undefined
+    return { role, personId }
+  } catch {
+    return null
+  }
+}
+
+/** Janela de carência: dias sem validar com o servidor antes de pedir reconexão (sem bloquear). */
+export const OFFLINE_GRACE_DAYS = 14
+
+/** Última validação com o servidor é mais antiga que a janela de carência. */
+export function reconnectNeeded(): boolean {
+  try {
+    const raw = window.localStorage.getItem(OFFLINE_PROFILE_STORAGE_KEY)
+    if (!raw) return false
+    const value = JSON.parse(raw) as Partial<PersistedAuth> | null
+    if (!value || value.userId !== pb.authStore.record?.id || !value.savedAt) return false
+    const savedAt = Date.parse(value.savedAt)
+    if (Number.isNaN(savedAt)) return false
+    return Date.now() - savedAt > OFFLINE_GRACE_DAYS * 24 * 60 * 60 * 1000
+  } catch {
+    return false
+  }
+}
+
+export function clearPersistedAuthProfile(): void {
+  try {
+    window.localStorage.removeItem(OFFLINE_PROFILE_STORAGE_KEY)
+  } catch {
+    // Sem armazenamento local.
+  }
+}
+
+/** Sessão rejeitada pelo servidor (401): o token realmente expirou ou foi revogado. */
+export class SessionRejectedError extends Error {
+  constructor() {
+    super('Sessão expirada.')
+    this.name = 'SessionRejectedError'
+  }
+}
+
 export const authService = {
   /** Entra com e-mail/senha e estabelece a sessão (papel + vínculo). */
   async login(email: string, password: string): Promise<{ auth: AuthProfile; role: ProfileRole }> {
-    await pb.collection('users').authWithPassword(email, password)
-    const auth = await loadAuthProfile()
+    // Sem internet a verificação de senha é impossível: falha já com mensagem clara.
+    if (isDeviceOffline()) {
+      throw Object.assign(new Error('Sem conexão.'), { status: 0 })
+    }
+    await withTimeout(pb.collection('users').authWithPassword(email, password), NETWORK_TIMEOUT_MS)
+    const auth = await withTimeout(loadAuthProfile(), NETWORK_TIMEOUT_MS)
+    persistAuthProfile(auth)
     const role = effectiveRole(auth)
     return { auth, role }
   },
 
-  /** Renova o token e recarrega o papel (chamado ao abrir o app já logado). */
-  async refreshSession(): Promise<{ auth: AuthProfile; role: ProfileRole }> {
-    if (!pb.authStore.isValid) throw new Error('Sessão expirada.')
-    await pb.collection('users').authRefresh()
-    const auth = await loadAuthProfile()
-    const role = effectiveRole(auth)
-    return { auth, role }
+  /**
+   * Renova o token e recarrega o papel quando há sinal. Sem sinal (rede, timeout,
+   * erro do servidor que não é 401) usa o papel guardado no aparelho. Só lança
+   * SessionRejectedError quando o servidor responde 401.
+   */
+  async resolveStoredSession(): Promise<{ auth: AuthProfile; offline: boolean }> {
+    if (!isDeviceOffline()) {
+      try {
+        await withTimeout(pb.collection('users').authRefresh(), NETWORK_TIMEOUT_MS)
+        const auth = await withTimeout(loadAuthProfile(), NETWORK_TIMEOUT_MS)
+        persistAuthProfile(auth)
+        return { auth, offline: false }
+      } catch (error) {
+        if (isSessionRejected(error)) {
+          clearPersistedAuthProfile()
+          pb.authStore.clear()
+          throw new SessionRejectedError()
+        }
+        // Qualquer outra falha (rede, timeout, erro do servidor) não derruba a sessão.
+      }
+    }
+    const persisted = readPersistedAuthProfile()
+    if (persisted) return { auth: persisted, offline: true }
+    throw Object.assign(new Error('Sem conexão.'), { status: 0 })
   },
 
   /** Envia o e-mail de recuperação de senha (requestPasswordReset). */
@@ -126,6 +269,7 @@ export const authService = {
   /** Encerra a sessão autenticada e limpa o modo demo. */
   logout(): void {
     setDemoProfileOverride(null)
+    clearPersistedAuthProfile()
     pb.authStore.clear()
   },
 }
@@ -147,7 +291,7 @@ export function friendlyAuthError(error: unknown): string {
     status === 0 ||
     /failed to fetch|networkerror|network request failed|load failed|timeout/i.test(message)
   ) {
-    return 'Não foi possível conectar ao servidor de autenticação. Verifique sua internet e tente novamente.'
+    return 'Sem conexão com a internet. Conecte-se para entrar pela primeira vez — depois o app funciona offline.'
   }
   if (status === 400 && /failed to authenticate|invalid login|autenticar/i.test(message)) {
     return 'E-mail ou senha incorretos. Verifique e tente novamente.'

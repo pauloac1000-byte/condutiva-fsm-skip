@@ -28,6 +28,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
 import { alertService, type OperationalAlert } from '@/services/alertService'
+import { reconnectNeeded } from '@/services/authService'
 import { PROFILE_ROLES, type ProfileRole, type SimulatedUser } from '@/services/sessionService'
 import { useProfile, type DashboardPeriod } from '@/contexts/ProfileContext'
 import { useOfflineSync } from '@/hooks/useOfflineSync'
@@ -219,8 +220,17 @@ export function AppHeader({ onMenuClick, alertsVersion, onAlertsChanged }: AppHe
               ) : (
                 <WifiOff className="size-3.5" aria-hidden="true" />
               )}
-              {online ? 'Online' : 'Offline'}
+              {online ? 'Online' : 'Offline — dados salvos no aparelho'}
             </span>
+
+            {!online && reconnectNeeded() && (
+              <span
+                className="hidden rounded-full border border-[#E0A100]/40 bg-[#E0A100]/10 px-2.5 py-1 text-xs font-medium text-[#8A6100] md:inline-flex"
+                role="status"
+              >
+                Reconecte para renovar o acesso
+              </span>
+            )}
 
             {/* Indicador discreto do estado da fila: "Tudo enviado" / "N itens pendentes". */}
             <span

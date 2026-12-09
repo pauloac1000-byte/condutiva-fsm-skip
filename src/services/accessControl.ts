@@ -7,8 +7,10 @@ import {
 import pb from '@/lib/pocketbase/client'
 import {
   DEMO_MODE_STORAGE_KEY,
+  SessionRejectedError,
+  authService,
   demoProfileOverride,
-  loadAuthProfile,
+  hasStoredSession,
   type AuthProfile,
 } from '@/services/authService'
 import { cloneValue } from '@/services/serviceUtils'
@@ -98,7 +100,8 @@ function contextFor(profile: ProfileRole, auth: AuthProfile | null): AccessConte
     userEmail: user.email,
     userId: user.id,
     authRole: resolvedAuth.role,
-    authenticated: Boolean(pb.authStore.isValid),
+    // Sessão guardada no aparelho vale mesmo sem sinal (o token vencido é validado ao voltar a rede).
+    authenticated: hasStoredSession(),
     logout: () => pb.authStore.clear(),
   }
 }
@@ -110,7 +113,7 @@ function contextFor(profile: ProfileRole, auth: AuthProfile | null): AccessConte
  */
 export function currentProfile(): ProfileRole {
   const override = demoProfileOverride()
-  if (override && pb.authStore.isValid) return override
+  if (override && hasStoredSession()) return override
   return cachedAuth()?.role ?? 'gestor'
 }
 
@@ -127,16 +130,24 @@ export function accessContextFor(profile: ProfileRole): AccessContext {
 
 /** Carrega a sessão ao abrir o app já logado (token válido → papel do banco). */
 export async function restoreSession(): Promise<AccessContext> {
-  if (!pb.authStore.isValid) {
+  if (!hasStoredSession()) {
     storeAuth(null)
-    try {
-      window.localStorage.removeItem(PROFILE_STORAGE_KEY)
-    } catch {
-      // Sem armazenamento local.
-    }
+    clearDemoOverride()
     return currentAccessContext()
   }
-  const auth = await loadAuthProfile()
+  // Sem sinal usa o papel guardado no aparelho; só 401 do servidor derruba a sessão.
+  let auth: AuthProfile
+  try {
+    ;({ auth } = await authService.resolveStoredSession())
+  } catch (error) {
+    if (error instanceof SessionRejectedError) {
+      storeAuth(null)
+      clearDemoOverride()
+      return currentAccessContext()
+    }
+    // Sem papel guardado e sem sinal: a sessão não pode ser aberta agora.
+    throw error
+  }
   storeAuth(auth)
   // Override demo inválido: papel de demo que não combina com nada real.
   if (demoProfileOverride() && demoProfileOverride() === auth.role) {
