@@ -5,8 +5,6 @@ import {
   REPORT_ACTIVITY_TYPES,
   exampleData,
   type AdditionalItem,
-  type Client,
-  type Contract,
   type OrderOrigin,
   type OrderStatus,
   type Priority,
@@ -21,7 +19,6 @@ import {
   currentAccessContext,
   requireOrderMutation,
   requirePermission,
-  stripFinancial,
   type AccessContext,
 } from '@/services/accessControl'
 import { ValidationError, clientService, type SuggestedClientData } from '@/services/clientService'
@@ -31,7 +28,9 @@ import {
   STATUS_CHART_COLORS,
 } from '@/services/orderLifecycle'
 import { notifyNewProposalOrder } from '@/services/alertService'
-import { cloneValue, simulateLatency, todayKey } from '@/services/serviceUtils'
+import { cloneValue, todayKey } from '@/services/serviceUtils'
+import { RemoteDataError } from '@/services/remoteStore'
+import { ordersRemote, type StoredOrder } from '@/services/orderRemote'
 
 import { contractService } from '@/services/contractService'
 import { openAcceptanceBlocks } from '@/services/acceptanceRules'
@@ -147,13 +146,54 @@ export function slaForOrder(order: ServiceOrder): Contract | undefined {
   return contractService.getByIdSync(order.contractId)
 }
 
-function findVisibleOrder(id: string, context: AccessContext): ServiceOrder {
-  const order = exampleData.orders.find((item) => item.id === id)
-  if (!order) throw new Error('Ordem de serviço não encontrada.')
-  if (!canViewOrder(context, order)) {
-    throw new PermissionDeniedError('Esta ordem de serviço não está disponível para o seu perfil.')
+/* ------------------------------------------------------------------ */
+/* Camada de dados: coleção ordens_servico (cache offline incluso)     */
+/* ------------------------------------------------------------------ */
+
+/** Carrega as ordens do banco (cache); falha clara quando não há nada. */
+async function loadStoredOrders(): Promise<StoredOrder[]> {
+  await ordersRemote.ensureHydrated()
+  if (!ordersRemote.loaded) {
+    throw new RemoteDataError(
+      'Não foi possível carregar as ordens de serviço. Verifique sua conexão e tente novamente.',
+    )
   }
-  return order
+  return ordersRemote.peek()
+}
+
+/** Busca a ordem pelo id público (OS-AAAA-0000) ou pelo id do registro. */
+async function findStoredOrder(id: string): Promise<StoredOrder | undefined> {
+  const orders = await loadStoredOrders()
+  return orders.find((item) => item.id === id || item.pbId === id)
+}
+
+function findVisibleStored(id: string, context: AccessContext): Promise<StoredOrder> {
+  return (async () => {
+    const order = await findStoredOrder(id)
+    if (!order) throw new Error('Ordem de serviço não encontrada.')
+    if (!canViewOrder(context, order)) {
+      throw new PermissionDeniedError(
+        'Esta ordem de serviço não está disponível para o seu perfil.',
+      )
+    }
+    return order
+  })()
+}
+
+/**
+ * Aplica a mutação na ordem e grava no banco (coleção ordens_servico),
+ * devolvendo a visão filtrada pelo perfil.
+ */
+async function mutateStored(
+  id: string,
+  context: AccessContext,
+  mutate: (draft: StoredOrder) => void,
+): Promise<ServiceOrder> {
+  const stored = await findVisibleStored(id, context)
+  const draft = cloneValue(stored)
+  mutate(draft)
+  const updated = await ordersRemote.update(stored.pbId, draft)
+  return orderView(updated, context)
 }
 
 function appendHistory(order: ServiceOrder, event: string, author: string): void {
@@ -185,7 +225,13 @@ function orderView(order: ServiceOrder, context: AccessContext): ServiceOrder {
   if (clone.additionalItems && (context.profile === 'tecnico' || context.profile === 'parceiro')) {
     clone.additionalItems = clone.additionalItems.filter((item) => item.status === 'Aprovado')
   }
-  return stripFinancial(clone, context)
+  return stripFinancialView(clone, context)
+}
+
+function stripFinancialView(order: ServiceOrder, context: AccessContext): ServiceOrder {
+  const view = stripFinancial(cloneValue(order), context)
+  if (!context.access.financial) delete view.value
+  return view
 }
 
 function inferServiceType(title: string): ServiceType {
@@ -216,11 +262,12 @@ function deadlineFrom(base: string, days: number): string {
 
 /**
  * Numeração automática no formato OS-AAAA-0001: ano da abertura +
- * sequencial por ano. Válido para OS manual e importada.
+ * sequencial por ano. Válido para OS manual e importada. Usa o cache local
+ * das ordens já carregadas; a unicidade real garante o campo único `numero`.
  */
-function nextOrderNumber(): { id: string; year: number } {
+function nextOrderNumber(orders: StoredOrder[]): { id: string; year: number } {
   const year = new Date().getFullYear()
-  const maxNumber = exampleData.orders.reduce((max, order) => {
+  const maxNumber = orders.reduce((max, order) => {
     const match = order.id.match(/^OS-(\d{4})-(\d+)$/)
     return match && Number(match[1]) === year ? Math.max(max, Number(match[2])) : max
   }, 0)
@@ -229,9 +276,8 @@ function nextOrderNumber(): { id: string; year: number } {
 
 export const orderService = {
   async list(filters: OrderFilters = {}): Promise<ServiceOrder[]> {
-    await simulateLatency()
     const context = currentAccessContext()
-    const orders = exampleData.orders.filter((order) => {
+    const orders = (await loadStoredOrders()).filter((order) => {
       if (!canViewOrder(context, order)) return false
       if (filters.technicianId && order.technicianId !== filters.technicianId) return false
       if (filters.clientId && order.clientId !== filters.clientId) return false
@@ -248,11 +294,10 @@ export const orderService = {
   },
 
   async getById(id: string): Promise<ServiceOrder | null> {
-    await simulateLatency()
     const context = currentAccessContext()
-    const order = exampleData.orders.find((item) => item.id === id)
-    if (!order || !canViewOrder(context, order)) return null
-    return orderView(order, context)
+    const stored = await findStoredOrder(id)
+    if (!stored || !canViewOrder(context, stored)) return null
+    return orderView(stored, context)
   },
 
   /**
@@ -263,11 +308,12 @@ export const orderService = {
    * - só o Líder Técnico ou o Gestor concluem (recusa clara para os demais).
    */
   async updateStatus(id: string, status: OrderStatus, author: string): Promise<ServiceOrder> {
-    await simulateLatency()
     const context = currentAccessContext()
-    const order = findVisibleOrder(id, context)
-    requireOrderMutation(context, order, 'alterar o status de')
-    if (order.status === status) return orderView(order, context)
+    await findVisibleStored(id, context)
+    requireOrderMutation(context, await findStoredOrder(id).then((o) => o!), 'alterar o status de')
+    const stored = await findStoredOrder(id)
+    if (!stored) throw new Error('Ordem de serviço não encontrada.')
+    if (stored.status === status) return orderView(stored, context)
     const closing = DELIVERABLE_GATED_STATUSES.includes(status)
     if (closing) {
       if (context.profile !== 'gestor' && context.profile !== 'lider') {
@@ -275,11 +321,11 @@ export const orderService = {
           'Apenas o Líder Técnico ou o Gestor pode concluir uma ordem de serviço.',
         )
       }
-      if (status === 'Faturada' && order.status !== 'Concluída') {
+      if (status === 'Faturada' && stored.status !== 'Concluída') {
         throw new ValidationError('Conclua a ordem de serviço antes de faturá-la.')
       }
-      if (!deliverablesComplete(order)) {
-        const missing = requiredDeliverablesFor(order)
+      if (!deliverablesComplete(stored)) {
+        const missing = requiredDeliverablesFor(stored)
           .filter((item) => !item.checked)
           .map((item) => item.label)
           .join(', ')
@@ -290,7 +336,7 @@ export const orderService = {
       }
       // Aceite incontestável: pendência de aceite sem tratativa bloqueia o
       // fechamento, e aceite por e-mail só vale com aprovação do Líder.
-      const openAcceptanceIssues = openAcceptanceBlocks(order)
+      const openAcceptanceIssues = openAcceptanceBlocks(stored)
       if (openAcceptanceIssues.length > 0) {
         throw new ValidationError(
           `Não é possível concluir: ${openAcceptanceIssues.join('; ')}. ` +
@@ -298,24 +344,26 @@ export const orderService = {
         )
       }
     }
-    const previousStatus = order.status
-    order.status = status
-    if (status === 'Concluída') {
-      order.concludedAt = new Date().toISOString().slice(0, 10)
-      for (const item of requiredDeliverablesFor(order)) {
-        if (!order.deliverables[item.id]) {
-          order.deliverables[item.id] = { checked: false }
+    const previousStatus = stored.status
+    const concludedAt = status === 'Concluída' ? new Date().toISOString().slice(0, 10) : undefined
+    return mutateStored(id, context, (draft) => {
+      draft.status = status
+      if (status === 'Concluída') {
+        draft.concludedAt = concludedAt
+        for (const item of requiredDeliverablesFor(draft)) {
+          if (!draft.deliverables[item.id]) {
+            draft.deliverables[item.id] = { checked: false }
+          }
         }
+      } else if (draft.concludedAt) {
+        draft.concludedAt = undefined
       }
-    } else if (order.concludedAt) {
-      order.concludedAt = undefined
-    }
-    appendHistory(
-      order,
-      `mudou o status de ${previousStatus} para ${status}`,
-      author || context.userName,
-    )
-    return orderView(order, context)
+      appendHistory(
+        draft,
+        `mudou o status de ${previousStatus} para ${status}`,
+        author || context.userName,
+      )
+    })
   },
 
   /**
@@ -328,24 +376,24 @@ export const orderService = {
     checked: boolean,
     author: string,
   ): Promise<ServiceOrder> {
-    await simulateLatency()
     const context = currentAccessContext()
-    const order = findVisibleOrder(id, context)
-    requireOrderMutation(context, order, 'conferir entregáveis de')
+    const stored = await findVisibleStored(id, context)
+    requireOrderMutation(context, stored, 'conferir entregáveis de')
     const known = REQUIRED_DELIVERABLES.some((item) => item.id === deliverableId)
     if (!known) throw new ValidationError('Entregável desconhecido.')
-    const deliverable = (order.deliverables ??= {})
-    deliverable[deliverableId] = {
-      checked,
-      checkedBy: checked ? author || context.userName : undefined,
-      checkedAt: checked ? new Date().toISOString() : undefined,
-    }
-    appendHistory(
-      order,
-      `${checked ? 'conferiu' : 'desmarcou'} o entregável "${labelForDeliverable(deliverableId)}"`,
-      author || context.userName,
-    )
-    return orderView(order, context)
+    return mutateStored(id, context, (draft) => {
+      const deliverable = (draft.deliverables ??= {})
+      deliverable[deliverableId] = {
+        checked,
+        checkedBy: checked ? author || context.userName : undefined,
+        checkedAt: checked ? new Date().toISOString() : undefined,
+      }
+      appendHistory(
+        draft,
+        `${checked ? 'conferiu' : 'desmarcou'} o entregável "${labelForDeliverable(deliverableId)}"`,
+        author || context.userName,
+      )
+    })
   },
 
   async reassign(
@@ -354,53 +402,53 @@ export const orderService = {
     technicianName: string,
     author: string,
   ): Promise<ServiceOrder> {
-    await simulateLatency()
     const context = currentAccessContext()
-    const order = findVisibleOrder(id, context)
+    const stored = await findVisibleStored(id, context)
     requirePermission(context, 'canReassign', 'reatribuir ordens de serviço')
-    requireOrderMutation(context, order, 'reatribuir')
-    order.technicianId = technicianId
-    appendHistory(order, `foi reatribuída para ${technicianName}`, author)
-    return orderView(order, context)
+    requireOrderMutation(context, stored, 'reatribuir')
+    return mutateStored(id, context, (draft) => {
+      draft.technicianId = technicianId
+      appendHistory(draft, `foi reatribuída para ${technicianName}`, author)
+    })
   },
 
   async updatePriority(id: string, priority: Priority, author: string): Promise<ServiceOrder> {
-    await simulateLatency()
     const context = currentAccessContext()
-    const order = findVisibleOrder(id, context)
+    const stored = await findVisibleStored(id, context)
     requirePermission(context, 'canChangePriority', 'alterar a prioridade de ordens')
-    requireOrderMutation(context, order, 'alterar a prioridade de')
-    order.priority = priority
-    appendHistory(order, `teve a prioridade alterada para ${priority}`, author)
-    return orderView(order, context)
+    requireOrderMutation(context, stored, 'alterar a prioridade de')
+    return mutateStored(id, context, (draft) => {
+      draft.priority = priority
+      appendHistory(draft, `teve a prioridade alterada para ${priority}`, author)
+    })
   },
 
   async registerExecution(id: string, author: string): Promise<ServiceOrder> {
-    await simulateLatency()
     const context = currentAccessContext()
-    const order = findVisibleOrder(id, context)
-    requireOrderMutation(context, order, 'registrar execução em')
+    const stored = await findVisibleStored(id, context)
+    requireOrderMutation(context, stored, 'registrar execução em')
     // Quem executa NÃO conclui: a execução registrada vai para "Em conferência"
     // e a conclusão é do Líder Técnico/Gestor, após conferir os entregáveis.
-    order.status = 'Em conferência'
-    order.validationPending = true
-    appendHistory(
-      order,
-      'registrou a execução; ordem enviada para conferência dos entregáveis',
-      author || context.userName,
-    )
-    return orderView(order, context)
+    return mutateStored(id, context, (draft) => {
+      draft.status = 'Em conferência'
+      draft.validationPending = true
+      appendHistory(
+        draft,
+        'registrou a execução; ordem enviada para conferência dos entregáveis',
+        author || context.userName,
+      )
+    })
   },
 
   async approveExecution(id: string, author: string): Promise<ServiceOrder> {
-    await simulateLatency()
     const context = currentAccessContext()
-    const order = findVisibleOrder(id, context)
+    const stored = await findVisibleStored(id, context)
     requirePermission(context, 'canValidatePartner', 'aprovar execução de parceiros')
-    requireOrderMutation(context, order, 'aprovar a execução de')
-    order.validationPending = false
-    appendHistory(order, 'teve a execução do parceiro aprovada', author)
-    return orderView(order, context)
+    requireOrderMutation(context, stored, 'aprovar a execução de')
+    return mutateStored(id, context, (draft) => {
+      draft.validationPending = false
+      appendHistory(draft, 'teve a execução do parceiro aprovada', author)
+    })
   },
 
   /**
@@ -412,7 +460,6 @@ export const orderService = {
    * - "Contrato de Serviço": exige contrato ativo — SLA vem do contrato.
    */
   async createManual(input: CreateManualOrderInput): Promise<ServiceOrder> {
-    await simulateLatency()
     const context = currentAccessContext()
     if (context.profile !== 'gestor' && context.profile !== 'comercial') {
       throw new PermissionDeniedError(
@@ -497,8 +544,10 @@ export const orderService = {
       deadlineKey = deadlineFrom(today, 15)
     }
 
-    const orderId = nextOrderNumber().id
-    const order: ServiceOrder = {
+    const orders = await loadStoredOrders()
+    const orderId = nextOrderNumber(orders).id
+    const stored: StoredOrder = {
+      pbId: '',
       id: orderId,
       clientId: client?.id ?? '',
       type: input.type,
@@ -537,8 +586,8 @@ export const orderService = {
         },
       ],
     }
-    exampleData.orders.push(order)
-    return orderView(order, context)
+    const created = await ordersRemote.create(stored)
+    return orderView(created, context)
   },
 
   /**
@@ -546,7 +595,6 @@ export const orderService = {
    * Permitido apenas para o Comercial (nas próprias propostas) e para o Gestor.
    */
   async createFromProposal(proposalId: string, author: string): Promise<ServiceOrder> {
-    await simulateLatency()
     const context = currentAccessContext()
     if (context.profile !== 'comercial' && context.profile !== 'gestor') {
       throw new PermissionDeniedError(
@@ -558,30 +606,23 @@ export const orderService = {
     if (context.profile === 'comercial' && proposal.owner !== context.userName) {
       throw new PermissionDeniedError('Você só pode abrir OS a partir das suas próprias propostas.')
     }
-    const client: Client | undefined = exampleData.clients.find(
-      (item) => item.id === proposal.clientId,
-    )
+    const client = clientService.findById(proposal.clientId)
     const today = todayKey()
-    const deadline = new Date()
-    deadline.setHours(12, 0, 0, 0)
-    deadline.setDate(deadline.getDate() + 15)
-    const deadlineKey = [
-      deadline.getFullYear(),
-      String(deadline.getMonth() + 1).padStart(2, '0'),
-      String(deadline.getDate()).padStart(2, '0'),
-    ].join('-')
-    const orderId = nextOrderNumber().id
-    const order: ServiceOrder = {
+    const deadline = deadlineFrom(today, 15)
+    const orders = await loadStoredOrders()
+    const orderId = nextOrderNumber(orders).id
+    const stored: StoredOrder = {
+      pbId: '',
       id: orderId,
       clientId: proposal.clientId,
       type: inferServiceType(proposal.title),
       modality: 'Serviços Extras',
-      proposalDeadline: deadlineKey,
+      proposalDeadline: deadline,
       status: 'Aberta',
       priority: 'Média',
       origin: 'Proposta aceita',
       openedAt: today,
-      deadline: deadlineKey,
+      deadline,
       value: proposal.value,
       location: client ? `${client.city}/${client.state}` : 'Local a definir',
       // Campos da proposta que originou a OS (seção "Proposta" no detalhe).
@@ -603,10 +644,10 @@ export const orderService = {
         },
       ],
     }
-    exampleData.orders.push(order)
+    const created = await ordersRemote.create(stored)
     // Alerta ao Líder Técnico: proposta aceita virou OS aberta.
-    notifyNewProposalOrder(orderId, proposal.id, author)
-    return orderView(order, context)
+    notifyNewProposalOrder(created.id, proposal.id, author)
+    return orderView(created, context)
   },
 
   /**
@@ -619,26 +660,26 @@ export const orderService = {
     id: string,
     input: { description: string; hours?: number; value?: number },
   ): Promise<ServiceOrder> {
-    await simulateLatency()
     const context = currentAccessContext()
-    const order = findVisibleOrder(id, context)
-    requireOrderMutation(context, order, 'solicitar itens adicionais em')
+    const stored = await findVisibleStored(id, context)
+    requireOrderMutation(context, stored, 'solicitar itens adicionais em')
     const description = input.description.trim()
     if (!description) {
       throw new ValidationError('Descreva o item adicional solicitado.')
     }
-    const item: AdditionalItem = {
-      id: `${id}-AI${(order.additionalItems?.length ?? 0) + 1}-${Date.now()}`,
-      description,
-      hours: input.hours && input.hours > 0 ? input.hours : undefined,
-      value: input.value !== undefined && input.value > 0 ? input.value : undefined,
-      status: 'Pendente de Aprovação',
-      requestedBy: context.userName,
-      requestedAt: new Date().toISOString(),
-    }
-    order.additionalItems = [...(order.additionalItems ?? []), item]
-    appendHistory(order, `solicitou item adicional: ${description}`, context.userName)
-    return orderView(order, context)
+    return mutateStored(id, context, (draft) => {
+      const item: AdditionalItem = {
+        id: `${id}-AI${(draft.additionalItems?.length ?? 0) + 1}-${Date.now()}`,
+        description,
+        hours: input.hours && input.hours > 0 ? input.hours : undefined,
+        value: input.value !== undefined && input.value > 0 ? input.value : undefined,
+        status: 'Pendente de Aprovação',
+        requestedBy: context.userName,
+        requestedAt: new Date().toISOString(),
+      }
+      draft.additionalItems = [...(draft.additionalItems ?? []), item]
+      appendHistory(draft, `solicitou item adicional: ${description}`, context.userName)
+    })
   },
 
   /**
@@ -651,30 +692,32 @@ export const orderService = {
     decision: 'Aprovado' | 'Recusado',
     note?: string,
   ): Promise<ServiceOrder> {
-    await simulateLatency()
     const context = currentAccessContext()
-    const order = findVisibleOrder(id, context)
+    const stored = await findVisibleStored(id, context)
     if (context.profile !== 'comercial' && context.profile !== 'gestor') {
       throw new PermissionDeniedError(
         'Apenas o Comercial ou o Gestor pode aprovar ou recusar itens adicionais.',
       )
     }
-    requireOrderMutation(context, order, 'decidir sobre itens adicionais de')
-    const item = order.additionalItems?.find((entry) => entry.id === itemId)
+    requireOrderMutation(context, stored, 'decidir sobre itens adicionais de')
+    const item = stored.additionalItems?.find((entry) => entry.id === itemId)
     if (!item) throw new Error('Item adicional não encontrado nesta ordem.')
     if (item.status !== 'Pendente de Aprovação') {
       throw new ValidationError('Este item adicional já foi decidido.')
     }
-    item.status = decision
-    item.decisionNote = note?.trim() || undefined
-    item.decidedBy = context.userName
-    item.decidedAt = new Date().toISOString()
-    appendHistory(
-      order,
-      `${decision.toLowerCase()} item adicional: ${item.description}`,
-      context.userName,
-    )
-    return orderView(order, context)
+    return mutateStored(id, context, (draft) => {
+      const target = draft.additionalItems?.find((entry) => entry.id === itemId)
+      if (!target) throw new Error('Item adicional não encontrado nesta ordem.')
+      target.status = decision
+      target.decisionNote = note?.trim() || undefined
+      target.decidedBy = context.userName
+      target.decidedAt = new Date().toISOString()
+      appendHistory(
+        draft,
+        `${decision.toLowerCase()} item adicional: ${target.description}`,
+        context.userName,
+      )
+    })
   },
 
   /**
@@ -686,9 +729,8 @@ export const orderService = {
    * pode ver a ordem.
    */
   async getProposalInfo(id: string): Promise<OrderProposalInfo | null> {
-    await simulateLatency()
     const context = currentAccessContext()
-    const order = exampleData.orders.find((item) => item.id === id)
+    const order = await findStoredOrder(id)
     if (!order || !order.proposalId || !canViewOrder(context, order)) return null
     const isFieldTeam = context.profile === 'tecnico' || context.profile === 'parceiro'
     const seesValues = (context.access.financial || context.profile === 'lider') && !isFieldTeam
@@ -708,13 +750,14 @@ export const orderService = {
    * sequencial por ano), sem gravar nada — usado para exibir a numeração
    * que a OS terá ao ser gravada (Nova OS e importação).
    */
-  peekNextNumber(): string {
-    return nextOrderNumber().id
+  async peekNextNumber(): Promise<string> {
+    const orders = await loadStoredOrders()
+    return nextOrderNumber(orders).id
   },
 
   /**
    * Prazo padrão da modalidade Garantia: data de hoje + GARANTIA_DEFAULT_
-   * DEADLINE_DAYS (constante editável em src/data/exampleData.ts).
+   * DEADLINE_DAYS (constante de configuração do domínio).
    */
   garantiaDefaultDeadline(): string {
     const date = new Date()
@@ -728,9 +771,12 @@ export const orderService = {
 
   /**
    * Prazo padrão de garantia em dias — constante editável
-   * (GARANTIA_DEFAULT_DEADLINE_DAYS em src/data/exampleData.ts).
+   * (GARANTIA_DEFAULT_DEADLINE_DAYS).
    */
   garantiaDeadlineDays(): number {
     return GARANTIA_DEFAULT_DEADLINE_DAYS
   },
 }
+
+// Reexportado para quem monta links/filtros de status fora deste módulo.
+export { CLOSED_STATUSES, STATUS_CHART_COLORS }
