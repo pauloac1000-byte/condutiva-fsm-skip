@@ -1,10 +1,10 @@
 import { currentAccessContext, PermissionDeniedError, type AccessContext } from './accessControl'
+import { RemoteCollection, toRemoteError } from './remoteStore'
 import { cloneValue, simulateLatency } from './serviceUtils'
 import {
   ASSET_TYPE_OPTIONS,
   BASE_DELIVERABLES,
   REPORT_ACTIVITY_TYPES,
-  exampleData,
   type AssetType,
   type ProfileRole,
   type ReportActivityType,
@@ -37,10 +37,62 @@ export class ServiceCatalogValidationError extends Error {
   }
 }
 
-/** Armazenamento em memória, semeado dos dados de exemplo. */
-const store: { catalog: ServiceCatalogItem[] } = {
-  catalog: cloneValue(exampleData.serviceCatalog),
+/* ------------------------------------------------------------------ */
+/* Camada remota (PocketBase — coleção tipos_servico)                  */
+/* ------------------------------------------------------------------ */
+
+type CatalogRecord = ServiceCatalogItem & { id: string }
+
+/** Converte o registro do PocketBase para o item do catálogo usado nas telas. */
+function mapRecord(record: Record<string, unknown> & { id: string }): CatalogRecord {
+  return {
+    id: record.id,
+    name: String(record.nome ?? ''),
+    description: String(record.descricao ?? ''),
+    defaultDurationHours: Number(record.duracao_padrao_horas ?? 0),
+    requiredSkill: (record.habilidade_exigida ?? 'Outros') as AssetType,
+    typicalParts: Array.isArray(record.pecas_tipicas) ? (record.pecas_tipicas as string[]) : [],
+    steps: Array.isArray(record.passos) ? (record.passos as ServiceCatalogStep[]) : [],
+    deliverables: Array.isArray(record.entregaveis)
+      ? (record.entregaveis as string[])
+      : [...BASE_DELIVERABLES],
+    reportActivityTypes: Array.isArray(record.tipos_atividade_relatorio)
+      ? (record.tipos_atividade_relatorio as ReportActivityType[])
+      : [],
+    assignedProfiles: Array.isArray(record.perfis_designados)
+      ? (record.perfis_designados as ProfileRole[])
+      : [],
+    archived: Boolean(record.arquivado),
+    createdAt: typeof record.created === 'string' ? record.created.slice(0, 10) : '',
+  }
 }
+
+/** Converte o item do catálogo para o registro da coleção tipos_servico. */
+function toRecord(item: CatalogRecord): Record<string, unknown> {
+  return {
+    nome: item.name,
+    descricao: item.description,
+    duracao_padrao_horas: item.defaultDurationHours,
+    habilidade_exigida: item.requiredSkill,
+    pecas_tipicas: item.typicalParts,
+    passos: item.steps,
+    entregaveis: item.deliverables,
+    tipos_atividade_relatorio: item.reportActivityTypes,
+    perfis_designados: item.assignedProfiles,
+    arquivado: item.archived,
+  }
+}
+
+/**
+ * Coleção remota com cache local (leitura offline) e gravação no PocketBase.
+ * A API pública do serviço não muda — as telas continuam intactas.
+ */
+const remote = new RemoteCollection<CatalogRecord>(
+  'tipos_servico',
+  mapRecord,
+  toRecord,
+  'condutiva-remote-tipos-servico',
+)
 
 const normalize = (value: string) =>
   value
@@ -67,10 +119,11 @@ function requireCatalogView(context: AccessContext): void {
 }
 
 /** Tipos visíveis para o perfil: técnico/parceiro veem os designados a eles. */
-function visibleCatalog(context: AccessContext): ServiceCatalogItem[] {
-  if (FULL_CATALOG_PROFILES.includes(context.profile)) return store.catalog
+function visibleCatalog(context: AccessContext): CatalogRecord[] {
+  const all = remote.peek()
+  if (FULL_CATALOG_PROFILES.includes(context.profile)) return all
   // técnico / parceiro: apenas tipos designados ao seu perfil
-  return store.catalog.filter((item) => (item.assignedProfiles ?? []).includes(context.profile))
+  return all.filter((item) => (item.assignedProfiles ?? []).includes(context.profile))
 }
 
 /**
@@ -158,17 +211,16 @@ function ensureDeliverables(item: ServiceCatalogItem): void {
   if (isCalibration) item.deliverables.push('Laudo de calibração')
 }
 
-function nextId(): string {
-  const numericIds = store.catalog
-    .map((item) => Number(item.id.replace(/\D/g, '')))
-    .filter((value) => Number.isFinite(value))
-  const next = (numericIds.length > 0 ? Math.max(...numericIds) : 0) + 1
-  return `svc-${String(next).padStart(2, '0')}`
+/** Lista lida do cache remoto, já hidratado quando há conexão. */
+async function catalogSnapshot(): Promise<CatalogRecord[]> {
+  await remote.ensureHydrated()
+  return remote.peek()
 }
 
 export const serviceCatalogService = {
   /**
-   * Lista os tipos de serviço visíveis ao perfil atual.
+   * Lista os tipos de serviço visíveis ao perfil atual, direto da coleção
+   * tipos_servico no PocketBase (com cache offline).
    * Gestor/líder/comercial veem tudo (inclusive arquivados, com a flag).
    * Técnico/parceiro veem apenas os designados a eles, com o checklist.
    */
@@ -176,7 +228,14 @@ export const serviceCatalogService = {
     await simulateLatency()
     const context = currentAccessContext()
     requireCatalogView(context)
-    return visibleCatalog(context).map((item) => applyViewRestrictions(item, context))
+    const snapshot = await catalogSnapshot()
+    return snapshot
+      .filter((item) =>
+        FULL_CATALOG_PROFILES.includes(context.profile)
+          ? true
+          : (item.assignedProfiles ?? []).includes(context.profile),
+      )
+      .map((item) => applyViewRestrictions(item, context))
   },
 
   /** Busca um tipo de serviço visível ao perfil atual. */
@@ -184,14 +243,21 @@ export const serviceCatalogService = {
     await simulateLatency()
     const context = currentAccessContext()
     requireCatalogView(context)
-    const item = visibleCatalog(context).find((entry) => entry.id === id)
+    const snapshot = await catalogSnapshot()
+    const item = snapshot
+      .filter((entry) =>
+        FULL_CATALOG_PROFILES.includes(context.profile)
+          ? true
+          : (entry.assignedProfiles ?? []).includes(context.profile),
+      )
+      .find((entry) => entry.id === id)
     if (!item) {
       throw new PermissionDeniedError('Tipo de serviço não encontrado ou sem permissão.')
     }
     return applyViewRestrictions(item, context)
   },
 
-  /** Cria um novo tipo de serviço (gestor ou líder técnico). */
+  /** Cria um novo tipo de serviço no PocketBase (gestor ou líder técnico). */
   async create(input: ServiceCatalogInput): Promise<ServiceCatalogItem> {
     await simulateLatency()
     const context = currentAccessContext()
@@ -200,8 +266,8 @@ export const serviceCatalogService = {
     }
     const clean: ServiceCatalogInput = cloneValue(input)
     validate(clean)
-    const item: ServiceCatalogItem = {
-      id: nextId(),
+    const item: CatalogRecord = {
+      id: '',
       name: clean.name.trim(),
       description: clean.description.trim(),
       defaultDurationHours: clean.defaultDurationHours,
@@ -220,41 +286,52 @@ export const serviceCatalogService = {
       createdAt: new Date().toISOString().slice(0, 10),
     }
     ensureDeliverables(item)
-    store.catalog.push(item)
-    return cloneValue(item)
+    try {
+      return await remote.create(item)
+    } catch (error) {
+      throw toRemoteError(error, 'Falha ao salvar o tipo de serviço no servidor.')
+    }
   },
 
-  /** Atualiza um tipo de serviço existente (gestor ou líder técnico). */
+  /** Atualiza um tipo de serviço existente no PocketBase (gestor ou líder). */
   async update(id: string, input: ServiceCatalogInput): Promise<ServiceCatalogItem> {
     await simulateLatency()
     const context = currentAccessContext()
     if (!CATALOG_WRITE_PROFILES.includes(context.profile)) {
       throw new PermissionDeniedError('Seu perfil não tem permissão para editar tipos de serviço.')
     }
-    const item = store.catalog.find((entry) => entry.id === id)
+    await remote.ensureHydrated()
+    const item = remote.find((entry) => entry.id === id)
     if (!item) throw new ServiceCatalogValidationError('Tipo de serviço não encontrado.')
     const clean: ServiceCatalogInput = cloneValue(input)
     validate(clean)
-    item.name = clean.name.trim()
-    item.description = clean.description.trim()
-    item.defaultDurationHours = clean.defaultDurationHours
-    item.requiredSkill = clean.requiredSkill
-    item.typicalParts = clean.typicalParts.map((part) => part.trim()).filter(Boolean)
-    item.steps = clean.steps.map((step, index) => ({
-      id: step.id || `step-${Date.now()}-${index}`,
-      text: step.text.trim(),
-      requirePhoto: Boolean(step.requirePhoto),
-      requireMeasurement: Boolean(step.requireMeasurement),
-    }))
-    item.reportActivityTypes = [...new Set(clean.reportActivityTypes)]
-    item.assignedProfiles = [...new Set(clean.assignedProfiles)]
-    ensureDeliverables(item)
-    return cloneValue(item)
+    const updated: CatalogRecord = {
+      ...item,
+      name: clean.name.trim(),
+      description: clean.description.trim(),
+      defaultDurationHours: clean.defaultDurationHours,
+      requiredSkill: clean.requiredSkill,
+      typicalParts: clean.typicalParts.map((part) => part.trim()).filter(Boolean),
+      steps: clean.steps.map((step, index) => ({
+        id: step.id || `step-${Date.now()}-${index}`,
+        text: step.text.trim(),
+        requirePhoto: Boolean(step.requirePhoto),
+        requireMeasurement: Boolean(step.requireMeasurement),
+      })),
+      reportActivityTypes: [...new Set(clean.reportActivityTypes)],
+      assignedProfiles: [...new Set(clean.assignedProfiles)],
+    }
+    ensureDeliverables(updated)
+    try {
+      return await remote.update(id, updated)
+    } catch (error) {
+      throw toRemoteError(error, 'Falha ao atualizar o tipo de serviço no servidor.')
+    }
   },
 
   /**
-   * Arquiva (ou reativa) um tipo de serviço. Arquivado sai da listagem padrão,
-   * mas fica no histórico para ordens antigas.
+   * Arquiva (ou reativa) um tipo de serviço no PocketBase. Arquivado sai da
+   * listagem padrão, mas fica no histórico para ordens antigas.
    */
   async setArchived(id: string, archived: boolean): Promise<ServiceCatalogItem> {
     await simulateLatency()
@@ -266,10 +343,14 @@ export const serviceCatalogService = {
           : 'Seu perfil não tem permissão para reativar tipos de serviço.',
       )
     }
-    const item = store.catalog.find((entry) => entry.id === id)
+    await remote.ensureHydrated()
+    const item = remote.find((entry) => entry.id === id)
     if (!item) throw new ServiceCatalogValidationError('Tipo de serviço não encontrado.')
-    item.archived = archived
-    return cloneValue(item)
+    try {
+      return await remote.update(id, { ...item, archived })
+    } catch (error) {
+      throw toRemoteError(error, 'Falha ao atualizar o tipo de serviço no servidor.')
+    }
   },
 
   /**
