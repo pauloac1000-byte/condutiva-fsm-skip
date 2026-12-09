@@ -2,9 +2,13 @@ import { useCallback, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 
 import Layout from '@/components/Layout'
+import { PinSetupGate } from '@/components/PinSetupGate'
 import { Toaster } from '@/components/ui/toaster'
 import { ProfileProvider, useProfile } from '@/contexts/ProfileContext'
 import { Login } from '@/pages/Login'
+import { UnlockScreen } from '@/pages/UnlockScreen'
+import { hasStoredSession, isDeviceOffline } from '@/services/authService'
+import { pinExists } from '@/services/pinService'
 import NotFound from '@/pages/NotFound'
 import Index from '@/pages/Index'
 import OrdersPage from '@/pages/Orders'
@@ -24,7 +28,7 @@ function AuthenticatedApp() {
   const [alertsVersion, setAlertsVersion] = useState(0)
   const onAlertsChanged = useCallback(() => setAlertsVersion((v) => v + 1), [])
   // Versão dos dados do painel: sobe junto com os alertas quando algo muda,
-  // para que as telas recarreguem sem trocar de rota.
+  // para que as telas recarreguem sem troca de rota.
   const [dataVersion, setDataVersion] = useState(0)
   const onDataChanged = useCallback(() => {
     setDataVersion((v) => v + 1)
@@ -58,7 +62,7 @@ function AuthenticatedApp() {
 }
 
 function AppRoutes() {
-  const { authenticated, loading } = useProfile()
+  const { authenticated, loading, pinGate } = useProfile()
 
   if (loading) {
     return (
@@ -66,6 +70,15 @@ function AppRoutes() {
         <span className="sr-only">Carregando sua sessão…</span>
         <div className="size-8 animate-spin rounded-full border-2 border-[#B9D232] border-t-transparent" />
       </div>
+    )
+  }
+
+  if (pinGate || (!authenticated && hasStoredSession() && pinExists() && isDeviceOffline())) {
+    // Sessão guardada + PIN criado + sem sinal: tela "Destravar com PIN".
+    return (
+      <BrowserRouter>
+        <UnlockScreen />
+      </BrowserRouter>
     )
   }
 
@@ -87,6 +100,7 @@ export default function App() {
   return (
     <ProfileProvider>
       <AppRoutes />
+      <PinSetupGate />
     </ProfileProvider>
   )
 }

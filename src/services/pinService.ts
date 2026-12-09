@@ -1,0 +1,243 @@
+/**
+ * PIN de desbloqueio offline — 100% no aparelho.
+ *
+ * Regras do produto (v0.0.73):
+ * - O PIN nunca sai do aparelho e não substitui a senha: ele destrava a sessão
+ *   já validada pelo servidor, não cria sessão nova.
+ * - Guardamos somente um hash SHA-256 do PIN + salt aleatório, no localStorage.
+ * - 5 tentativas erradas bloqueiam a tela até a reconexão (regra de app bancário).
+ * - Biometria (WebAuthn platform authenticator) é opcional; o PIN fica de reserva.
+ */
+
+export const PIN_STORAGE_KEY = 'condutiva-fsm-pin'
+export const PIN_MIN_LENGTH = 4
+export const PIN_MAX_LENGTH = 6
+export const PIN_MAX_ATTEMPTS = 5
+
+interface StoredPin {
+  salt: string
+  hash: string
+  /** ID da credencial WebAuthn, quando a biometria foi registrada. */
+  webauthnCredentialId?: string
+  createdAt: string
+}
+
+interface StoredAttempts {
+  count: number
+}
+
+function canUseStorage(): boolean {
+  try {
+    return typeof window !== 'undefined' && Boolean(window.localStorage)
+  } catch {
+    return false
+  }
+}
+
+function readStoredPin(): StoredPin | null {
+  if (!canUseStorage()) return null
+  try {
+    const raw = window.localStorage.getItem(PIN_STORAGE_KEY)
+    if (!raw) return null
+    const value = JSON.parse(raw) as Partial<StoredPin> | null
+    if (!value || typeof value.salt !== 'string' || typeof value.hash !== 'string') return null
+    return value as StoredPin
+  } catch {
+    return null
+  }
+}
+
+function writeStoredPin(pin: StoredPin | null): void {
+  if (!canUseStorage()) return
+  try {
+    if (pin) window.localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify(pin))
+    else window.localStorage.removeItem(PIN_STORAGE_KEY)
+  } catch {
+    // Sem armazenamento local: o PIN simplesmente não fica salvo.
+  }
+}
+
+function readAttempts(): StoredAttempts {
+  if (!canUseStorage()) return { count: 0 }
+  try {
+    const raw = window.localStorage.getItem(`${PIN_STORAGE_KEY}-attempts`)
+    const count = raw ? Number.parseInt(raw, 10) : 0
+    return { count: Number.isFinite(count) && count > 0 ? count : 0 }
+  } catch {
+    return { count: 0 }
+  }
+}
+
+function writeAttempts(count: number): void {
+  if (!canUseStorage()) return
+  try {
+    if (count > 0) window.localStorage.setItem(`${PIN_STORAGE_KEY}-attempts`, String(count))
+    else window.localStorage.removeItem(`${PIN_STORAGE_KEY}-attempts`)
+  } catch {
+    // Sem armazenamento local.
+  }
+}
+
+function toHex(buffer: ArrayBuffer): string {
+  return Array.from(new Uint8Array(buffer))
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('')
+}
+
+/** Hash SHA-256 de salt+pin no próprio aparelho (não texto puro). */
+async function hashPin(salt: string, pin: string): Promise<string> {
+  const data = new TextEncoder().encode(`${salt}:${pin}`)
+  const digest = await crypto.subtle.digest('SHA-256', data)
+  return toHex(digest)
+}
+
+function randomSalt(): string {
+  const bytes = new Uint8Array(16)
+  crypto.getRandomValues(bytes)
+  return toHex(bytes.buffer)
+}
+
+/** PIN é só dígitos, entre 4 e 6. */
+export function isValidPinFormat(pin: string): boolean {
+  return new RegExp(`^\\d{${PIN_MIN_LENGTH},${PIN_MAX_LENGTH}}$`).test(pin)
+}
+
+/** Já existe PIN criado neste aparelho. */
+export function pinExists(): boolean {
+  return readStoredPin() !== null
+}
+
+/** Cria (ou substitui) o PIN deste aparelho; zera o contador de erros. */
+export async function setPin(pin: string): Promise<void> {
+  if (!isValidPinFormat(pin)) throw new Error('PIN deve ter de 4 a 6 dígitos.')
+  const salt = randomSalt()
+  writeStoredPin({
+    salt,
+    hash: await hashPin(salt, pin),
+    createdAt: new Date().toISOString(),
+  })
+  writeAttempts(0)
+}
+
+/** Confere o PIN e devolve o resultado — sem revelar o hash. */
+export async function verifyPin(pin: string): Promise<boolean> {
+  const stored = readStoredPin()
+  if (!stored) return false
+  const hash = await hashPin(stored.salt, pin)
+  if (hash !== stored.hash) return false
+  writeAttempts(0)
+  return true
+}
+
+/** Quantas tentativas erradas já foram feitas desde o último acerto. */
+export function pinAttempts(): number {
+  return readAttempts().count
+}
+
+/** Registradas após erros; zera com acerto ou criação de PIN. */
+export function registerPinFailure(): number {
+  const next = readAttempts().count + 1
+  writeAttempts(next)
+  return next
+}
+
+/** Zera o contador (reconexão bem-sucedida, PIN criado, login novo). */
+export function resetPinAttempts(): void {
+  writeAttempts(0)
+}
+
+/** 5 erros = bloqueio da tela até a reconexão. */
+export function pinLocked(): boolean {
+  return readAttempts().count >= PIN_MAX_ATTEMPTS
+}
+
+/** Apaga PIN, biometria e contador — usado ao sair da conta no aparelho. */
+export function clearPin(): void {
+  writeStoredPin(null)
+  writeAttempts(0)
+}
+
+// ---------------------------------------------------------------------------
+// Biometria (WebAuthn Platform Authenticator) — opcional e degradável.
+// A biometria NÃO guarda segredo: só prova localmente que é o dono do aparelho.
+// O PIN continua válido como reserva em qualquer aparelho.
+// ---------------------------------------------------------------------------
+
+type BiometrySupport = 'unavailable' | 'available' | 'registered'
+
+/** Detecta se o aparelho oferece desbloqueio biométrico (impressão/face). */
+export async function biometrySupport(): Promise<BiometrySupport> {
+  if (typeof window === 'undefined' || !window.PublicKeyCredential) return 'unavailable'
+  try {
+    if (readStoredPin()?.webauthnCredentialId) return 'registered'
+    const platformAvailable =
+      await window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()
+    return platformAvailable ? 'available' : 'unavailable'
+  } catch {
+    return 'unavailable'
+  }
+}
+
+/** Registra a biometria do aparelho (associada ao PIN como reserva). */
+export async function registerBiometry(): Promise<boolean> {
+  if (typeof window === 'undefined' || !window.PublicKeyCredential) return false
+  const stored = readStoredPin()
+  if (!stored) return false
+  try {
+    const challenge = crypto.getRandomValues(new Uint8Array(32))
+    const userId = new TextEncoder().encode('condutiva-fsm-unlock')
+    const credential = await navigator.credentials.create({
+      publicKey: {
+        challenge,
+        rp: { name: 'Condutiva FSM' },
+        user: { id: userId, name: 'desbloqueio', displayName: 'Desbloqueio do app' },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+        authenticatorSelection: {
+          authenticatorAttachment: 'platform',
+          userVerification: 'required',
+          residentKey: 'preferred',
+        },
+        timeout: 60000,
+        attestation: 'none',
+      },
+    } as CredentialCreationOptions)
+    if (!credential) return false
+    writeStoredPin({ ...stored, webauthnCredentialId: credential.id })
+    return true
+  } catch {
+    // Usuário cancelou ou o aparelho recusou: segue só com PIN.
+    return false
+  }
+}
+
+/** Prova local via biometria (o desafio é assinado pelo autenticador do aparelho). */
+export async function verifyBiometry(): Promise<boolean> {
+  if (typeof window === 'undefined' || !window.PublicKeyCredential) return false
+  const stored = readStoredPin()
+  if (!stored?.webauthnCredentialId) return false
+  try {
+    const challenge = crypto.getRandomValues(new Uint8Array(32))
+    const assertion = await navigator.credentials.get({
+      publicKey: {
+        challenge,
+        userVerification: 'required',
+        allowCredentials: [
+          { type: 'public-key', id: base64UrlToBytes(stored.webauthnCredentialId) },
+        ],
+        timeout: 60000,
+      },
+    } as CredentialRequestOptions)
+    return Boolean(assertion)
+  } catch {
+    return false
+  }
+}
+
+function base64UrlToBytes(value: string): Uint8Array {
+  const base64 = value.replace(/-/g, '+').replace(/_/g, '/')
+  const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4)
+  const binary = window.atob(padded)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i)
+  return bytes
+}

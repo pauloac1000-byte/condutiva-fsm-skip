@@ -128,21 +128,36 @@ export function accessContextFor(profile: ProfileRole): AccessContext {
   return contextFor(profile, cachedAuth())
 }
 
+/**
+ * Como a última resolução de sessão terminou: validada pelo servidor ('online'),
+ * aberta com os dados guardados no aparelho ('offline') ou sem sessão ('none').
+ * Usado pelo portão de PIN: só exige PIN quando a sessão NÃO foi validada agora.
+ */
+export type SessionResolution = 'online' | 'offline' | 'none'
+let lastSessionResolution: SessionResolution = 'none'
+export function sessionResolution(): SessionResolution {
+  return lastSessionResolution
+}
+
 /** Carrega a sessão ao abrir o app já logado (token válido → papel do banco). */
 export async function restoreSession(): Promise<AccessContext> {
   if (!hasStoredSession()) {
     storeAuth(null)
     clearDemoOverride()
+    lastSessionResolution = 'none'
     return currentAccessContext()
   }
   // Sem sinal usa o papel guardado no aparelho; só 401 do servidor derruba a sessão.
   let auth: AuthProfile
   try {
-    ;({ auth } = await authService.resolveStoredSession())
+    const resolved = await authService.resolveStoredSession()
+    auth = resolved.auth
+    lastSessionResolution = resolved.offline ? 'offline' : 'online'
   } catch (error) {
     if (error instanceof SessionRejectedError) {
       storeAuth(null)
       clearDemoOverride()
+      lastSessionResolution = 'none'
       return currentAccessContext()
     }
     // Sem papel guardado e sem sinal: a sessão não pode ser aberta agora.
