@@ -22,6 +22,7 @@ import { clearLock, isAppLocked, lockApp, restoreLockedSession } from '@/service
 import {
   activatePinOwner,
   clearPin,
+  currentSessionUserId,
   pinExists,
   pinLocked,
   resetPinAttempts,
@@ -127,10 +128,12 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     if (!pinGate) return
     function tryReconnect() {
       if (!hasStoredSession()) return
+      // Usuário da sessão guardada, capturado antes da tentativa (o 401 apaga a sessão).
+      const sessionUser = currentSessionUserId()
       void authService
         .resolveStoredSession()
         .then(() => {
-          if (pinLocked()) resetPinAttempts()
+          if (pinLocked(sessionUser ?? undefined)) resetPinAttempts(sessionUser ?? undefined)
           return restoreSession()
         })
         .then((restored) => {
@@ -142,7 +145,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         .catch((error) => {
           if (isSessionRejected(error)) {
             // 401 real: PIN e bloqueio ("Sair") perdem a sessão guardada.
-            clearPin()
+            clearPin(sessionUser ?? undefined)
             clearLock()
             setPinGate(false)
           }
@@ -229,8 +232,10 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       return
     }
     // Sem PIN (ou sem sessão guardada): sair de verdade, como sempre.
+    // O PIN apagado é só o do usuário que está saindo (outros ficam guardados).
+    const leavingUser = currentSessionUserId()
     authService.logout()
-    clearPin()
+    clearPin(leavingUser ?? undefined)
     setContext(null)
     setUser(null)
     setPinGate(false)

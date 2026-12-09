@@ -63,9 +63,28 @@ function sessionUserId(): string | null {
   if (!canUseStorage()) return null
   try {
     const raw = window.localStorage.getItem(LOCKED_SESSION_KEY)
+    if (raw) {
+      const value = JSON.parse(raw) as { record?: { id?: unknown } | null } | null
+      const id = value?.record?.id
+      if (typeof id === 'string' && id) return id
+    }
+  } catch {
+    // Sessão travada ilegível: tenta o papel guardado abaixo.
+  }
+  return persistedUserId()
+}
+
+/** Chave do papel guardado para abrir offline (mesma de authService.ts). */
+const PERSISTED_PROFILE_KEY = 'condutiva-fsm-auth-profile'
+
+/** Usuário dono do papel guardado no aparelho (sessão restaurável offline). */
+function persistedUserId(): string | null {
+  if (!canUseStorage()) return null
+  try {
+    const raw = window.localStorage.getItem(PERSISTED_PROFILE_KEY)
     if (!raw) return null
-    const value = JSON.parse(raw) as { record?: { id?: unknown } | null } | null
-    const id = value?.record?.id
+    const value = JSON.parse(raw) as { userId?: unknown } | null
+    const id = value?.userId
     return typeof id === 'string' && id ? id : null
   } catch {
     return null
@@ -79,13 +98,36 @@ function sessionUserId(): string | null {
 function readOwner(): string | null {
   if (!canUseStorage()) return null
   try {
-    const pointer = window.localStorage.getItem(PIN_OWNER_KEY)
-    if (pointer) return pointer
+    // Sessão restaurável com PIN próprio sempre vence o ponteiro (que pode estar
+    // apontando para outro usuário ou vazio).
     const session = sessionUserId()
-    return session && window.localStorage.getItem(pinKeyFor(session)) ? session : null
+    if (session && window.localStorage.getItem(pinKeyFor(session))) return session
+    const pointer = window.localStorage.getItem(PIN_OWNER_KEY)
+    if (pointer && window.localStorage.getItem(pinKeyFor(pointer))) return pointer
+    // Ponteiro vazio (ex.: troca de usuário / login demo): se só existe um PIN
+    // no aparelho, ele é o dono ativo.
+    const users = storedPinUserIds()
+    return users.length === 1 ? users[0] : pointer
   } catch {
     return null
   }
+}
+
+/**
+ * Varredura das chaves `condutiva-fsm-pin:<userId>` no aparelho: IDs dos
+ * usuários que têm PIN guardado. Não depende do ponteiro.
+ */
+function storedPinUserIds(): string[] {
+  if (!canUseStorage()) return []
+  const ids: string[] = []
+  const prefix = `${PIN_STORAGE_KEY}:`
+  for (let i = 0; i < window.localStorage.length; i += 1) {
+    const key = window.localStorage.key(i)
+    if (!key || !key.startsWith(prefix) || key.endsWith('-attempts')) continue
+    const id = key.slice(prefix.length)
+    if (id) ids.push(id)
+  }
+  return ids
 }
 
 function writeOwner(userId: string | null): void {
@@ -192,7 +234,9 @@ function requireOwner(userId?: string): string {
 export function pinExists(): boolean {
   const session = sessionUserId()
   if (session) return pinExistsFor(session)
-  return readStoredPin() !== null
+  // Sessão guardada sem usuário identificável: vale qualquer PIN do aparelho
+  // (varredura das chaves condutiva-fsm-pin:*), nunca o ponteiro sozinho.
+  return storedPinUserIds().length > 0
 }
 
 /** Este usuário específico já tem PIN no aparelho. */
@@ -256,36 +300,27 @@ export function pinLocked(userId?: string): boolean {
   return readAttempts(userId).count >= PIN_MAX_ATTEMPTS
 }
 
-/** Apaga PIN, biometria e contador — usado ao sair da conta no aparelho. */
+/**
+ * Usuário da sessão atual do aparelho (aberta, travada ou guardada), para
+ * quem precisa agir sobre o PIN dela ANTES de a sessão ser apagada.
+ */
+export function currentSessionUserId(): string | null {
+  return sessionUserId()
+}
+
+/**
+ * Apaga PIN, biometria e contador de um usuário. Sem userId, usa a sessão
+ * atual — nunca o "único PIN do aparelho", para não apagar o PIN de outro
+ * usuário quando quem sai não tem PIN.
+ */
 export function clearPin(userId?: string): void {
-  const owner = userId ?? readOwner()
+  const owner = userId ?? sessionUserId()
   if (!owner) return
   writeStoredPin(null, owner)
   writeAttempts(0, owner)
-  // Sem outros PINs no aparelho, o ponteiro sai junto.
-  if (!readOwnerHasPin()) writeOwner(null)
-}
-
-/** Há outro PIN guardado de algum usuário (além do dono atual)? */
-function readOwnerHasPin(): boolean {
-  if (!canUseStorage()) return false
-  try {
-    const current = readOwner()
-    const prefix = `${PIN_STORAGE_KEY}:`
-    for (let i = 0; i < window.localStorage.length; i += 1) {
-      const key = window.localStorage.key(i)
-      if (
-        key?.startsWith(prefix) &&
-        !key.endsWith('-attempts') &&
-        key !== pinKeyFor(current ?? '')
-      ) {
-        return true
-      }
-    }
-  } catch {
-    return false
+  if (canUseStorage() && window.localStorage.getItem(PIN_OWNER_KEY) === owner) {
+    writeOwner(null)
   }
-  return false
 }
 
 /** Id do usuário dono do PIN ativo (ou null quando não há). */

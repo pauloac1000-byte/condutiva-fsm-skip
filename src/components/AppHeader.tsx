@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { hasStoredSession, reconnectNeeded } from '@/services/authService'
 import { pinExists } from '@/services/pinService'
+import { PinAccessDialog } from '@/components/PinAccessDialog'
 import { Link, useLocation } from 'react-router-dom'
 import {
   Bell,
@@ -8,6 +9,7 @@ import {
   CheckCheck,
   CloudUpload,
   FilePlus2,
+  KeyRound,
   LogOut,
   Menu,
   ShieldCheck,
@@ -64,6 +66,7 @@ export function AppHeader({ onMenuClick, alertsVersion, onAlertsChanged }: AppHe
   const [alerts, setAlerts] = useState<OperationalAlert[]>([])
   const [alertsLoading, setAlertsLoading] = useState(true)
   const { online, pendingCount, pendingItems, syncing, syncNow } = useOfflineSync()
+  const [pinOpen, setPinOpen] = useState(false)
 
   // Recarrega os alertas quando a rota muda OU quando algo mudou nos alertas
   // (alertsVersion sobe via onAlertsChanged) — sem recarregar a página.
@@ -498,6 +501,11 @@ export function AppHeader({ onMenuClick, alertsVersion, onAlertsChanged }: AppHe
                 </DropdownMenuItem>
               ))}
               <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => setPinOpen(true)} className="gap-2 py-2.5">
+                <KeyRound className="size-4" aria-hidden="true" />
+                PIN de acesso
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={handleLogout} className="gap-2 py-2.5 text-[#C62828]">
                 <LogOut className="size-4" aria-hidden="true" />
                 Sair
@@ -506,6 +514,7 @@ export function AppHeader({ onMenuClick, alertsVersion, onAlertsChanged }: AppHe
           </DropdownMenu>
         </div>
       </div>
+      <PinAccessDialog open={pinOpen} onOpenChange={setPinOpen} />
     </header>
   )
 }
