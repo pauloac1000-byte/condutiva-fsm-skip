@@ -9,6 +9,8 @@
  * - Biometria (WebAuthn platform authenticator) é opcional; o PIN fica de reserva.
  */
 
+import pb from '@/lib/pocketbase/client'
+
 export const PIN_STORAGE_KEY = 'condutiva-fsm-pin'
 export const PIN_MIN_LENGTH = 4
 export const PIN_MAX_LENGTH = 6
@@ -48,11 +50,39 @@ function pinKeyFor(userId: string): string {
   return `${PIN_STORAGE_KEY}:${userId}`
 }
 
-/** Usuário cujo PIN está ativo neste aparelho (null = nenhum). */
+/** Chave da sessão validada guardada pelo "Sair" (mesma de lockSession.ts). */
+const LOCKED_SESSION_KEY = 'condutiva-fsm-locked-session'
+
+/**
+ * Usuário da sessão atual do aparelho: a sessão do authStore (aberta) ou a
+ * sessão travada pelo "Sair". Não importa lockSession.ts para evitar ciclo.
+ */
+function sessionUserId(): string | null {
+  const fromAuth = pb.authStore.record?.id
+  if (typeof fromAuth === 'string' && fromAuth) return fromAuth
+  if (!canUseStorage()) return null
+  try {
+    const raw = window.localStorage.getItem(LOCKED_SESSION_KEY)
+    if (!raw) return null
+    const value = JSON.parse(raw) as { record?: { id?: unknown } | null } | null
+    const id = value?.record?.id
+    return typeof id === 'string' && id ? id : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Usuário cujo PIN está ativo neste aparelho. Sem ponteiro gravado, o dono é
+ * o usuário da sessão atual, desde que ele tenha PIN no aparelho.
+ */
 function readOwner(): string | null {
   if (!canUseStorage()) return null
   try {
-    return window.localStorage.getItem(PIN_OWNER_KEY)
+    const pointer = window.localStorage.getItem(PIN_OWNER_KEY)
+    if (pointer) return pointer
+    const session = sessionUserId()
+    return session && window.localStorage.getItem(pinKeyFor(session)) ? session : null
   } catch {
     return null
   }
@@ -155,8 +185,13 @@ function requireOwner(userId?: string): string {
   return owner
 }
 
-/** Já existe PIN criado neste aparelho (de qualquer usuário com ponteiro ativo). */
+/**
+ * Já existe PIN para a sessão guardada/aberta neste aparelho. Não depende do
+ * ponteiro: o PIN do usuário da sessão é o que destrava essa sessão.
+ */
 export function pinExists(): boolean {
+  const session = sessionUserId()
+  if (session) return pinExistsFor(session)
   return readStoredPin() !== null
 }
 
