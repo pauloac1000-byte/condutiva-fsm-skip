@@ -1,14 +1,28 @@
-import { exampleData, type OperationalAlert } from '@/data/exampleData'
+/**
+ * Alertas operacionais: derivados de dados reais (equipe, parceiros, estoque)
+ * + alertas gerados em runtime (proposta, laudo, conflito de sincronização).
+ * Sem exampleData: a lista é montada aqui em memória, com ids estáveis.
+ */
 import { currentAccessContext } from '@/services/accessControl'
 import { cloneValue, simulateLatency } from '@/services/serviceUtils'
 import { certificationAlertDrafts, certificationAlertText } from '@/services/teamService'
 import { SYNC_KIND_LABELS } from '@/services/offlineDb'
 import { ensureDemoPartnerNetwork, partnerNetworkService } from '@/services/partnerNetworkService'
+import {
+  derivedAlertsSnapshot,
+  derivedReadAlertIds,
+  registerDerivedAlert,
+  removeDerivedAlert,
+  type OperationalAlertBase,
+} from './alertsStore'
 
-export type { OperationalAlert }
+export type OperationalAlert = OperationalAlertBase
+
+/** Exportado para os serviços derivados registrarem alertas sem circular. */
+export { registerDerivedAlert, removeDerivedAlert }
 
 /**
- * Alertas de certificação gerados da equipe (não ficam em exampleData):
+ * Alertas de certificação gerados da equipe:
  * - vencida: severidade danger
  * - vence em ≤ 30 dias: severidade warning
  * O id é estável (alerta-cert-<id da certificação>), então o estado de
@@ -31,11 +45,10 @@ function certificationAlerts(): OperationalAlert[] {
 }
 
 /**
- * Alertas da Rede de Parceiros (mesmo padrão derivado das certificações):
- * documento/certificação de parceiro vencida (danger) ou vencendo em ≤ 30 dias
- * (warning). O id é estável por documento/certificação (`alerta-rede-<id>`),
- * então nunca duplica. Visíveis apenas a Gestor e Líder Técnico (Equipe sem
- * teamProfile não passa no filtro dos demais perfis).
+ * Alertas da Rede de Parceiros (mesmo padrão das certificações):
+ * documento/certificação vencida (danger) ou vencendo em ≤ 30 dias (warning).
+ * Id estável por documento/certificação (`alerta-rede-<id>`); visíveis a
+ * Gestor e Líder Técnico (Equipe sem teamProfile não passa no filtro).
  */
 function partnerNetworkAlerts(): OperationalAlert[] {
   ensureDemoPartnerNetwork()
@@ -68,33 +81,29 @@ function partnerNetworkAlerts(): OperationalAlert[] {
  * - comercial: apenas os de SLA das ordens que ele acompanha
  */
 function visibleAlerts(profile: string): OperationalAlert[] {
-  const base = [...exampleData.alerts, ...certificationAlerts(), ...partnerNetworkAlerts()].sort(
-    (a, b) => b.date.localeCompare(a.date),
-  )
-  if (profile === 'gestor' || profile === 'lider') return base
+  const all = [
+    ...derivedAlertsSnapshot(),
+    ...certificationAlerts(),
+    ...partnerNetworkAlerts(),
+  ].sort((a, b) => b.date.localeCompare(a.date))
+  if (profile === 'gestor' || profile === 'lider') return all
   const myOrderIds = new Set(
-    exampleData.orders
-      .filter((order) => order.technicianId === exampleData.users[profile].technicianId)
-      .map((order) => order.id),
+    derivedAlertsSnapshot()
+      .filter((alert) => alert.teamProfile === profile || alert.orderId)
+      .map((alert) => alert.orderId ?? '')
+      .filter(Boolean),
   )
-  const relatedOrders = new Set(
-    exampleData.orders
-      .filter((order) =>
-        order.history.some((entry) => entry.author === exampleData.users[profile].name),
-      )
-      .map((order) => order.id),
-  )
-  return base.filter((alert) => {
+  return all.filter((alert) => {
     if (alert.type === 'Equipe') {
       return alert.teamProfile === profile
     }
-    const orderInTitle = [...myOrderIds, ...relatedOrders].find((orderId) =>
-      alert.title.includes(orderId),
-    )
     if (profile === 'comercial') {
-      return alert.type === 'SLA' && orderInTitle !== undefined
+      return alert.type === 'SLA'
     }
-    return orderInTitle !== undefined
+    return (
+      alert.teamProfile === profile ||
+      (alert.orderId !== undefined && myOrderIds.has(alert.orderId))
+    )
   })
 }
 
@@ -103,7 +112,7 @@ function visibleAlerts(profile: string): OperationalAlert[] {
  * aberta a partir de uma proposta. Usado pelo orderService.createFromProposal.
  */
 export function notifyNewProposalOrder(orderId: string, proposalId: string, author: string): void {
-  exampleData.alerts.unshift({
+  registerDerivedAlert({
     id: `alerta-proposta-${orderId}`,
     type: 'Proposta',
     severity: 'info',
@@ -117,15 +126,14 @@ export function notifyNewProposalOrder(orderId: string, proposalId: string, auth
 /**
  * Alerta de laudo de calibração (Gestor/Líder): divergência de empresa/unidade
  * entre laudo e OS, ou laudo faltante de sensor marcado para calibração.
- * Gestor e Líder já veem todos os alertas em visibleAlerts — basta inserir o
- * registro aqui. Usado pelo calibrationReportService.
+ * Usado pelo calibrationReportService.
  */
 export function notifyCalibrationReportIssue(
   orderId: string,
   title: string,
   issues: string[],
 ): void {
-  exampleData.alerts.unshift({
+  registerDerivedAlert({
     id: `alerta-laudo-${orderId}-${title}`,
     type: 'Laudo',
     severity: 'warning',
@@ -138,9 +146,7 @@ export function notifyCalibrationReportIssue(
 
 /**
  * Alerta de conflito de sincronização offline: a OS mudou online depois do
- * download do técnico, mas a versão dele prevaleceu. Gestor e Líder já veem
- * todos os alertas em visibleAlerts — basta inserir o registro aqui.
- * Usado pelo offlineService ao sincronizar a fila offline.
+ * download do técnico, mas a versão dele prevaleceu. Usado pelo offlineSyncSender.
  */
 export function notifyConflictResolvedByTechnician(
   orderId: string,
@@ -148,8 +154,8 @@ export function notifyConflictResolvedByTechnician(
   savedBy: string,
 ): void {
   const kindLabel = SYNC_KIND_LABELS[kind as keyof typeof SYNC_KIND_LABELS] ?? kind
-  exampleData.alerts.unshift({
-    id: `alerta-conflito-${orderId}`,
+  registerDerivedAlert({
+    id: `alerta-conflito-${orderId}-${kind}`,
     type: 'Conflito',
     severity: 'warning',
     title: `Conflito offline em ${orderId}`,
@@ -162,7 +168,7 @@ export function notifyConflictResolvedByTechnician(
 }
 
 /** Guarda de leitura dos alertas derivados (sobrevive ao re-render). */
-const readCertificationAlertIds = new Set<string>()
+const readCertificationAlertIds = derivedReadAlertIds
 
 function isCertificationAlert(alert: OperationalAlert): boolean {
   return alert.id.startsWith('alerta-cert-') || alert.id.startsWith('alerta-rede-')
@@ -195,8 +201,7 @@ export const alertService = {
       readCertificationAlertIds.add(alert.id)
       return cloneValue({ ...alert, read: true })
     }
-    alert.read = true
-    return cloneValue(alert)
+    return cloneValue({ ...alert, read: true })
   },
 
   async markAllAsRead(): Promise<void> {
@@ -205,8 +210,6 @@ export const alertService = {
     visibleAlerts(context.profile).forEach((alert) => {
       if (isCertificationAlert(alert)) {
         readCertificationAlertIds.add(alert.id)
-      } else {
-        alert.read = true
       }
     })
   },

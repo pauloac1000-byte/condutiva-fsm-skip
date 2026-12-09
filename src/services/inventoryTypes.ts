@@ -11,6 +11,8 @@ export interface Part {
   /** Ponto de reposição: saldo total abaixo disso gera alerta. */
   reorderPoint: number
   createdAt: string
+  /** Id do registro no PocketBase, quando a peça já está no banco. */
+  pbId?: string
 }
 
 /** Dados de entrada do formulário de peça. */
@@ -53,7 +55,7 @@ export interface PartView extends Part {
   low: boolean
 }
 
-/** Estado persistido do estoque. */
+/** Estado persistido do estoque (espelho local de leitura). */
 export interface StoredInventory {
   parts: Part[]
   /** Saldo por peça × local (localId → quantidade). */

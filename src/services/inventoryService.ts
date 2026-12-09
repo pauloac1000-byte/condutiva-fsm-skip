@@ -1,75 +1,144 @@
-import { exampleData } from '@/data/exampleData'
 import {
   PermissionDeniedError,
   currentAccessContext,
   type AccessContext,
 } from '@/services/accessControl'
 import { ValidationError } from '@/services/clientService'
-import { cloneValue, simulateLatency } from '@/services/serviceUtils'
-import { inventoryStore } from './inventoryTypes'
+import { cloneValue } from '@/services/serviceUtils'
 import {
-  persistInventory,
-  restorePersisted,
+  inventoryStore,
   type Part,
   type PartInput,
   type PartMovement,
   type PartStock,
   type PartView,
-} from './inventoryStore'
+} from './inventoryTypes'
+import {
+  WAREHOUSE_ID,
+  vehicleLocationId,
+  stockLocations,
+  locationById,
+  totalStockOf,
+} from './inventoryLocations'
+import {
+  fetchPecas,
+  fetchSaldos,
+  fetchMovimentos,
+  createPecaRecord,
+  updatePecaRecord,
+  deletePecaRecord,
+  createMovimentoRecord,
+  upsertSaldoRecord,
+  deleteSaldosOfPeca,
+  movimentoFromRecord,
+  isPocketBaseId,
+} from './inventoryRemote'
+import { seedParts } from './inventorySeed'
+import { registerDerivedAlert, removeDerivedAlert } from './alertsStore'
 
 export type { Part, PartInput, PartMovement, PartStock, PartView }
+export type { StoredInventory } from './inventoryTypes'
+export { inventoryStore } from './inventoryTypes'
+export {
+  WAREHOUSE_ID,
+  WAREHOUSE_LABEL,
+  vehicleLocationId,
+  vehicleLocationLabel,
+  stockLocations,
+  locationById,
+} from './inventoryLocations'
+export type { StockLocation } from './inventoryLocations'
 
-/** Local fixo do almoxarifado (id estável usado em saldos e movimentações). */
-export const WAREHOUSE_ID = 'almox-paulinia'
+let hydration: Promise<void> | null = null
+let hydrated = false
+let hydrateError: unknown = null
 
-/** Rótulo do almoxarifado exibido na interface. */
-export const WAREHOUSE_LABEL = 'Almoxarifado Paulínia'
-
-/* ------------------------------------------------------------------ */
-/* Locais                                                              */
-/* ------------------------------------------------------------------ */
-
-/** Local de estoque: almoxarifado ou veículo de um técnico. */
-export interface StockLocation {
-  id: string
-  label: string
-  /** 'almoxarifado' | 'veiculo' */
-  kind: 'almoxarifado' | 'veiculo'
-  /** Id do membro da equipe quando o local é o veículo dele. */
-  technicianId?: string
+/** Busca peças, saldos e movimentações do banco e monta o espelho local. */
+async function hydrate(): Promise<void> {
+  const [parts, saldos, movimentos] = await Promise.all([
+    fetchPecas(),
+    fetchSaldos(),
+    fetchMovimentos(),
+  ])
+  const stock: Record<string, PartStock> = {}
+  for (const saldo of saldos) {
+    if (!saldo.peca || !saldo.local) continue
+    const map = (stock[saldo.peca] ??= {})
+    map[saldo.local] = (map[saldo.local] ?? 0) + (saldo.quantidade ?? 0)
+  }
+  inventoryStore.parts = parts
+  inventoryStore.stock = stock
+  inventoryStore.movements = movimentos
+    .filter((movimento) => movimento.peca && movimento.peca.trim() !== '')
+    .map(movimentoFromRecord)
+  hydrated = true
 }
 
-/** Id do local de veículo de um técnico: "veic-<id do técnico>". */
-export function vehicleLocationId(technicianId: string): string {
-  return `veic-${technicianId}`
-}
-
-/** Rótulo do local de veículo, no padrão "Veículo — <nome do técnico>". */
-export function vehicleLocationLabel(technicianName: string): string {
-  return `Veículo — ${technicianName}`
-}
-
-/** Locais de estoque existentes: almoxarifado + veículo dos técnicos ativos. */
-export function stockLocations(): StockLocation[] {
-  const locations: StockLocation[] = [
-    { id: WAREHOUSE_ID, label: WAREHOUSE_LABEL, kind: 'almoxarifado' },
-  ]
-  for (const member of exampleData.team) {
-    if (member.active && member.type === 'Interno') {
-      locations.push({
-        id: vehicleLocationId(member.id),
-        label: vehicleLocationLabel(member.name),
-        kind: 'veiculo',
-        technicianId: member.id,
+/** Garante o espelho carregado; memoriza erro de rede para a tela exibir. */
+export async function ensureInventoryLoaded(): Promise<void> {
+  if (hydrated) return
+  if (!hydration) {
+    hydration = hydrate()
+      .then(() => {
+        hydrateError = null
       })
+      .catch((error: unknown) => {
+        hydrateError = error
+        hydration = null
+        throw error
+      })
+  }
+  await hydration
+}
+
+/** Verdadeiro quando a última tentativa de carregar o estoque falhou por rede. */
+export function inventoryLoadError(): unknown {
+  return hydrateError
+}
+
+/** Limpa o erro memorizado (nova tentativa do usuário). */
+export function clearInventoryLoadError(): void {
+  hydrateError = null
+}
+
+/** Verdadeiro quando já houve pelo menos uma leitura bem-sucedida do banco. */
+export function inventoryReady(): boolean {
+  return hydrated
+}
+
+/**
+ * Importa a semente de peças de exemplo no banco quando a coleção está vazia
+ * (idempotente: um segundo carregamento não duplica — código único).
+ */
+export async function ensureInventorySeed(): Promise<void> {
+  await ensureInventoryLoaded()
+  if (inventoryStore.parts.length > 0) return
+  for (const entry of seedParts()) {
+    const created = await createPecaRecord({
+      ...entry.part,
+      id: '',
+      code: entry.part.code,
+    })
+    for (const [local, quantidade] of Object.entries(entry.stock)) {
+      await upsertSaldoRecord(created.id, local, quantidade)
+      await createMovimentoRecord(
+        {
+          id: '',
+          partId: created.id,
+          kind: 'entrada',
+          quantity: quantidade,
+          toLocationId: local,
+          author: 'Semente',
+          date: new Date().toISOString(),
+          note: 'Saldo inicial de demonstração',
+        },
+        created.id,
+      )
     }
   }
-  return locations
-}
-
-/** Local de estoque a partir do id (undefined quando não existe). */
-export function locationById(locationId: string): StockLocation | undefined {
-  return stockLocations().find((location) => location.id === locationId)
+  hydration = null
+  hydrated = false
+  await ensureInventoryLoaded()
 }
 
 /* ------------------------------------------------------------------ */
@@ -89,21 +158,14 @@ function lowStockDescription(part: Part, total: number): string {
 }
 
 /**
- * Gera o alerta de ponto de reposição (no mesmo canal dos demais alertas
- * operacionais, visível a Gestor e Líder) quando o saldo total da peça fica
- * abaixo do ponto. Id estável por peça — não duplica a cada baixa.
+ * Registra o alerta de ponto de reposição no espelho local de alertas
+ * derivados (não persiste em exampleData; id estável por peça — não duplica).
  */
 function notifyLowStockIfNeeded(part: Part, total: number): void {
   if (part.reorderPoint <= 0) return
   if (total >= part.reorderPoint) return
   const alertId = `alerta-estoque-${part.id}`
-  const existing = exampleData.alerts.find((alert) => alert.id === alertId)
-  if (existing) {
-    existing.description = lowStockDescription(part, total)
-    existing.date = new Date().toISOString()
-    return
-  }
-  exampleData.alerts.unshift({
+  registerDerivedAlert({
     id: alertId,
     type: 'Estoque',
     severity: 'warning',
@@ -166,19 +228,24 @@ function findPart(partId: string): Part {
   return part
 }
 
-function pushMovement(movement: Omit<PartMovement, 'id' | 'date'>): PartMovement {
+/** Referência de peça para a coleção movimentações (id real ou vazio). */
+function pecaRefOf(partId: string): string | undefined {
+  return isPocketBaseId(partId) ? partId : undefined
+}
+
+async function pushMovement(movement: Omit<PartMovement, 'id' | 'date'>): Promise<void> {
   const full: PartMovement = {
     ...movement,
     id: `mov-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     date: new Date().toISOString(),
   }
   inventoryStore.movements.unshift(full)
-  return full
+  await createMovimentoRecord(full, pecaRefOf(full.partId))
 }
 
 function partView(part: Part): PartView {
   const stock = cloneValue(stockOf(part.id))
-  const total = stockLocations().reduce((sum, location) => sum + (stock[location.id] ?? 0), 0)
+  const total = totalStockOf(part, stock)
   return {
     ...cloneValue(part),
     stock,
@@ -217,14 +284,6 @@ function findPartByName(name: string): Part | undefined {
   )
 }
 
-/** Local de baixa de uma OS: veículo do técnico atribuído ou o almoxarifado. */
-function locationForOrder(technicianId?: string): string {
-  if (technicianId && locationById(vehicleLocationId(technicianId))) {
-    return vehicleLocationId(technicianId)
-  }
-  return WAREHOUSE_ID
-}
-
 /* ------------------------------------------------------------------ */
 /* Baixa automática de peças na execução da OS                          */
 /* ------------------------------------------------------------------ */
@@ -245,15 +304,15 @@ export interface ConsumePartsInput {
  * acerto pendente.
  */
 export async function consumePartsForOrder(input: ConsumePartsInput): Promise<void> {
-  restorePersisted()
-  const fromLocationId = locationForOrder(input.technicianId)
+  await ensureInventoryLoaded()
+  const fromLocationId = input.technicianId ? vehicleLocationId(input.technicianId) : WAREHOUSE_ID
   for (const used of input.parts) {
     const quantity = Math.max(0, Math.floor(used.quantity))
     if (quantity <= 0) continue
     const part = (used.id ? safeFindPart(used.id) : undefined) ?? findPartByName(used.name)
     if (!part) {
       // Sem cadastro: registra o ajuste para conferência no almoxarifado.
-      pushMovement({
+      await pushMovement({
         partId: `sem-cadastro-${used.name.toLowerCase().replace(/\s+/g, '-').slice(0, 40)}`,
         kind: 'ajuste',
         quantity,
@@ -268,7 +327,7 @@ export async function consumePartsForOrder(input: ConsumePartsInput): Promise<vo
     const consumed = Math.min(available, quantity)
     if (consumed > 0) {
       addStock(part.id, fromLocationId, -consumed)
-      pushMovement({
+      await pushMovement({
         partId: part.id,
         kind: 'baixa-os',
         quantity: consumed,
@@ -277,9 +336,10 @@ export async function consumePartsForOrder(input: ConsumePartsInput): Promise<vo
         author: input.author,
         note: 'Baixa automática pelo registro de peças da OS',
       })
+      await upsertSaldoRecord(part.id, fromLocationId, stockOf(part.id)[fromLocationId] ?? 0)
     }
     if (consumed < quantity) {
-      pushMovement({
+      await pushMovement({
         partId: part.id,
         kind: 'ajuste',
         quantity: quantity - consumed,
@@ -291,7 +351,6 @@ export async function consumePartsForOrder(input: ConsumePartsInput): Promise<vo
     }
     notifyLowStockIfNeeded(part, partView(part).totalStock)
   }
-  persistInventory()
 }
 
 function safeFindPart(partId: string): Part | undefined {
@@ -305,16 +364,14 @@ function safeFindPart(partId: string): Part | undefined {
 export const inventoryService = {
   /** Peças com saldos por local, recortadas por perfil. */
   async listParts(): Promise<PartView[]> {
-    await simulateLatency()
+    await ensureInventoryLoaded()
     const context = currentAccessContext()
     requireInventoryAccess(context)
-    restorePersisted()
     return cloneValue(inventoryStore.parts.map((part) => restrictView(partView(part), context)))
   },
 
   /** Locais de estoque (almoxarifado + veículos de técnicos ativos). */
   async listLocations(): Promise<StockLocation[]> {
-    await simulateLatency()
     const context = currentAccessContext()
     requireInventoryAccess(context)
     return cloneValue(stockLocations())
@@ -322,10 +379,9 @@ export const inventoryService = {
 
   /** Histórico de movimentações, mais recente primeiro (recorte por perfil). */
   async listMovements(): Promise<PartMovement[]> {
-    await simulateLatency()
+    await ensureInventoryLoaded()
     const context = currentAccessContext()
     requireInventoryAccess(context)
-    restorePersisted()
     let movements = [...inventoryStore.movements]
     if (context.profile === 'tecnico' && context.technicianId) {
       const myLocationId = vehicleLocationId(context.technicianId)
@@ -339,23 +395,23 @@ export const inventoryService = {
 
   /** Cadastra uma peça (Gestor/Líder) com saldo inicial no almoxarifado. */
   async createPart(input: PartInput): Promise<PartView> {
-    await simulateLatency()
     const context = currentAccessContext()
     requireInventoryWrite(context)
-    restorePersisted()
+    await ensureInventoryLoaded()
     validatePartInput(input)
-    const part: Part = {
-      id: `peca-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    const created = await createPecaRecord({
+      id: '',
       code: input.code.trim(),
       description: input.description.trim(),
       compatibleEquipment: input.compatibleEquipment.map((item) => item.trim()).filter(Boolean),
       cost: input.cost,
       reorderPoint: Math.floor(input.reorderPoint),
       createdAt: new Date().toISOString(),
-    }
+    })
+    const part = { ...created, id: created.id }
     inventoryStore.parts.push(part)
-    stockOf(part.id)
-    pushMovement({
+    inventoryStore.stock[part.id] = {}
+    await pushMovement({
       partId: part.id,
       kind: 'entrada',
       quantity: 0,
@@ -363,44 +419,46 @@ export const inventoryService = {
       author: context.userName,
       note: 'Cadastro da peça (sem saldo inicial)',
     })
-    persistInventory()
     return cloneValue(partView(part))
   },
 
   /** Atualiza o cadastro de uma peça (Gestor/Líder); saldos não mudam aqui. */
   async updatePart(partId: string, input: PartInput): Promise<PartView> {
-    await simulateLatency()
     const context = currentAccessContext()
     requireInventoryWrite(context)
-    restorePersisted()
+    await ensureInventoryLoaded()
     const part = findPart(partId)
     validatePartInput(input, partId)
-    part.code = input.code.trim()
-    part.description = input.description.trim()
-    part.compatibleEquipment = input.compatibleEquipment.map((item) => item.trim()).filter(Boolean)
-    part.cost = input.cost
-    part.reorderPoint = Math.floor(input.reorderPoint)
-    persistInventory()
-    return cloneValue(partView(part))
+    const updated: Part = {
+      ...part,
+      code: input.code.trim(),
+      description: input.description.trim(),
+      compatibleEquipment: input.compatibleEquipment.map((item) => item.trim()).filter(Boolean),
+      cost: input.cost,
+      reorderPoint: Math.floor(input.reorderPoint),
+    }
+    await updatePecaRecord(partId, updated)
+    inventoryStore.parts = inventoryStore.parts.map((item) => (item.id === partId ? updated : item))
+    return cloneValue(partView(updated))
   },
 
   /** Remove uma peça do cadastro (Gestor/Líder); mantém o histórico. */
   async removePart(partId: string): Promise<void> {
-    await simulateLatency()
     const context = currentAccessContext()
     requireInventoryWrite(context)
-    restorePersisted()
+    await ensureInventoryLoaded()
     const part = findPart(partId)
+    await deletePecaRecord(partId)
+    await deleteSaldosOfPeca(partId)
     inventoryStore.parts = inventoryStore.parts.filter((item) => item.id !== partId)
     delete inventoryStore.stock[partId]
-    pushMovement({
+    await pushMovement({
       partId,
       kind: 'ajuste',
       quantity: 0,
       author: context.userName,
       note: `Peça ${part.code} removida do cadastro`,
     })
-    persistInventory()
   },
 
   /**
@@ -413,10 +471,9 @@ export const inventoryService = {
     toLocationId: string
     quantity: number
   }): Promise<PartView> {
-    await simulateLatency()
     const context = currentAccessContext()
     requireInventoryWrite(context)
-    restorePersisted()
+    await ensureInventoryLoaded()
     const part = findPart(input.partId)
     if (input.fromLocationId === input.toLocationId) {
       throw new ValidationError('Origem e destino devem ser locais diferentes.')
@@ -436,7 +493,7 @@ export const inventoryService = {
     }
     addStock(part.id, from.id, -quantity)
     addStock(part.id, to.id, quantity)
-    pushMovement({
+    await pushMovement({
       partId: part.id,
       kind: 'transferencia',
       quantity,
@@ -444,7 +501,8 @@ export const inventoryService = {
       toLocationId: to.id,
       author: context.userName,
     })
-    persistInventory()
+    await upsertSaldoRecord(part.id, from.id, stockOf(part.id)[from.id] ?? 0)
+    await upsertSaldoRecord(part.id, to.id, stockOf(part.id)[to.id] ?? 0)
     notifyLowStockIfNeeded(part, partView(part).totalStock)
     return cloneValue(partView(part))
   },
