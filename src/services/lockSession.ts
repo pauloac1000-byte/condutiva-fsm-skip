@@ -1,5 +1,7 @@
+import type { RecordModel } from 'pocketbase'
+
 import pb from '@/lib/pocketbase/client'
-import { hasStoredSession } from '@/services/authService'
+import { hasStoredSession, isDeviceOffline } from '@/services/authService'
 import { pinExists } from '@/services/pinService'
 
 /**
@@ -22,7 +24,7 @@ const LOCK_STORAGE_KEY = 'condutiva-fsm-locked-session'
 
 interface LockedSession {
   token: string
-  record: Record<string, unknown> | null
+  record: RecordModel | null
   savedAt: string
 }
 
@@ -57,7 +59,7 @@ export function lockApp(): void {
   try {
     const value: LockedSession = {
       token: pb.authStore.token,
-      record: (pb.authStore.record ?? null) as Record<string, unknown> | null,
+      record: pb.authStore.record ?? null,
       savedAt: new Date().toISOString(),
     }
     window.localStorage.setItem(LOCK_STORAGE_KEY, JSON.stringify(value))
@@ -86,7 +88,7 @@ export function lockedSessionUserId(): string | null {
 export function restoreLockedSession(): boolean {
   const value = readLockedSession()
   if (!value) return false
-  pb.authStore.save(value.token, (value.record ?? {}) as Record<string, unknown>)
+  pb.authStore.save(value.token, value.record ?? ({} as RecordModel))
   return true
 }
 

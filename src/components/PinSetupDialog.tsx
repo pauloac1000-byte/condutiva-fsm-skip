@@ -20,6 +20,7 @@ import {
   registerBiometry,
   setPin,
 } from '@/services/pinService'
+import pb from '@/lib/pocketbase/client'
 
 /**
  * Oferta de criação de PIN no primeiro login com sinal (uma vez, com "agora não").
@@ -81,7 +82,7 @@ export function PinSetupDialog({ offer, onDismiss }: PinSetupDialogProps) {
     }
     setBusy(true)
     try {
-      await setPin(pin)
+      await setPin(pin, pb.authStore.record?.id)
       if (wantBiometry) await registerBiometry()
       setDone(true)
       setPinValue('')

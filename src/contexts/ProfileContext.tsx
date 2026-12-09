@@ -19,7 +19,13 @@ import {
 } from '@/services/authService'
 import { restoreSession, sessionResolution, type AccessContext } from '@/services/accessControl'
 import { clearLock, isAppLocked, lockApp, restoreLockedSession } from '@/services/lockSession'
-import { clearPin, pinExists, pinLocked, resetPinAttempts } from '@/services/pinService'
+import {
+  activatePinOwner,
+  clearPin,
+  pinExists,
+  pinLocked,
+  resetPinAttempts,
+} from '@/services/pinService'
 import {
   sessionService,
   type AccessMatrix,
@@ -175,6 +181,8 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (email: string, password: string) => {
     try {
       await authService.login(email, password)
+      // Troca de usuário: o PIN ativo passa a ser o deste usuário (ou nenhum).
+      activatePinOwner(pb.authStore.record?.id ?? null)
       // Login válido com sinal: o contador de erros do PIN começa zerado.
       resetPinAttempts()
       clearLock()

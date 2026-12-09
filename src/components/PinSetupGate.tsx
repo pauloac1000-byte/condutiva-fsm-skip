@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { PinSetupDialog } from '@/components/PinSetupDialog'
 import { useProfile } from '@/contexts/ProfileContext'
-import { pinExists } from '@/services/pinService'
+import { pinExistsFor } from '@/services/pinService'
 import { isDeviceOffline } from '@/services/authService'
+import pb from '@/lib/pocketbase/client'
 
 /**
  * Oferta de criação de PIN no primeiro login com sinal — uma vez por aba de
@@ -18,7 +19,7 @@ export function PinSetupGate() {
 
   useEffect(() => {
     if (loading || !authenticated) return
-    if (isDeviceOffline() || pinExists() || dismissedThisTab) return
+    if (isDeviceOffline() || hasPinForCurrentUser() || dismissedThisTab) return
     setOffer(true)
   }, [authenticated, loading, dismissedThisTab])
 
@@ -28,7 +29,13 @@ export function PinSetupGate() {
   }, [])
 
   if (loading || !authenticated) return null
-  if (!offer || pinExists() || isDeviceOffline()) return null
+  if (!offer || hasPinForCurrentUser() || isDeviceOffline()) return null
 
   return <PinSetupDialog offer={offer} onDismiss={dismiss} />
+}
+
+/** O usuário autenticado já tem PIN próprio no aparelho (PIN é por usuário). */
+function hasPinForCurrentUser(): boolean {
+  const userId = pb.authStore.record?.id
+  return typeof userId === 'string' ? pinExistsFor(userId) : false
 }

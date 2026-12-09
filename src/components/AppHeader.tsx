@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { hasStoredSession, reconnectNeeded } from '@/services/authService'
 import { pinExists } from '@/services/pinService'
 import { Link, useLocation } from 'react-router-dom'
 import {
@@ -29,7 +30,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
 import { alertService, type OperationalAlert } from '@/services/alertService'
-import { reconnectNeeded } from '@/services/authService'
 import { PROFILE_ROLES, type ProfileRole, type SimulatedUser } from '@/services/sessionService'
 import { useProfile, type DashboardPeriod } from '@/contexts/ProfileContext'
 import { useOfflineSync } from '@/hooks/useOfflineSync'
@@ -134,7 +134,9 @@ export function AppHeader({ onMenuClick, alertsVersion, onAlertsChanged }: AppHe
   }
 
   function handleLogout() {
-    const withPin = pinExists()
+    // Com PIN próprio do usuário + sessão guardada, "Sair" trava o app:
+    // preserva PIN, biometria e a última sessão validada no aparelho.
+    const withPin = pinExists() && hasStoredSession()
     logout()
     toast({
       title: withPin

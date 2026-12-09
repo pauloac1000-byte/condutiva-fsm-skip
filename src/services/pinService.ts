@@ -14,9 +14,18 @@ export const PIN_MIN_LENGTH = 4
 export const PIN_MAX_LENGTH = 6
 export const PIN_MAX_ATTEMPTS = 5
 
+/**
+ * PIN POR USUÁRIO: cada usuário tem sua própria chave no aparelho
+ * (`condutiva-fsm-pin:<userId>`) e um ponteiro (`condutiva-fsm-pin-owner`)
+ * diz qual PIN está ativo. Trocar de usuário nunca reusa o PIN do outro.
+ */
+export const PIN_OWNER_KEY = 'condutiva-fsm-pin-owner'
+
 interface StoredPin {
   salt: string
   hash: string
+  /** ID do usuário dono deste PIN (chave por usuário no aparelho). */
+  userId?: string
   /** ID da credencial WebAuthn, quando a biometria foi registrada. */
   webauthnCredentialId?: string
   createdAt: string
@@ -34,10 +43,37 @@ function canUseStorage(): boolean {
   }
 }
 
-function readStoredPin(): StoredPin | null {
+/** Chave do PIN de um usuário específico no aparelho. */
+function pinKeyFor(userId: string): string {
+  return `${PIN_STORAGE_KEY}:${userId}`
+}
+
+/** Usuário cujo PIN está ativo neste aparelho (null = nenhum). */
+function readOwner(): string | null {
   if (!canUseStorage()) return null
   try {
-    const raw = window.localStorage.getItem(PIN_STORAGE_KEY)
+    return window.localStorage.getItem(PIN_OWNER_KEY)
+  } catch {
+    return null
+  }
+}
+
+function writeOwner(userId: string | null): void {
+  if (!canUseStorage()) return
+  try {
+    if (userId) window.localStorage.setItem(PIN_OWNER_KEY, userId)
+    else window.localStorage.removeItem(PIN_OWNER_KEY)
+  } catch {
+    // Sem armazenamento local: o ponteiro simplesmente não fica salvo.
+  }
+}
+
+function readStoredPin(userId?: string): StoredPin | null {
+  if (!canUseStorage()) return null
+  const owner = userId ?? readOwner()
+  if (!owner) return null
+  try {
+    const raw = window.localStorage.getItem(pinKeyFor(owner))
     if (!raw) return null
     const value = JSON.parse(raw) as Partial<StoredPin> | null
     if (!value || typeof value.salt !== 'string' || typeof value.hash !== 'string') return null
@@ -47,20 +83,24 @@ function readStoredPin(): StoredPin | null {
   }
 }
 
-function writeStoredPin(pin: StoredPin | null): void {
+function writeStoredPin(pin: StoredPin | null, userId?: string): void {
   if (!canUseStorage()) return
+  const owner = userId ?? readOwner()
+  if (!owner) return
   try {
-    if (pin) window.localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify(pin))
-    else window.localStorage.removeItem(PIN_STORAGE_KEY)
+    if (pin) window.localStorage.setItem(pinKeyFor(owner), JSON.stringify(pin))
+    else window.localStorage.removeItem(pinKeyFor(owner))
   } catch {
     // Sem armazenamento local: o PIN simplesmente não fica salvo.
   }
 }
 
-function readAttempts(): StoredAttempts {
+function readAttempts(userId?: string): StoredAttempts {
   if (!canUseStorage()) return { count: 0 }
+  const owner = userId ?? readOwner()
+  if (!owner) return { count: 0 }
   try {
-    const raw = window.localStorage.getItem(`${PIN_STORAGE_KEY}-attempts`)
+    const raw = window.localStorage.getItem(`${pinKeyFor(owner)}-attempts`)
     const count = raw ? Number.parseInt(raw, 10) : 0
     return { count: Number.isFinite(count) && count > 0 ? count : 0 }
   } catch {
@@ -68,11 +108,14 @@ function readAttempts(): StoredAttempts {
   }
 }
 
-function writeAttempts(count: number): void {
+function writeAttempts(count: number, userId?: string): void {
   if (!canUseStorage()) return
+  const owner = userId ?? readOwner()
+  if (!owner) return
   try {
-    if (count > 0) window.localStorage.setItem(`${PIN_STORAGE_KEY}-attempts`, String(count))
-    else window.localStorage.removeItem(`${PIN_STORAGE_KEY}-attempts`)
+    const key = `${pinKeyFor(owner)}-attempts`
+    if (count > 0) window.localStorage.setItem(key, String(count))
+    else window.localStorage.removeItem(key)
   } catch {
     // Sem armazenamento local.
   }
@@ -102,59 +145,131 @@ export function isValidPinFormat(pin: string): boolean {
   return new RegExp(`^\\d{${PIN_MIN_LENGTH},${PIN_MAX_LENGTH}}$`).test(pin)
 }
 
-/** Já existe PIN criado neste aparelho. */
+/**
+ * Resolve o dono do PIN: o userId passado, ou o ponteiro do aparelho.
+ * Criar/verificar PIN sem dono conhecido é erro — nunca um PIN anônimo.
+ */
+function requireOwner(userId?: string): string {
+  const owner = userId ?? readOwner()
+  if (!owner) throw new Error('Sessão do usuário não encontrada para vincular o PIN.')
+  return owner
+}
+
+/** Já existe PIN criado neste aparelho (de qualquer usuário com ponteiro ativo). */
 export function pinExists(): boolean {
   return readStoredPin() !== null
 }
 
-/** Cria (ou substitui) o PIN deste aparelho; zera o contador de erros. */
-export async function setPin(pin: string): Promise<void> {
+/** Este usuário específico já tem PIN no aparelho. */
+export function pinExistsFor(userId: string): boolean {
+  return readStoredPin(userId) !== null
+}
+
+/**
+ * Dono do PIN no aparelho. Sem userId, usa o ponteiro `PIN_OWNER_KEY`;
+ * com userId, troca o ponteiro ANTES de gravar/ler (troca de usuário:
+ * o PIN do anterior fica guardado na própria chave, não se mistura).
+ */
+export async function setPin(pin: string, userId?: string): Promise<void> {
   if (!isValidPinFormat(pin)) throw new Error('PIN deve ter de 4 a 6 dígitos.')
+  const owner = requireOwner(userId)
   const salt = randomSalt()
-  writeStoredPin({
-    salt,
-    hash: await hashPin(salt, pin),
-    createdAt: new Date().toISOString(),
-  })
-  writeAttempts(0)
+  writeOwner(owner)
+  writeStoredPin(
+    {
+      salt,
+      hash: await hashPin(salt, pin),
+      userId: owner,
+      createdAt: new Date().toISOString(),
+    },
+    owner,
+  )
+  writeAttempts(0, owner)
 }
 
 /** Confere o PIN e devolve o resultado — sem revelar o hash. */
-export async function verifyPin(pin: string): Promise<boolean> {
-  const stored = readStoredPin()
+export async function verifyPin(pin: string, userId?: string): Promise<boolean> {
+  const owner = requireOwner(userId)
+  const stored = readStoredPin(owner)
   if (!stored) return false
   const hash = await hashPin(stored.salt, pin)
   if (hash !== stored.hash) return false
-  writeAttempts(0)
+  writeAttempts(0, owner)
   return true
 }
 
 /** Quantas tentativas erradas já foram feitas desde o último acerto. */
-export function pinAttempts(): number {
-  return readAttempts().count
+export function pinAttempts(userId?: string): number {
+  return readAttempts(userId).count
 }
 
 /** Registradas após erros; zera com acerto ou criação de PIN. */
-export function registerPinFailure(): number {
-  const next = readAttempts().count + 1
-  writeAttempts(next)
+export function registerPinFailure(userId?: string): number {
+  const owner = requireOwner(userId)
+  const next = readAttempts(owner).count + 1
+  writeAttempts(next, owner)
   return next
 }
 
 /** Zera o contador (reconexão bem-sucedida, PIN criado, login novo). */
-export function resetPinAttempts(): void {
-  writeAttempts(0)
+export function resetPinAttempts(userId?: string): void {
+  writeAttempts(0, userId)
 }
 
 /** 5 erros = bloqueio da tela até a reconexão. */
-export function pinLocked(): boolean {
-  return readAttempts().count >= PIN_MAX_ATTEMPTS
+export function pinLocked(userId?: string): boolean {
+  return readAttempts(userId).count >= PIN_MAX_ATTEMPTS
 }
 
 /** Apaga PIN, biometria e contador — usado ao sair da conta no aparelho. */
-export function clearPin(): void {
-  writeStoredPin(null)
-  writeAttempts(0)
+export function clearPin(userId?: string): void {
+  const owner = userId ?? readOwner()
+  if (!owner) return
+  writeStoredPin(null, owner)
+  writeAttempts(0, owner)
+  // Sem outros PINs no aparelho, o ponteiro sai junto.
+  if (!readOwnerHasPin()) writeOwner(null)
+}
+
+/** Há outro PIN guardado de algum usuário (além do dono atual)? */
+function readOwnerHasPin(): boolean {
+  if (!canUseStorage()) return false
+  try {
+    const current = readOwner()
+    const prefix = `${PIN_STORAGE_KEY}:`
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i)
+      if (
+        key?.startsWith(prefix) &&
+        !key.endsWith('-attempts') &&
+        key !== pinKeyFor(current ?? '')
+      ) {
+        return true
+      }
+    }
+  } catch {
+    return false
+  }
+  return false
+}
+
+/** Id do usuário dono do PIN ativo (ou null quando não há). */
+export function activePinUserId(): string | null {
+  return readOwner()
+}
+
+/**
+ * Aponta o PIN ativo para o usuário recém-logado. Se ele já tiver PIN no
+ * aparelho, o ponteiro vai para ele; se não tiver, o ponteiro sai (o PIN do
+ * usuário anterior continua guardado na própria chave, sem ser reutilizado).
+ * Chamar após todo login com e-mail/senha.
+ */
+export function activatePinOwner(userId?: string | null): void {
+  if (!userId || !readStoredPin(userId)) {
+    writeOwner(null)
+    return
+  }
+  writeOwner(userId)
 }
 
 // ---------------------------------------------------------------------------
