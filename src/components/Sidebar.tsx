@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import { Link } from 'react-router-dom'
 import { useProfile } from '@/contexts/ProfileContext'
 import type { ProfileRole } from '@/services/sessionService'
 
@@ -99,8 +100,8 @@ export function Sidebar({ mobileOpen, onMobileClose, onComingSoon }: SidebarProp
             compact ? 'justify-center' : 'gap-2',
           )}
         >
-          <a
-            href="/"
+          <Link
+            to="/"
             aria-label="Condutiva FSM — Painel"
             onClick={mobile ? onMobileClose : undefined}
             className={cn(
@@ -119,7 +120,7 @@ export function Sidebar({ mobileOpen, onMobileClose, onComingSoon }: SidebarProp
               )}
               fetchPriority="high"
             />
-          </a>
+          </Link>
         </div>
 
         <nav
@@ -142,15 +143,15 @@ export function Sidebar({ mobileOpen, onMobileClose, onComingSoon }: SidebarProp
                 let control: ReactNode
                 if (item.href) {
                   control = (
-                    <a
-                      href={item.href}
+                    <Link
+                      to={item.href}
                       aria-label={compact ? item.label : undefined}
                       onClick={mobile ? onMobileClose : undefined}
                       className={navLinkClass}
                     >
                       <Icon className="size-5 shrink-0" aria-hidden="true" />
                       {!compact && <span className="flex-1">{item.label}</span>}
-                    </a>
+                    </Link>
                   )
                 } else {
                   control = (
