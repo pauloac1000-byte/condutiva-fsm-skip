@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-09T09:38:28.752Z",
+  "generatedAt": "2026-12-09T18:01:25.051Z",
   "collections": [
     {
       "name": "users",
@@ -219,6 +219,1078 @@
         "CREATE UNIQUE INDEX idx_offline_media_item ON offline_media (itemId)",
         "CREATE INDEX idx_offline_media_order ON offline_media (orderId)"
       ]
+    },
+    {
+      "name": "clientes",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "nome",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "cnpj",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "codigo_erp",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "segmento",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cidade",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "estado",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "contato",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "telefone",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": ["CREATE UNIQUE INDEX idx_clientes_cnpj ON clientes (cnpj) WHERE cnpj != ''"]
+    },
+    {
+      "name": "plantas",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "nome",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "endereco",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cidade",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "estado",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "latitude",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "longitude",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "horario_acesso",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "requisitos_seguranca",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "email_contato",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cliente",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "clientes"
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "ativos",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "tipo",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "modelo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "numero_serie",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "instalado_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "garantia_ate",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ponto_instalacao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "versao_programa",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "observacoes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "planta",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "plantas"
+        },
+        {
+          "name": "controlador",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "ativos"
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_ativos_numero_serie ON ativos (numero_serie) WHERE numero_serie != ''"
+      ]
+    },
+    {
+      "name": "pessoas",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "nome",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "tipo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "especialidade",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "regiao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cidade_base",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "estados",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "custo_hora",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "custo_km",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "diaria_deslocamento",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "telefone",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "email",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "perfil_login",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "habilidades",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "certificacoes",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ativo",
+          "type": "bool",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": ["CREATE UNIQUE INDEX idx_pessoas_email ON pessoas (email) WHERE email != ''"]
+    },
+    {
+      "name": "tipos_servico",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "nome",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "descricao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "duracao_padrao_horas",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "habilidade_exigida",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pecas_tipicas",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "passos",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "entregaveis",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tipos_atividade_relatorio",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "perfis_designados",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "arquivado",
+          "type": "bool",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "contratos",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "inicia_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "termina_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "valor_mensal",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "visitas_preventivas_ano",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "sla",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cliente",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "clientes"
+        },
+        {
+          "name": "plantas",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "plantas"
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "ordens_servico",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "numero",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "titulo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tipo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "modalidade",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "prioridade",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "origem",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "aberta_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "agendada_para",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "prazo",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "concluida_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "valor",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "local",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "descricao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "notas_internas",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "prazo_proposta",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "numero_erp",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "vendedor",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "escopo_contratado",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "horas_previstas",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "horas_deslocamento_previstas",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "validacao_pendente",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "historico",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "visitas_quantidade",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "resolvida_primeira_visita",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "causa_raiz_codigo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "causa_raiz_texto",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "km_deslocamento",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "minutos_deslocamento",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "minutos_espera_cliente",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "minutos_execucao",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "devolucoes_conferencia",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cliente",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "clientes"
+        },
+        {
+          "name": "planta",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "plantas"
+        },
+        {
+          "name": "ativo",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "ativos"
+        },
+        {
+          "name": "contrato",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "contratos"
+        },
+        {
+          "name": "tecnico",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "pessoas"
+        },
+        {
+          "name": "origem_os",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "ordens_servico"
+        }
+      ],
+      "indexes": ["CREATE UNIQUE INDEX idx_ordens_numero ON ordens_servico (numero)"]
+    },
+    {
+      "name": "ordem_entregaveis",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "chave",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "titulo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "concluido",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "conferido_por",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "conferido_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ordem",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "ordens_servico"
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "ordem_aceites",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "tipo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "documento",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "assinatura",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "assinado_por",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cargo_assinante",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "email_destinatario",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "motivo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "capturado_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "expira_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "latitude",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "longitude",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ordem",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "ordens_servico"
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "pecas",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "codigo",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "descricao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "equipamentos_compativeis",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "custo",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ponto_reposicao",
+          "type": "number",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": ["CREATE UNIQUE INDEX idx_pecas_codigo ON pecas (codigo)"]
+    },
+    {
+      "name": "estoque_saldos",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "local",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "quantidade",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "peca",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "pecas"
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "estoque_movimentacoes",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "tipo",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "quantidade",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "local_origem",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "local_destino",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "autor",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "data",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "observacao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "peca",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "pecas"
+        },
+        {
+          "name": "ordem",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "ordens_servico"
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "ofertas_parceiro",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "parceiro_nome",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "valor",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "oferecida_por",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "oferecida_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "expira_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "motivo_recusa",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "decidida_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ordem",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "ordens_servico"
+        },
+        {
+          "name": "parceiro",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "pessoas"
+        }
+      ],
+      "indexes": []
     }
   ]
 }
