@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-10T08:05:33.801Z",
+  "generatedAt": "2026-12-10T08:35:03.298Z",
   "collections": [
     {
       "name": "users",
@@ -37,6 +37,13 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "profile",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "user_profiles"
         }
       ],
       "indexes": [
@@ -88,6 +95,13 @@
           "type": "text",
           "required": false,
           "system": false
+        },
+        {
+          "name": "pessoa",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "pessoas"
         }
       ],
       "indexes": ["CREATE UNIQUE INDEX idx_user_profiles_user ON user_profiles (user)"]
@@ -717,8 +731,8 @@
       "name": "ordens_servico",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
+        "list": "@request.auth.id != '' && ((@request.auth.profile.role != 'tecnico' && @request.auth.profile.role != 'parceiro') || ((@request.auth.profile.role = 'tecnico' || @request.auth.profile.role = 'parceiro') && @request.auth.profile.pessoa.id != '' && @request.auth.profile.pessoa.id = tecnico))",
+        "view": "@request.auth.id != '' && ((@request.auth.profile.role != 'tecnico' && @request.auth.profile.role != 'parceiro') || ((@request.auth.profile.role = 'tecnico' || @request.auth.profile.role = 'parceiro') && @request.auth.profile.pessoa.id != '' && @request.auth.profile.pessoa.id = tecnico))",
         "create": "@request.auth.id != ''",
         "update": "@request.auth.id != ''",
         "delete": null
@@ -977,8 +991,8 @@
       "name": "ordem_entregaveis",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
+        "list": "@request.auth.id != '' && ((@request.auth.profile.role != 'tecnico' && @request.auth.profile.role != 'parceiro') || ((@request.auth.profile.role = 'tecnico' || @request.auth.profile.role = 'parceiro') && @request.auth.profile.pessoa.id != '' && @request.auth.profile.pessoa.id = ordem.tecnico.id))",
+        "view": "@request.auth.id != '' && ((@request.auth.profile.role != 'tecnico' && @request.auth.profile.role != 'parceiro') || ((@request.auth.profile.role = 'tecnico' || @request.auth.profile.role = 'parceiro') && @request.auth.profile.pessoa.id != '' && @request.auth.profile.pessoa.id = ordem.tecnico.id))",
         "create": "@request.auth.id != ''",
         "update": "@request.auth.id != ''",
         "delete": null
@@ -1070,8 +1084,8 @@
       "name": "ordem_aceites",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
+        "list": "@request.auth.id != '' && ((@request.auth.profile.role != 'tecnico' && @request.auth.profile.role != 'parceiro') || ((@request.auth.profile.role = 'tecnico' || @request.auth.profile.role = 'parceiro') && @request.auth.profile.pessoa.id != '' && @request.auth.profile.pessoa.id = ordem.tecnico.id))",
+        "view": "@request.auth.id != '' && ((@request.auth.profile.role != 'tecnico' && @request.auth.profile.role != 'parceiro') || ((@request.auth.profile.role = 'tecnico' || @request.auth.profile.role = 'parceiro') && @request.auth.profile.pessoa.id != '' && @request.auth.profile.pessoa.id = ordem.tecnico.id))",
         "create": "@request.auth.id != ''",
         "update": "@request.auth.id != ''",
         "delete": null
@@ -1258,8 +1272,8 @@
       "name": "estoque_movimentacoes",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
+        "list": "@request.auth.id != '' && ((@request.auth.profile.role != 'tecnico' && @request.auth.profile.role != 'parceiro') || ((@request.auth.profile.role = 'tecnico' || @request.auth.profile.role = 'parceiro') && @request.auth.profile.pessoa.id != '' && @request.auth.profile.pessoa.id = ordem.tecnico.id))",
+        "view": "@request.auth.id != '' && ((@request.auth.profile.role != 'tecnico' && @request.auth.profile.role != 'parceiro') || ((@request.auth.profile.role = 'tecnico' || @request.auth.profile.role = 'parceiro') && @request.auth.profile.pessoa.id != '' && @request.auth.profile.pessoa.id = ordem.tecnico.id))",
         "create": "@request.auth.id != ''",
         "update": "@request.auth.id != ''",
         "delete": null
@@ -1334,8 +1348,8 @@
       "name": "ofertas_parceiro",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
+        "list": "@request.auth.id != '' && ((@request.auth.profile.role != 'tecnico' && @request.auth.profile.role != 'parceiro') || ((@request.auth.profile.role = 'tecnico' || @request.auth.profile.role = 'parceiro') && @request.auth.profile.pessoa.id != '' && @request.auth.profile.pessoa.id = ordem.tecnico.id))",
+        "view": "@request.auth.id != '' && ((@request.auth.profile.role != 'tecnico' && @request.auth.profile.role != 'parceiro') || ((@request.auth.profile.role = 'tecnico' || @request.auth.profile.role = 'parceiro') && @request.auth.profile.pessoa.id != '' && @request.auth.profile.pessoa.id = ordem.tecnico.id))",
         "create": "@request.auth.id != ''",
         "update": "@request.auth.id != ''",
         "delete": null
