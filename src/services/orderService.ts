@@ -163,7 +163,7 @@ async function loadStoredOrders(): Promise<StoredOrder[]> {
 }
 
 /** Busca a ordem pelo id público (OS-AAAA-0000) ou pelo id do registro. */
-async function findStoredOrder(id: string): Promise<StoredOrder | undefined> {
+export async function findStoredOrder(id: string): Promise<StoredOrder | undefined> {
   const orders = await loadStoredOrders()
   return orders.find((item) => item.id === id || item.pbId === id)
 }
@@ -185,7 +185,7 @@ function findVisibleStored(id: string, context: AccessContext): Promise<StoredOr
  * Aplica a mutação na ordem e grava no banco (coleção ordens_servico),
  * devolvendo a visão filtrada pelo perfil.
  */
-async function mutateStored(
+export async function mutateStored(
   id: string,
   context: AccessContext,
   mutate: (draft: StoredOrder) => void,
