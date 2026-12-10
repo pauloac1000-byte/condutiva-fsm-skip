@@ -1,10 +1,10 @@
+import { exampleData } from '@/data/demoData'
 import {
-  exampleData,
   PROFILE_ROLES,
   type AccessMatrix,
   type ProfileRole,
   type SimulatedUser,
-} from '@/data/exampleData'
+} from '@/services/domainTypes'
 import { currentAccessContext } from '@/services/accessControl'
 import { setDemoProfileOverride } from '@/services/authService'
 import { cloneValue } from '@/services/serviceUtils'

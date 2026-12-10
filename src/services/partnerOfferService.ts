@@ -1,5 +1,5 @@
-import type { ServiceOrder } from '@/data/exampleData'
-import { exampleData } from '@/data/exampleData'
+import type { ServiceOrder } from '@/services/domainTypes'
+import { exampleData } from '@/data/demoData'
 import { canViewOrder, currentAccessContext, PermissionDeniedError } from '@/services/accessControl'
 import { ValidationError } from '@/services/clientService'
 import { deliverablesComplete, findStoredOrder } from '@/services/orderService'

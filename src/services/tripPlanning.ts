@@ -1,4 +1,5 @@
-import { exampleData, type OrderStatus, type Priority } from '@/data/exampleData'
+import { exampleData } from '@/data/demoData'
+import type { OrderStatus, Priority } from '@/services/domainTypes'
 import { canViewOrder, currentAccessContext, PermissionDeniedError } from '@/services/accessControl'
 import { agendaService, appendTripHistory, canEditAgenda } from '@/services/agendaService'
 import { plantForOrder } from '@/services/technicianSuggestion'

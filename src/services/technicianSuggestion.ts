@@ -1,5 +1,5 @@
-import { exampleData } from '@/data/exampleData'
-import type { AssetType, Plant, ServiceOrder, TeamMember } from '@/data/exampleData'
+import { exampleData } from '@/data/demoData'
+import type { AssetType, Plant, ServiceOrder, TeamMember } from '@/services/domainTypes'
 import { canViewOrder, currentAccessContext } from '@/services/accessControl'
 import { cloneValue, simulateLatency, todayKey } from '@/services/serviceUtils'
 

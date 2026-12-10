@@ -12,14 +12,14 @@ import { SuggestedRegistrationPanel } from '@/pages/OrderSuggestedRegistration'
 import { ServiceFieldsCard } from '@/pages/NewOrderServiceFields'
 import { orderService } from '@/services/orderService'
 import type { ImportedOrderDraft } from '@/services/orderImportService'
-import { AGREED_DEADLINE_MODALITIES } from '@/data/exampleData'
+import { AGREED_DEADLINE_MODALITIES } from '@/services/domainTypes'
 import type {
   OrderOrigin,
   Priority,
   ReportActivityType,
   ServiceModality,
   ServiceType,
-} from '@/data/exampleData'
+} from '@/services/domainTypes'
 import { useProfile } from '@/contexts/ProfileContext'
 import { useToast } from '@/hooks/use-toast'
 

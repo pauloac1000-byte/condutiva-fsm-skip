@@ -10,15 +10,15 @@
  * de Entregáveis (orderDeliverablesService.attachItem) — nenhum status da OS
  * é alterado aqui.
  */
+import { exampleData } from '@/data/demoData'
 import {
-  exampleData,
   type ReportFigure,
   type ReportJournalDay,
   type ReportJournalEntry,
   type ReportTimeType,
   type ServiceOrder,
   type ServiceReportModel,
-} from '@/data/exampleData'
+} from '@/services/domainTypes'
 import {
   PermissionDeniedError,
   canViewOrder,

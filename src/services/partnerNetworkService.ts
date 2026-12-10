@@ -1,4 +1,4 @@
-import { exampleData } from '@/data/exampleData'
+import { exampleData } from '@/data/demoData'
 import { cloneValue, simulateLatency, todayKey } from '@/services/serviceUtils'
 import {
   APPROVAL_WARNING,

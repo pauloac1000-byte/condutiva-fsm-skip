@@ -1,6 +1,6 @@
+import { exampleData } from '@/data/demoData'
 import {
   TRIAGE_SCRIPTS,
-  exampleData,
   type Asset,
   type AssetTriageSolution,
   type AssetType,
@@ -8,7 +8,7 @@ import {
   type ServiceOrder,
   type TriageOutcome,
   type TriageQuestion,
-} from '@/data/exampleData'
+} from '@/services/domainTypes'
 import {
   PermissionDeniedError,
   canViewOrder,

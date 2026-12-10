@@ -14,7 +14,7 @@ import {
   type ProfileRole,
   type ServiceOrder,
   type ServiceType,
-} from '../data/exampleData'
+} from '@/services/domainTypes'
 import { orderService } from './orderService'
 import { teamService } from './teamService'
 

@@ -9,7 +9,7 @@ import {
   type TeamCertification,
   type TeamMember,
   type TeamSkill,
-} from '../data/exampleData'
+} from '@/services/domainTypes'
 
 export { ASSET_TYPE_OPTIONS, UF_OPTIONS }
 export type { AssetType, TeamCertification, TeamMember, TeamSkill }

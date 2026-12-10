@@ -1,9 +1,5 @@
-import {
-  exampleData,
-  type AccessMatrix,
-  type ProfileRole,
-  type SimulatedUser,
-} from '@/data/exampleData'
+import { exampleData } from '@/data/demoData'
+import type { AccessMatrix, ProfileRole, SimulatedUser } from '@/services/domainTypes'
 import pb from '@/lib/pocketbase/client'
 import {
   DEMO_MODE_STORAGE_KEY,
