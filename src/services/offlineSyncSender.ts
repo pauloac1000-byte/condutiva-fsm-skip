@@ -8,6 +8,9 @@
  * serviceReportService) — o offlineService.syncOrdered decide quando chamar
  * (ao abrir o app, ao voltar o sinal, na varredura automática).
  *
+ * O modelo do RS viaja no payload do item (`rs-import`); o tipo vive no
+ * serviceReport, que já o exporta — nada aqui depende de dados de exemplo.
+ *
  * Garantias exigidas pela fila:
  * - ORDEM: itens aplicados em ordem de criação (savedAt) — quem ordena é o
  *   offlineService.syncOrdered; o aceite da mesma OS vai depois do
@@ -19,6 +22,9 @@
  *   orderId+itemId) — POST repetido (rede caiu depois do POST, reenvio de
  *   duas abas) é rejeitado e tratado como "já enviado", sem duplicar evento
  *   na OS. Foto/assinatura/PDF idem na collection `offline_media`.
+ * - CONFLITO: quando a versão do técnico prevalece, o registro em `sync_log`
+ *   recebe `conflict = true` — é disso que o alerta persistido ao gestor
+ *   (alertService.syncPersistedConflictAlerts) deriva ao recarregar o app.
  */
 
 import pb from '@/lib/pocketbase/client'
@@ -30,7 +36,7 @@ import { orderDeliverablesService } from './orderDeliverables'
 import { orderAcceptanceService, type AcceptanceInput } from './orderAcceptance'
 import { notifyConflictResolvedByTechnician } from './alertService'
 import { currentAccessContext } from './accessControl'
-import type { ServiceReportModel } from '@/data/exampleData'
+import type { ServiceReportModel } from './serviceReport'
 
 /* ------------------------------------------------------------------ */
 /* Utilitários                                                         */
@@ -355,6 +361,9 @@ export async function sendQueueItem(item: SyncQueueItem): Promise<AttemptResult>
   if (hasConflict) {
     // Técnico prevalece (o conteúdo acabou de ser regravado) + alerta ao
     // gestor no sino ("conflito resolvido com versão do técnico na OS X").
+    // A persistência fica no `sync_log` (conflict = true, gravado em
+    // recordSyncLog): o aviso sobrevive ao recarregar — o alertService deriva
+    // dele os alertas de conflito ainda não registrados nesta sessão.
     notifyConflictResolvedByTechnician(item.orderId, item.kind, item.savedBy)
   }
 

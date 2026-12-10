@@ -3,6 +3,7 @@
  * + alertas gerados em runtime (proposta, laudo, conflito de sincronização).
  * Sem exampleData: a lista é montada aqui em memória, com ids estáveis.
  */
+import pb from '@/lib/pocketbase/client'
 import { currentAccessContext } from '@/services/accessControl'
 import { cloneValue, simulateLatency } from '@/services/serviceUtils'
 import { certificationAlertDrafts, certificationAlertText } from '@/services/teamService'
@@ -167,6 +168,62 @@ export function notifyConflictResolvedByTechnician(
   })
 }
 
+/* ------------------------------------------------------------------ */
+/* Conflitos PERSISTIDOS no sync_log (conflict = true)                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Alertas de conflito derivados do que já está gravado no banco: o sender
+ * grava `conflict = true` no registro do item em `sync_log` — isso sobrevive
+ * ao recarregar, então os avisos ao gestor também devem. Lido do PocketBase
+ * uma vez por sessão (`syncConflictsHydrated`), com fallback silencioso
+ * offline (o alerta local da sessão cobre o caso em que o banco está fora).
+ */
+let syncConflictsHydrated = false
+
+function conflictAlertFromLog(orderId: string, kind: string, savedBy: string): OperationalAlert {
+  const kindLabel = SYNC_KIND_LABELS[kind as keyof typeof SYNC_KIND_LABELS] ?? kind
+  return {
+    id: `alerta-conflito-${orderId}-${kind}`,
+    type: 'Conflito',
+    severity: 'warning',
+    title: `Conflito offline em ${orderId}`,
+    description:
+      `${savedBy} sincronizou "${kindLabel}" salvo offline em ${orderId}, ` +
+      'mas a ordem mudou online depois do download. A versão do técnico prevaleceu — revise os dados.',
+    date: new Date().toISOString(),
+    read: false,
+  }
+}
+
+/**
+ * Registra os alertas de conflito gravados no `sync_log` (conflict = true) e
+ * ainda não derivados nesta sessão. Idempotente: `registerDerivedAlert` não
+ * duplica por id estável. Chamado antes de cada listagem de alertas.
+ */
+export async function syncPersistedConflictAlerts(): Promise<void> {
+  if (syncConflictsHydrated) return
+  try {
+    const records = (await pb.collection('sync_log').getFullList({
+      filter: 'conflict = true',
+      sort: '-created',
+      requestKey: null,
+    })) as unknown as Array<Record<string, unknown>>
+    for (const record of records) {
+      const orderId = typeof record.orderId === 'string' ? record.orderId : ''
+      const kind = typeof record.kind === 'string' ? record.kind : ''
+      const savedBy = typeof record.savedBy === 'string' ? record.savedBy : ''
+      if (orderId && kind) {
+        registerDerivedAlert(conflictAlertFromLog(orderId, kind, savedBy))
+      }
+    }
+    syncConflictsHydrated = true
+  } catch {
+    // Offline ou falha de rede: segue com os alertas da sessão (o sender
+    // registra o local no momento do conflito; na próxima listagem tenta de novo).
+  }
+}
+
 /** Guarda de leitura dos alertas derivados (sobrevive ao re-render). */
 const readCertificationAlertIds = derivedReadAlertIds
 
@@ -176,12 +233,16 @@ function isCertificationAlert(alert: OperationalAlert): boolean {
 
 export const alertService = {
   async list(): Promise<OperationalAlert[]> {
+    // Conflitos gravados no sync_log (conflict = true) entram como alertas
+    // persistidos antes da listagem — o aviso sobrevive ao recarregar.
+    await syncPersistedConflictAlerts()
     await simulateLatency()
     const context = currentAccessContext()
     return cloneValue(visibleAlerts(context.profile))
   },
 
   async listUnread(): Promise<OperationalAlert[]> {
+    await syncPersistedConflictAlerts()
     await simulateLatency()
     const context = currentAccessContext()
     return cloneValue(
