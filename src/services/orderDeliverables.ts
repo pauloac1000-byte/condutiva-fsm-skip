@@ -61,7 +61,7 @@ export function orderNeedsCalibration(order: ServiceOrder): boolean {
  */
 export function calibratedSensorsFor(order: ServiceOrder): Array<{ id: string; label: string }> {
   if (!orderNeedsCalibration(order)) return []
-  const all = assetService.listForClientSync()
+  const all = assetService.listForClientSync({})
   const orderAsset = order.assetId ? all.find((asset) => asset.id === order.assetId) : undefined
   let sensors = all.filter(
     (asset) => asset.type === 'Sensor de Umidade' && asset.controllerId === order.assetId,
