@@ -1,216 +1,102 @@
-// Módulo de tipos e constantes de domínio do Condutiva FSM.
-// Contém EXATAMENTE os mesmos nomes exportados pelo antigo
-// `src/data/exampleData.ts` (cabeçalho de tipos, linhas 1–1009), para que os
-// ~30 arquivos que os importavam passem a importar daqui sem nenhuma mudança
-// nas telas. Nenhum dado: apenas tipos, interfaces e constantes de domínio.
-
-// ---------------------------------------------------------------------
-// Perfis de acesso
-// ---------------------------------------------------------------------
-
-export type ProfileRole =
-  | 'Gestor'
-  | 'Líder Técnico'
-  | 'Técnico'
-  | 'Parceiro'
-  | 'Comercial'
-  | 'Financeiro'
-  | 'Externo'
-
-export const PROFILE_ROLES: ProfileRole[] = [
-  'Gestor',
-  'Líder Técnico',
-  'Técnico',
-  'Parceiro',
-  'Comercial',
-  'Financeiro',
-  'Externo',
-]
-
-export interface SimulatedUser {
-  id: string
-  name: string
-  role: ProfileRole
-  email: string
-  avatarInitials?: string
-}
-
-export interface AccessMatrix {
-  canViewAllOrders: boolean
-  canManageTeam: boolean
-  canManageClients: boolean
-  canManageContracts: boolean
-  canManageCatalog: boolean
-  canManageInventory: boolean
-  canManageAssets: boolean
-  canManagePartners: boolean
-  canReviewOrders: boolean
-  canOpenOrders: boolean
-}
-
-export const ACCESS_MATRIX: Record<ProfileRole, AccessMatrix> = {
-  Gestor: {
-    canViewAllOrders: true,
-    canManageTeam: true,
-    canManageClients: true,
-    canManageContracts: true,
-    canManageCatalog: true,
-    canManageInventory: true,
-    canManageAssets: true,
-    canManagePartners: true,
-    canReviewOrders: true,
-    canOpenOrders: true,
-  },
-  'Líder Técnico': {
-    canViewAllOrders: true,
-    canManageTeam: false,
-    canManageClients: false,
-    canManageContracts: false,
-    canManageCatalog: true,
-    canManageInventory: false,
-    canManageAssets: true,
-    canManagePartners: true,
-    canReviewOrders: true,
-    canOpenOrders: true,
-  },
-  Técnico: {
-    canViewAllOrders: false,
-    canManageTeam: false,
-    canManageClients: false,
-    canManageContracts: false,
-    canManageCatalog: false,
-    canManageInventory: false,
-    canManageAssets: false,
-    canManagePartners: false,
-    canReviewOrders: false,
-    canOpenOrders: false,
-  },
-  Parceiro: {
-    canViewAllOrders: false,
-    canManageTeam: false,
-    canManageClients: false,
-    canManageContracts: false,
-    canManageCatalog: false,
-    canManageInventory: false,
-    canManageAssets: false,
-    canManagePartners: false,
-    canReviewOrders: false,
-    canOpenOrders: false,
-  },
-  Comercial: {
-    canViewAllOrders: true,
-    canManageTeam: false,
-    canManageClients: true,
-    canManageContracts: true,
-    canManageCatalog: false,
-    canManageInventory: false,
-    canManageAssets: false,
-    canManagePartners: false,
-    canReviewOrders: false,
-    canOpenOrders: true,
-  },
-  Financeiro: {
-    canViewAllOrders: true,
-    canManageTeam: false,
-    canManageClients: false,
-    canManageContracts: false,
-    canManageCatalog: false,
-    canManageInventory: false,
-    canManageAssets: false,
-    canManagePartners: false,
-    canReviewOrders: false,
-    canOpenOrders: false,
-  },
-  Externo: {
-    canViewAllOrders: false,
-    canManageTeam: false,
-    canManageClients: false,
-    canManageContracts: false,
-    canManageCatalog: false,
-    canManageInventory: false,
-    canManageAssets: false,
-    canManagePartners: false,
-    canReviewOrders: false,
-    canOpenOrders: false,
-  },
-}
-
-// ---------------------------------------------------------------------
-// OS: status, prioridade, tipo
-// ---------------------------------------------------------------------
+export const PROFILE_ROLES = ['gestor', 'lider', 'comercial', 'tecnico', 'parceiro'] as const
+export type ProfileRole = (typeof PROFILE_ROLES)[number]
 
 export type OrderStatus =
-  | 'Proposta enviada'
-  | 'Proposta aceita'
+  | 'Aberta'
   | 'Em triagem'
-  | 'Aguardando agendamento'
   | 'Agendada'
+  | 'A caminho'
   | 'Em execução'
+  | 'Aguardando peça'
+  | 'Aguardando entregáveis'
+  | 'Em conferência'
+  | 'Devolvida para correção'
   | 'Concluída'
+  | 'Faturada'
   | 'Cancelada'
-  | 'Perdida'
-
-export type Priority = 'Baixa' | 'Média' | 'Alta' | 'Urgente'
-
-export type ServiceType = 'Calibração' | 'Manutenção' | 'Instalação' | 'Diagnóstico' | 'Treinamento'
-
+export type Priority = 'Baixa' | 'Média' | 'Alta' | 'Crítica'
+export type ServiceType =
+  | 'Instalação de Sensores'
+  | 'Comissionamento de Automação'
+  | 'Manutenção de Painel Elétrico'
+  | 'Laudo Técnico'
+  | 'Calibração'
 export type ProposalStage =
+  | 'Contato'
   | 'Qualificação'
-  | 'Proposta enviada'
+  | 'Proposta Enviada'
   | 'Negociação'
-  | 'Fechada ganha'
-  | 'Fechada perdida'
+  | 'Fechada'
 
+/**
+ * Origem da abertura da OS (de onde veio o pedido de atendimento).
+ */
 export type OrderOrigin =
   | 'Proposta aceita'
   | 'E-mail'
   | 'WhatsApp'
   | 'Telefone'
-  | 'Triagem remota'
-  | 'Visita técnica'
-  | 'Contrato'
+  | 'Portal'
+  | 'Preventiva'
 
+/** Opções de origem da OS, na ordem exibida. */
 export const ORDER_ORIGIN_OPTIONS: OrderOrigin[] = [
   'Proposta aceita',
   'E-mail',
   'WhatsApp',
   'Telefone',
-  'Triagem remota',
-  'Visita técnica',
-  'Contrato',
+  'Portal',
+  'Preventiva',
 ]
 
-export const GARANTIA_DEFAULT_DEADLINE_DAYS = 90
+/**
+ * Prazo padrão (em dias) para OS de modalidade "Garantia", contado da abertura.
+ * Constante editável: pré-preenche a data na Nova OS e na importação,
+ * permitindo ajuste antes de gravar.
+ */
+export const GARANTIA_DEFAULT_DEADLINE_DAYS = 30
 
-export const PRIORITY_OPTIONS: Priority[] = ['Baixa', 'Média', 'Alta', 'Urgente']
-
-export const priorityLabel = (priority: Priority): string => priority
-
-export type ServiceModality =
-  | 'Contrato de Serviço'
-  | 'Ordem de Serviço Avulsa'
-  | 'Chamado Avulso'
-  | 'Visita Técnica'
-  | 'Emergência'
-  | 'Loja'
-  | 'Plantec'
-  | 'Outro'
-
-export const MODALITY_OPTIONS: ServiceModality[] = [
-  'Contrato de Serviço',
-  'Ordem de Serviço Avulsa',
-  'Chamado Avulso',
-  'Visita Técnica',
-  'Emergência',
-  'Loja',
-  'Plantec',
-  'Outro',
+/**
+ * Prioridades da OS com o rótulo exibido: a prioridade "Crítica" aparece
+ * na operação como "Parada de produção".
+ */
+export const PRIORITY_OPTIONS: Array<{ value: Priority; label: string }> = [
+  { value: 'Baixa', label: 'Baixa' },
+  { value: 'Média', label: 'Média' },
+  { value: 'Alta', label: 'Alta' },
+  { value: 'Crítica', label: 'Parada de produção' },
 ]
 
-// ---------------------------------------------------------------------
-// Ativos
-// ---------------------------------------------------------------------
+/** Rótulo de exibição da prioridade ("Crítica" → "Parada de produção"). */
+export function priorityLabel(priority: Priority): string {
+  return PRIORITY_OPTIONS.find((option) => option.value === priority)?.label ?? priority
+}
 
+export interface AccessMatrix {
+  financial: boolean
+  technicalDetails: boolean
+  internalNotes: boolean
+  canReassign: boolean
+  canChangePriority: boolean
+  canValidatePartner: boolean
+  widgets: string[]
+}
+
+export interface SimulatedUser {
+  id: string
+  profile: ProfileRole
+  profileName: string
+  name: string
+  initials: string
+  email: string
+  region: string
+  technicianId?: string
+  description: string
+}
+
+export type ClientSegment = 'Concreto' | 'Ração' | 'Cimento' | 'Química' | 'Mineração' | 'Agro'
+
+/** Tipos de ativo Condutiva instalados em campo. */
 export type AssetType =
   | 'Sensor de Umidade'
   | 'Controlador'
@@ -218,6 +104,7 @@ export type AssetType =
   | 'Supervisório'
   | 'Outro'
 
+/** Opções do formulário de ativo (mesma ordem exibida na tela). */
 export const ASSET_TYPE_OPTIONS: AssetType[] = [
   'Sensor de Umidade',
   'Controlador',
@@ -226,47 +113,33 @@ export const ASSET_TYPE_OPTIONS: AssetType[] = [
   'Outro',
 ]
 
-// ---------------------------------------------------------------------
-// Equipe
-// ---------------------------------------------------------------------
-
-export interface TeamCertification {
-  id: string
-  name: string
-  validUntil?: string
-}
-
-export interface TeamSkill {
-  id: string
-  assetType: AssetType
-  level: 'básico' | 'intermediário' | 'avançado'
-}
-
-export interface TeamMember {
-  id: string
-  name: string
-  role: ProfileRole
-  email: string
-  certifications: TeamCertification[]
-  skills: TeamSkill[]
-  active: boolean
-}
-
-// ---------------------------------------------------------------------
-// Clientes e plantas
-// ---------------------------------------------------------------------
+/** Segmentos atendidos pela Condutiva (opções do formulário de cliente). */
+export const SEGMENT_OPTIONS: ClientSegment[] = [
+  'Concreto',
+  'Ração',
+  'Cimento',
+  'Química',
+  'Mineração',
+  'Agro',
+]
 
 export interface Client {
   id: string
+  /** Razão social. */
   name: string
-  segment: string
-  cnpj?: string
-  erpCode?: string
-  contactName?: string
-  contactEmail?: string
-  contactPhone?: string
+  cnpj: string
+  /** Código do cliente no ERP M8. */
+  erpCode: string
+  segment: ClientSegment
+  city: string
+  state: string
+  contact: string
+  phone: string
+  status: 'Ativo' | 'Prospect' | 'Inativo'
+  createdAt: string
 }
 
+/** Planta (unidade) onde a Condutiva atende, vinculada a um cliente. */
 export interface Plant {
   id: string
   clientId: string
@@ -274,14 +147,29 @@ export interface Plant {
   address: string
   city: string
   state: string
-  contactName?: string
+  latitude?: number
+  longitude?: number
+  /** Horário de acesso permitido na unidade. */
+  accessHours: string
+  /** Exigências de segurança (NRs, integração). */
+  securityRequirements: string
+  /**
+   * E-mail do responsável pela planta — destinatário do aceite por e-mail.
+   * Opcional: quando vazio, o técnico informa o e-mail na coleta.
+   */
   contactEmail?: string
-  contactPhone?: string
 }
 
-// ---------------------------------------------------------------------
-// Histórico de OS
-// ---------------------------------------------------------------------
+export interface Technician {
+  id: string
+  name: string
+  type: 'Interno' | 'Parceiro'
+  specialty: 'Sensores de Umidade' | 'Automação Industrial' | 'Painéis Elétricos'
+  region: string
+  utilization: number
+  activeOrders: number
+  email: string
+}
 
 export interface HistoryEntry {
   id: string
@@ -290,19 +178,169 @@ export interface HistoryEntry {
   author: string
 }
 
-// ---------------------------------------------------------------------
-// Peças usadas em OS
-// ---------------------------------------------------------------------
+/** UFs brasileiras (estados atendidos e filtros da equipe). */
+export const UF_OPTIONS = [
+  'AC',
+  'AL',
+  'AP',
+  'AM',
+  'BA',
+  'CE',
+  'DF',
+  'ES',
+  'GO',
+  'MA',
+  'MT',
+  'MS',
+  'MG',
+  'PA',
+  'PB',
+  'PR',
+  'PE',
+  'PI',
+  'RJ',
+  'RN',
+  'RS',
+  'RO',
+  'RR',
+  'SC',
+  'SP',
+  'SE',
+  'TO',
+] as const
 
-export interface UsedPartItem {
-  partId: string
-  partName: string
-  quantity: number
+/** Habilidade da matriz técnica: tipo de equipamento dominado. */
+export interface TeamSkill {
+  type: AssetType
+  /** 1 = básico/auxiliar, 2 = pleno/executa, 3 = especialista/lidera. */
+  level: 1 | 2 | 3
 }
 
-// ---------------------------------------------------------------------
-// Itens adicionais da OS (fora do escopo contratado)
-// ---------------------------------------------------------------------
+/** Certificação da pessoa, com data de validade. */
+export interface TeamCertification {
+  id: string
+  /** Ex.: NR-10, NR-35, NR-12, Integração de cliente (tipo livre permitido). */
+  type: string
+  /** Validade, no formato AAAA-MM-DD. */
+  expiresAt: string
+}
+
+/**
+ * Pessoa da equipe de campo: técnico interno ou parceiro terceirizado.
+ * O vínculo com o login simulado é feito por loginProfile.
+ */
+export interface TeamMember {
+  id: string
+  name: string
+  type: 'Interno' | 'Parceiro'
+  /** Cidade base de deslocamento. */
+  baseCity: string
+  /** UFs atendidas. */
+  states: string[]
+  /** Custo da hora técnica (R$/h) — visível apenas para o gestor. */
+  costPerHour?: number
+  /** Custo por quilômetro rodado (R$/km) — visível apenas para o gestor. */
+  costPerKm?: number
+  /** Diária de viagem (R$/dia) — visível apenas para o gestor. */
+  travelDayRate?: number
+  phone: string
+  email: string
+  /** Perfil do seletor simulado correspondente a esta pessoa. */
+  loginProfile?: ProfileRole
+  skills: TeamSkill[]
+  certifications: TeamCertification[]
+  /** Soft delete: pessoa desativada sai da operação, mas fica no histórico. */
+  active: boolean
+  createdAt: string
+}
+
+/**
+ * Ativo Condutiva instalado em um cliente/planta (sensor, controlador,
+ * painel elétrico, supervisório ou outro equipamento).
+ */
+export interface Asset {
+  id: string
+  plantId: string
+  type: AssetType
+  /** Modelo e variante, ex.: "SG4200 6 fios cilíndrico". */
+  model: string
+  serialNumber: string
+  installedAt: string
+  warrantyUntil?: string
+  /** Versão de programa/firmware, ex.: "Consec 7.1". */
+  programVersion?: string
+  /** Obrigatório para sensor de umidade: onde está instalado na planta. */
+  installationPoint?: string
+  /** Obrigatório para sensor de umidade: controlador ao qual está ligado. */
+  controllerId?: string
+  notes?: string
+  createdAt: string
+}
+
+/**
+ * Modalidade do atendimento da OS — separação do atendimento em 8 tipos fixos.
+ */
+export type ServiceModality =
+  | 'Garantia'
+  | 'Serviços Extras'
+  | 'Instalação Técnica'
+  | 'Atendimento Técnico'
+  | 'Visita Comercial'
+  | 'Homologação & Desenvolvimento'
+  | 'Atendimento Remoto'
+  | 'Contrato de Serviço'
+
+/** As 8 modalidades, na ordem de exibição. */
+export const MODALITY_OPTIONS: ServiceModality[] = [
+  'Garantia',
+  'Serviços Extras',
+  'Instalação Técnica',
+  'Atendimento Técnico',
+  'Visita Comercial',
+  'Homologação & Desenvolvimento',
+  'Atendimento Remoto',
+  'Contrato de Serviço',
+]
+
+/**
+ * Modalidades avulsas: o prazo é o combinado com o cliente na proposta,
+ * sem SLA contratual.
+ */
+export const AGREED_DEADLINE_MODALITIES: ServiceModality[] = [
+  'Serviços Extras',
+  'Instalação Técnica',
+  'Atendimento Técnico',
+  'Visita Comercial',
+  'Homologação & Desenvolvimento',
+  'Atendimento Remoto',
+]
+
+/** SLA por prioridade, em horas úteis (existe apenas em contratos). */
+export interface ContractSla {
+  priority: Priority
+  /** Primeira resposta, em horas úteis. */
+  firstResponseHours: number
+  /** Solução, em horas úteis. */
+  resolutionHours: number
+}
+
+/** Contrato de serviço: nova unidade de negócios da Condutiva. */
+export interface Contract {
+  id: string
+  clientId: string
+  /** Plantas do cliente cobertas pelo contrato. */
+  plantIds: string[]
+  /** Vigência, no formato AAAA-MM-DD. */
+  startsAt: string
+  endsAt: string
+  /** Valor mensal (R$). */
+  monthlyValue: number
+  /** Visitas preventivas por ano. */
+  preventiveVisitsPerYear: number
+  /** SLA por prioridade (primeira resposta e solução, em horas úteis). */
+  sla: ContractSla[]
+  createdAt: string
+}
 
 /** Item adicional solicitado fora do escopo contratado da proposta. */
 export interface AdditionalItem {
@@ -322,10 +360,6 @@ export interface AdditionalItem {
   decidedAt?: string
 }
 
-// ---------------------------------------------------------------------
-// Quadro de entregáveis da OS
-// ---------------------------------------------------------------------
-
 /** Estado de um item do quadro de entregáveis da OS. */
 export type DeliverableItemStatus = 'Pendente' | 'Anexado' | 'Validado' | 'Devolvido'
 
@@ -342,17 +376,28 @@ export interface DeliverableItemState {
   returnedAt?: string
 }
 
-// ---------------------------------------------------------------------
-// Relatório de Serviço (RS)
-// ---------------------------------------------------------------------
-
-export interface ReportJournalEntry {
-  time: string
-  /** Tipo de registro de tempo do RS (REPORT_TIME_TYPES). */
-  type: string
-  description: string
+/** Peça usada na execução da OS, registrada antes do envio para conferência. */
+export interface UsedPartItem {
+  id: string
+  name: string
+  quantity: number
 }
 
+/* ------------------------------------------------------------------ */
+/* Relatório de serviço (RS)                                           */
+/* ------------------------------------------------------------------ */
+
+/** Tipo de tempo marcado em cada registro do diário do relatório. */
+export type ReportTimeType = 'deslocamento' | 'integração e espera do cliente' | 'execução'
+
+/** Registro de um dia do diário do relatório (com tipo de tempo marcado). */
+export interface ReportJournalEntry {
+  id: string
+  description: string
+  timeType: ReportTimeType
+}
+
+/** Dia do diário do relatório; exibido como "dd/MM/aaaa (Dia-da-semana)". */
 export interface ReportJournalDay {
   id: string
   /** Data do dia, no formato AAAA-MM-DD. */
@@ -599,7 +644,8 @@ export interface ServiceOrder {
   history: HistoryEntry[]
   /**
    * Conferência dos entregáveis obrigatórios (relatório de serviço, aceite do
-   * cliente e laudo de calibração quando a OS tem calibração).
+   * cliente e laudo de calibração por sensor quando a OS tem calibração).
+   * A conferência é pré-requisito para concluir a OS.
    */
   deliverables?: Partial<
     Record<
@@ -628,14 +674,19 @@ export interface ServiceOrder {
    * e-mail com aprovação do Líder). O último registro válido é o aceite.
    */
   acceptanceHistory?: AcceptanceRecord[]
-  /** Pendências abertas na OS (ex.: ressalva do aceite) e suas tratativas. */
+  /** Pendências abertas na OS (ex.: ressalva do aceite) e suas tratativas.
+   */
   pendencies?: OrderPendency[]
   /**
    * Relatório de Serviço (RS) da OS: gerado pela OS ou importado do Plantec.
+   * Confirmado, é anexado ao entregável "Relatório de serviço" e trava a
+   * edição; correção somente via devolução do Líder Técnico.
    */
   serviceReport?: ServiceReportModel
   /**
-   * Laudos de calibração da OS (um por sensor calibrado).
+   * Laudos de calibração da OS (um por sensor calibrado). Anexados como PDF,
+   * texto extraído client-side e confirmados pelo técnico; ficam travados —
+   * correção apenas por devolução do Líder Técnico.
    */
   calibrationReports?: CalibrationReportRecord[]
   /** Resultado da triagem remota, quando a OS passou por ela. */
@@ -650,7 +701,8 @@ export interface ServiceOrder {
 
 /**
  * Registro da conferência do Líder Técnico: documentos enviados ao contato da
- * planta, aval opcional do Gestor e o fechamento da OS.
+ * planta (registro no sistema — não há backend de e-mail neste projeto), aval
+ * opcional do Gestor e o fechamento da OS.
  */
 export interface OrderReviewRecord {
   /** Quando todos os entregáveis foram validados (fechamento automático). */
@@ -771,9 +823,9 @@ export const REPORT_ACTIVITY_TYPES: ReportActivityType[] = [
 /** Entregáveis obrigatórios em TODOS os tipos de serviço. */
 export const BASE_DELIVERABLES = ['Relatório de serviço', 'Evidência de aceite do cliente'] as const
 
-// ---------------------------------------------------------------------
-// Triagem remota
-// ---------------------------------------------------------------------
+/* ------------------------------------------------------------------ */
+/* Triagem remota                                                      */
+/* ------------------------------------------------------------------ */
 
 /** Resultado possível da triagem remota de uma OS. */
 export type TriageOutcome = 'Resolvido remotamente' | 'Precisa de visita' | 'Precisa de peça'
