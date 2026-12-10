@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-09T23:51:20.522Z",
+  "generatedAt": "2026-12-10T00:32:58.917Z",
   "collections": [
     {
       "name": "users",
@@ -1023,6 +1023,42 @@
         },
         {
           "name": "seed_ref",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "anexado_por",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "anexado_em",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "motivo_devolucao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "devolvido_por",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "devolvido_em",
           "type": "text",
           "required": false,
           "system": false
