@@ -301,6 +301,48 @@ export interface UsedPartItem {
 }
 
 // ---------------------------------------------------------------------
+// Itens adicionais da OS (fora do escopo contratado)
+// ---------------------------------------------------------------------
+
+/** Item adicional solicitado fora do escopo contratado da proposta. */
+export interface AdditionalItem {
+  id: string
+  description: string
+  /** Horas estimadas do adicional. */
+  hours?: number
+  /** Valor do adicional (oculto/zerado para perfis sem acesso financeiro). */
+  value?: number
+  status: 'Pendente de Aprovação' | 'Aprovado' | 'Recusado'
+  /** Quem solicitou (técnico/líder). */
+  requestedBy: string
+  requestedAt: string
+  /** Motivo da recusa ou observação da decisão. */
+  decisionNote?: string
+  decidedBy?: string
+  decidedAt?: string
+}
+
+// ---------------------------------------------------------------------
+// Quadro de entregáveis da OS
+// ---------------------------------------------------------------------
+
+/** Estado de um item do quadro de entregáveis da OS. */
+export type DeliverableItemStatus = 'Pendente' | 'Anexado' | 'Validado' | 'Devolvido'
+
+/** Item do quadro de entregáveis, persistido na própria OS. */
+export interface DeliverableItemState {
+  status: DeliverableItemStatus
+  attachedBy?: string
+  attachedAt?: string
+  validatedBy?: string
+  validatedAt?: string
+  /** Justificativa da devolução (o técnico vê em vermelho o motivo). */
+  returnReason?: string
+  returnedBy?: string
+  returnedAt?: string
+}
+
+// ---------------------------------------------------------------------
 // Relatório de Serviço (RS)
 // ---------------------------------------------------------------------
 
