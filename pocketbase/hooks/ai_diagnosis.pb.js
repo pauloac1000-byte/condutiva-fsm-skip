@@ -76,32 +76,26 @@ routerAdd('POST', AI_ROUTES.causas, (e) => {
     return e.json(404, { error: 'Ordem de serviço não encontrada.' })
   }
 
-  function textoAtivo(id) {
-    if (!id) return ''
-    try {
-      const ativo = $app.findRecordById('ativos', id)
-      return (
-        'Ativo: ' +
-        (ativo.getString('tipo') || '') +
-        ' ' +
-        (ativo.getString('modelo') || '') +
-        ' (nº série ' +
-        (ativo.getString('numero_serie') || '—') +
-        ')'
-      )
-    } catch (_) {
-      return ''
-    }
-  }
-
   const linhasOrdem = [
     'OS: ' + (ordem.getString('numero') || orderId),
     'Tipo: ' + (ordem.getString('tipo') || '—'),
     'Sintoma relatado: ' + sintoma,
   ]
   const ativoId = ordem.getString('ativo') || ''
-  const linhaAtivo = textoAtivo(ativoId)
-  if (linhaAtivo) linhasOrdem.push(linhaAtivo)
+  if (ativoId) {
+    try {
+      const ativo = $app.findRecordById('ativos', ativoId)
+      linhasOrdem.push(
+        'Ativo: ' +
+          (ativo.getString('tipo') || '') +
+          ' ' +
+          (ativo.getString('modelo') || '') +
+          ' (nº série ' +
+          (ativo.getString('numero_serie') || '—') +
+          ')',
+      )
+    } catch (_) {}
+  }
 
   // Histórico do ativo (ordens anteriores, sem valores).
   const linhasHistorico = []

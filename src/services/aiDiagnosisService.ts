@@ -4,7 +4,7 @@
  * erro HTTP) vira o erro "IA indisponível" mostrado na tela — e nada
  * grava aqui: o que a IA devolve é só sugestão para o técnico revisar.
  */
-import { pb } from '@/lib/pocketbase/client'
+import pb from '@/lib/pocketbase/client'
 
 /** Uma causa provável sugerida pela IA. */
 export interface LikelyCause {

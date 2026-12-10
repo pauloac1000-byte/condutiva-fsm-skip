@@ -54,6 +54,7 @@ import { serviceCatalogService } from '@/services/serviceCatalogService'
 import { currentAccessContext } from '@/services/accessControl'
 import { triageService } from '@/services/triageService'
 import { TriagePanel } from '@/pages/OrderTriagePanel'
+import { AiDiagnosisSection } from '@/pages/OrderAiDiagnosisSection'
 import type { TriageContextData, TriageResultRecord } from '@/services/triageService'
 import type { TriageOutcome } from '@/data/exampleData'
 import {
@@ -1005,6 +1006,10 @@ export function OrderDetailDialog({
                 onRecord={(outcome) => void handleRecordTriage(outcome)}
               />
             )}
+
+            {/* Diagnóstico assistido por IA (Groq): sugestões só com
+               confirmação explícita do técnico antes de gravar. */}
+            <AiDiagnosisSection order={order} onOrderChanged={() => void reload()} />
 
             <section aria-labelledby="order-history-heading">
               <h3

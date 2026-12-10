@@ -722,6 +722,33 @@ export const orderService = {
   },
 
   /**
+   * Grava o texto de "causa raiz e solução" (gerado pela IA e revisado pelo
+   * técnico) no histórico da OS — UMA gravação, via mutateStored, com o texto
+   * confirmado; a IA nunca grava sozinha. Sem valores/custos.
+   */
+  async saveRootCauseNotes(
+    id: string,
+    input: { rootCauseText: string; symptom?: string },
+  ): Promise<ServiceOrder> {
+    const context = currentAccessContext()
+    const stored = await findVisibleStored(id, context)
+    requireOrderMutation(context, stored, 'salvar causa raiz em')
+    const text = input.rootCauseText.trim()
+    if (!text) {
+      throw new ValidationError('O texto de causa raiz e solução está vazio.')
+    }
+    const sintoma = input.symptom?.trim()
+    return mutateStored(id, context, (draft) => {
+      appendHistory(
+        draft,
+        `registrou causa raiz e solução (IA assistida): ${text}` +
+          (sintoma ? ` — sintoma relatado: ${sintoma}` : ''),
+        context.userName,
+      )
+    })
+  },
+
+  /**
    * Campos da proposta que originou a OS, já filtrados por perfil NA CAMADA DE
    * SERVIÇO: gestor, comercial e líder veem a seção completa (nº da proposta,
    * nº da OS no M8, vendedor, escopo, horas previstas, deslocamento e valor);
