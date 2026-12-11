@@ -221,7 +221,18 @@ routerAdd('POST', AI_ROUTES.causas, (e) => {
 
   let causas = []
   try {
-    const payload = JSON.parse(resposta.body)
+    const payload = (() => {
+      if (resposta.json) return resposta.json
+      let raw = resposta.raw || ''
+      if (!raw && resposta.body) {
+        try {
+          raw = toString(resposta.body)
+        } catch (_) {
+          raw = String.fromCharCode.apply(null, resposta.body)
+        }
+      }
+      return JSON.parse(raw)
+    })()
     const conteudo = payload.choices && payload.choices[0] ? payload.choices[0].message.content : ''
     let textoJson = String(conteudo || '')
     // Modelos às vezes cercam o JSON em ```json ... ``` — remove os cercas.
@@ -347,7 +358,18 @@ routerAdd('POST', AI_ROUTES.causaRaiz, (e) => {
 
   let texto = ''
   try {
-    const payload = JSON.parse(resposta.body)
+    const payload = (() => {
+      if (resposta.json) return resposta.json
+      let raw = resposta.raw || ''
+      if (!raw && resposta.body) {
+        try {
+          raw = toString(resposta.body)
+        } catch (_) {
+          raw = String.fromCharCode.apply(null, resposta.body)
+        }
+      }
+      return JSON.parse(raw)
+    })()
     texto = String(
       payload.choices && payload.choices[0] ? payload.choices[0].message.content : '',
     ).trim()
