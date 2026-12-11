@@ -259,8 +259,7 @@ export function InventoryPage() {
                     <TableCell>
                       <div className="flex flex-wrap gap-1">
                         {locations.map((loc) => {
-                          const qty = part.stock[loc.id]
-                          if (qty === undefined) return null
+                          const qty = part.stock?.[loc.id] ?? 0
                           return (
                             <Badge
                               key={loc.id}

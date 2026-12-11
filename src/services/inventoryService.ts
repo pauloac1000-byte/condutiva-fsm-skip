@@ -212,7 +212,8 @@ function restrictView(part: PartView, context: AccessContext): PartView {
 /* ------------------------------------------------------------------ */
 
 function stockOf(partId: string): PartStock {
-  return (inventoryStore.stock[partId] ??= {})
+  if (!inventoryStore.stock[partId]) inventoryStore.stock[partId] = {}
+  return inventoryStore.stock[partId]
 }
 
 function addStock(partId: string, locationId: string, delta: number): void {
