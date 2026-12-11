@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Eye, EyeOff, KeyRound, Loader2, LogIn, Mail, TriangleAlert } from 'lucide-react'
+import { Eye, EyeOff, Loader2, LogIn, Mail, TriangleAlert } from 'lucide-react'
 
 import logo from '@/assets/logo-condutiva-fsm-d909b.png'
 import pb from '@/lib/pocketbase/client'
@@ -8,7 +8,6 @@ import { useProfile } from '@/contexts/ProfileContext'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { cn } from '@/lib/utils'
 
 /**
  * Tela de login do Condutiva FSM (Skip Cloud, e-mail + senha).
@@ -126,8 +125,7 @@ export function Login() {
                     <p className="mt-1 text-sm text-[#6B6B6B]">
                       O servidor do Condutiva FSM ainda não tem envio de e-mail (SMTP) configurado,
                       então as instruções de redefinição <strong>não chegam por e-mail</strong>.
-                      Solicite a redefinição ao administrador do sistema (Gestor) ou use uma das
-                      contas de demonstração abaixo.
+                      Solicite a redefinição ao administrador do sistema (Gestor).
                     </p>
                   </div>
                 </>
@@ -216,41 +214,7 @@ export function Login() {
             </div>
           )}
         </form>
-
-        <div className="mt-6 rounded-2xl border border-[#DFE3D4] bg-white/70 p-4 text-xs text-[#6B6B6B]">
-          <p className="flex items-center gap-2 font-semibold text-[#111311]">
-            <KeyRound className="size-3.5" aria-hidden="true" />
-            Contas de demonstração
-          </p>
-          <ul className="mt-2 space-y-1">
-            {DEMO_ACCOUNTS.map((account) => (
-              <li key={account.email} className="flex items-center justify-between gap-2">
-                <span className="font-medium text-[#111311]">{account.role}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail(account.email)
-                    setPassword(account.password)
-                  }}
-                  className={cn('truncate hover:underline focus-visible:outline-none')}
-                  aria-label={`Preencher credenciais de ${account.role}`}
-                >
-                  {account.email}
-                </button>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-2">Senha padrão das contas de demonstração: Condutiva@2026</p>
-        </div>
       </div>
     </div>
   )
 }
-
-const DEMO_ACCOUNTS = [
-  { email: 'gestor@condutiva.com.br', password: 'Condutiva@2026', role: 'Gestor' },
-  { email: 'lider@condutiva.com.br', password: 'Condutiva@2026', role: 'Líder Técnico' },
-  { email: 'comercial@condutiva.com.br', password: 'Condutiva@2026', role: 'Comercial' },
-  { email: 'carlos@condutiva.com.br', password: 'Condutiva@2026', role: 'Técnico' },
-  { email: 'bruno@eletropar.com.br', password: 'Condutiva@2026', role: 'Parceiro Externo' },
-]
