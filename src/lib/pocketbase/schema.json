@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-11T18:34:21.035Z",
+  "generatedAt": "2026-12-11T18:47:33.355Z",
   "collections": [
     {
       "name": "users",
@@ -29,19 +29,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         },
         {
           "name": "profile",
@@ -72,19 +67,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         },
         {
           "name": "user",
@@ -98,13 +88,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "gestor",
-            "lider",
-            "comercial",
-            "tecnico",
-            "parceiro"
-          ]
+          "selectValues": ["gestor", "lider", "comercial", "tecnico", "parceiro"]
         },
         {
           "name": "personId",
@@ -120,9 +104,7 @@
           "collectionRef": "pessoas"
         }
       ],
-      "indexes": [
-        "CREATE UNIQUE INDEX idx_user_profiles_user ON user_profiles (user)"
-      ]
+      "indexes": ["CREATE UNIQUE INDEX idx_user_profiles_user ON user_profiles (user)"]
     },
     {
       "name": "sync_log",
@@ -176,19 +158,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -242,19 +219,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -268,8 +240,8 @@
       "apiRules": {
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
+        "create": "@request.auth.id != \"\" && (@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\" || @request.auth.profile.role = \"comercial\")",
+        "update": "@request.auth.id != \"\" && (@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\" || @request.auth.profile.role = \"comercial\")",
         "delete": null
       },
       "fields": [
@@ -338,24 +310,17 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
-      "indexes": [
-        "CREATE UNIQUE INDEX idx_clientes_cnpj ON clientes (cnpj) WHERE cnpj != ''"
-      ]
+      "indexes": ["CREATE UNIQUE INDEX idx_clientes_cnpj ON clientes (cnpj) WHERE cnpj != ''"]
     },
     {
       "name": "plantas",
@@ -363,8 +328,8 @@
       "apiRules": {
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
+        "create": "@request.auth.id != \"\" && (@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\" || @request.auth.profile.role = \"comercial\")",
+        "update": "@request.auth.id != \"\" && (@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\" || @request.auth.profile.role = \"comercial\")",
         "delete": null
       },
       "fields": [
@@ -440,19 +405,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": []
@@ -463,8 +423,8 @@
       "apiRules": {
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
+        "create": "@request.auth.id != \"\" && (@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\" || @request.auth.profile.role = \"comercial\")",
+        "update": "@request.auth.id != \"\" && (@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\" || @request.auth.profile.role = \"comercial\")",
         "delete": null
       },
       "fields": [
@@ -541,19 +501,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -566,8 +521,8 @@
       "apiRules": {
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
+        "create": "@request.auth.id != \"\" && (@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\")",
+        "update": "@request.auth.id != \"\" && (@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\")",
         "delete": null
       },
       "fields": [
@@ -672,24 +627,17 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
-      "indexes": [
-        "CREATE UNIQUE INDEX idx_pessoas_email ON pessoas (email) WHERE email != ''"
-      ]
+      "indexes": ["CREATE UNIQUE INDEX idx_pessoas_email ON pessoas (email) WHERE email != ''"]
     },
     {
       "name": "tipos_servico",
@@ -697,8 +645,8 @@
       "apiRules": {
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
+        "create": "@request.auth.id != \"\" && (@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\" || @request.auth.profile.role = \"comercial\")",
+        "update": "@request.auth.id != \"\" && (@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\" || @request.auth.profile.role = \"comercial\")",
         "delete": null
       },
       "fields": [
@@ -773,19 +721,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": []
@@ -796,8 +739,8 @@
       "apiRules": {
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
+        "create": "@request.auth.id != \"\" && (@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\" || @request.auth.profile.role = \"comercial\")",
+        "update": "@request.auth.id != \"\" && (@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\" || @request.auth.profile.role = \"comercial\")",
         "delete": null
       },
       "fields": [
@@ -856,19 +799,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": []
@@ -1135,24 +1073,17 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
-      "indexes": [
-        "CREATE UNIQUE INDEX idx_ordens_numero ON ordens_servico (numero)"
-      ]
+      "indexes": ["CREATE UNIQUE INDEX idx_ordens_numero ON ordens_servico (numero)"]
     },
     {
       "name": "ordem_entregaveis",
@@ -1160,8 +1091,8 @@
       "apiRules": {
         "list": "@request.auth.id != '' && ((@request.auth.profile.role != 'tecnico' && @request.auth.profile.role != 'parceiro') || ((@request.auth.profile.role = 'tecnico' || @request.auth.profile.role = 'parceiro') && @request.auth.profile.pessoa.id != '' && @request.auth.profile.pessoa.id = ordem.tecnico.id))",
         "view": "@request.auth.id != '' && ((@request.auth.profile.role != 'tecnico' && @request.auth.profile.role != 'parceiro') || ((@request.auth.profile.role = 'tecnico' || @request.auth.profile.role = 'parceiro') && @request.auth.profile.pessoa.id != '' && @request.auth.profile.pessoa.id = ordem.tecnico.id))",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
+        "create": "@request.auth.id != \"\" && ((@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\" || @request.auth.profile.role = \"comercial\") || ((@request.auth.profile.role = \"tecnico\" || @request.auth.profile.role = \"parceiro\") && @request.auth.profile.pessoa.id != \"\" && @request.auth.profile.pessoa.id = ordem.tecnico.id))",
+        "update": "@request.auth.id != \"\" && ((@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\" || @request.auth.profile.role = \"comercial\") || ((@request.auth.profile.role = \"tecnico\" || @request.auth.profile.role = \"parceiro\") && @request.auth.profile.pessoa.id != \"\" && @request.auth.profile.pessoa.id = ordem.tecnico.id))",
         "delete": null
       },
       "fields": [
@@ -1249,19 +1180,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": []
@@ -1272,8 +1198,8 @@
       "apiRules": {
         "list": "@request.auth.id != '' && ((@request.auth.profile.role != 'tecnico' && @request.auth.profile.role != 'parceiro') || ((@request.auth.profile.role = 'tecnico' || @request.auth.profile.role = 'parceiro') && @request.auth.profile.pessoa.id != '' && @request.auth.profile.pessoa.id = ordem.tecnico.id))",
         "view": "@request.auth.id != '' && ((@request.auth.profile.role != 'tecnico' && @request.auth.profile.role != 'parceiro') || ((@request.auth.profile.role = 'tecnico' || @request.auth.profile.role = 'parceiro') && @request.auth.profile.pessoa.id != '' && @request.auth.profile.pessoa.id = ordem.tecnico.id))",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
+        "create": "@request.auth.id != \"\" && ((@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\" || @request.auth.profile.role = \"comercial\") || ((@request.auth.profile.role = \"tecnico\" || @request.auth.profile.role = \"parceiro\") && @request.auth.profile.pessoa.id != \"\" && @request.auth.profile.pessoa.id = ordem.tecnico.id))",
+        "update": "@request.auth.id != \"\" && ((@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\" || @request.auth.profile.role = \"comercial\") || ((@request.auth.profile.role = \"tecnico\" || @request.auth.profile.role = \"parceiro\") && @request.auth.profile.pessoa.id != \"\" && @request.auth.profile.pessoa.id = ordem.tecnico.id))",
         "delete": null
       },
       "fields": [
@@ -1367,19 +1293,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": []
@@ -1390,8 +1311,8 @@
       "apiRules": {
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
+        "create": "@request.auth.id != \"\" && (@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\")",
+        "update": "@request.auth.id != \"\" && (@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\")",
         "delete": null
       },
       "fields": [
@@ -1436,24 +1357,17 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
-      "indexes": [
-        "CREATE UNIQUE INDEX idx_pecas_codigo ON pecas (codigo)"
-      ]
+      "indexes": ["CREATE UNIQUE INDEX idx_pecas_codigo ON pecas (codigo)"]
     },
     {
       "name": "estoque_saldos",
@@ -1461,8 +1375,8 @@
       "apiRules": {
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
+        "create": "@request.auth.id != \"\" && (@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\")",
+        "update": "@request.auth.id != \"\" && (@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\")",
         "delete": null
       },
       "fields": [
@@ -1496,19 +1410,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": []
@@ -1519,8 +1428,8 @@
       "apiRules": {
         "list": "@request.auth.id != '' && ((@request.auth.profile.role != 'tecnico' && @request.auth.profile.role != 'parceiro') || ((@request.auth.profile.role = 'tecnico' || @request.auth.profile.role = 'parceiro') && @request.auth.profile.pessoa.id != '' && @request.auth.profile.pessoa.id = ordem.tecnico.id))",
         "view": "@request.auth.id != '' && ((@request.auth.profile.role != 'tecnico' && @request.auth.profile.role != 'parceiro') || ((@request.auth.profile.role = 'tecnico' || @request.auth.profile.role = 'parceiro') && @request.auth.profile.pessoa.id != '' && @request.auth.profile.pessoa.id = ordem.tecnico.id))",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
+        "create": "@request.auth.id != \"\" && ((@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\" || @request.auth.profile.role = \"comercial\") || ((@request.auth.profile.role = \"tecnico\" || @request.auth.profile.role = \"parceiro\") && @request.auth.profile.pessoa.id != \"\" && @request.auth.profile.pessoa.id = ordem.tecnico.id))",
+        "update": "@request.auth.id != \"\" && ((@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\" || @request.auth.profile.role = \"comercial\") || ((@request.auth.profile.role = \"tecnico\" || @request.auth.profile.role = \"parceiro\") && @request.auth.profile.pessoa.id != \"\" && @request.auth.profile.pessoa.id = ordem.tecnico.id))",
         "delete": null
       },
       "fields": [
@@ -1591,19 +1500,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": []
@@ -1614,8 +1518,8 @@
       "apiRules": {
         "list": "@request.auth.id != '' && ((@request.auth.profile.role != 'tecnico' && @request.auth.profile.role != 'parceiro') || ((@request.auth.profile.role = 'tecnico' || @request.auth.profile.role = 'parceiro') && @request.auth.profile.pessoa.id != '' && @request.auth.profile.pessoa.id = ordem.tecnico.id))",
         "view": "@request.auth.id != '' && ((@request.auth.profile.role != 'tecnico' && @request.auth.profile.role != 'parceiro') || ((@request.auth.profile.role = 'tecnico' || @request.auth.profile.role = 'parceiro') && @request.auth.profile.pessoa.id != '' && @request.auth.profile.pessoa.id = ordem.tecnico.id))",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
+        "create": "@request.auth.id != \"\" && ((@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\" || @request.auth.profile.role = \"comercial\") || ((@request.auth.profile.role = \"tecnico\" || @request.auth.profile.role = \"parceiro\") && @request.auth.profile.pessoa.id != \"\" && @request.auth.profile.pessoa.id = ordem.tecnico.id))",
+        "update": "@request.auth.id != \"\" && ((@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\" || @request.auth.profile.role = \"comercial\") || ((@request.auth.profile.role = \"tecnico\" || @request.auth.profile.role = \"parceiro\") && @request.auth.profile.pessoa.id != \"\" && @request.auth.profile.pessoa.id = ordem.tecnico.id))",
         "delete": null
       },
       "fields": [
@@ -1692,19 +1596,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": []
