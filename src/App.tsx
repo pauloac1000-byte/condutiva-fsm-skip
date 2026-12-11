@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 
 import Layout from '@/components/Layout'
 import { PinSetupGate } from '@/components/PinSetupGate'
+import { RouteErrorBoundary } from '@/components/RouteErrorBoundary'
 import { Toaster } from '@/components/ui/toaster'
 import { ProfileProvider, useProfile } from '@/contexts/ProfileContext'
 import { Login } from '@/pages/Login'
@@ -40,24 +41,112 @@ function AuthenticatedApp() {
         <Routes>
           <Route
             path="/"
-            element={<Index dataVersion={dataVersion} onDataChanged={onDataChanged} />}
+            element={
+              <RouteErrorBoundary>
+                <Index dataVersion={dataVersion} onDataChanged={onDataChanged} />
+              </RouteErrorBoundary>
+            }
           />
-          <Route path="/ordens" element={<OrdersPage />} />
-          <Route path="/ordens/nova" element={<NewOrder />} />
-          <Route path="/clientes" element={<ClientsPage />} />
-          <Route path="/clientes/novo" element={<ClientsPage />} />
-          <Route path="/contratos" element={<ContractsPage dataVersion={dataVersion} />} />
-          <Route path="/ativos" element={<AssetsPage />} />
-          <Route path="/ativos/:id" element={<AssetDetailPage />} />
-          <Route path="/estoque" element={<InventoryPage />} />
-          <Route path="/agenda" element={<AgendaPage />} />
-          <Route path="/catalogo-servicos" element={<ServiceCatalogPage />} />
-          <Route path="/rede-parceiros" element={<PartnerNetworkPage />} />
+          <Route
+            path="/ordens"
+            element={
+              <RouteErrorBoundary>
+                <OrdersPage />
+              </RouteErrorBoundary>
+            }
+          />
+          <Route
+            path="/ordens/nova"
+            element={
+              <RouteErrorBoundary>
+                <NewOrder />
+              </RouteErrorBoundary>
+            }
+          />
+          <Route
+            path="/clientes"
+            element={
+              <RouteErrorBoundary>
+                <ClientsPage />
+              </RouteErrorBoundary>
+            }
+          />
+          <Route
+            path="/clientes/novo"
+            element={
+              <RouteErrorBoundary>
+                <ClientsPage />
+              </RouteErrorBoundary>
+            }
+          />
+          <Route
+            path="/contratos"
+            element={
+              <RouteErrorBoundary>
+                <ContractsPage dataVersion={dataVersion} />
+              </RouteErrorBoundary>
+            }
+          />
+          <Route
+            path="/ativos"
+            element={
+              <RouteErrorBoundary>
+                <AssetsPage />
+              </RouteErrorBoundary>
+            }
+          />
+          <Route
+            path="/ativos/:id"
+            element={
+              <RouteErrorBoundary>
+                <AssetDetailPage />
+              </RouteErrorBoundary>
+            }
+          />
+          <Route
+            path="/estoque"
+            element={
+              <RouteErrorBoundary>
+                <InventoryPage />
+              </RouteErrorBoundary>
+            }
+          />
+          <Route
+            path="/agenda"
+            element={
+              <RouteErrorBoundary>
+                <AgendaPage />
+              </RouteErrorBoundary>
+            }
+          />
+          <Route
+            path="/catalogo-servicos"
+            element={
+              <RouteErrorBoundary>
+                <ServiceCatalogPage />
+              </RouteErrorBoundary>
+            }
+          />
+          <Route
+            path="/rede-parceiros"
+            element={
+              <RouteErrorBoundary>
+                <PartnerNetworkPage />
+              </RouteErrorBoundary>
+            }
+          />
           {/* Dentro do app autenticado não existe tela de login: depois de criar
               o PIN (ou abrir em /login já logado), /login volta ao Painel —
               antes caía na página 404. */}
           <Route path="/login" element={<Navigate to="/" replace />} />
-          <Route path="*" element={<NotFound />} />
+          <Route
+            path="*"
+            element={
+              <RouteErrorBoundary>
+                <NotFound />
+              </RouteErrorBoundary>
+            }
+          />
         </Routes>
       </Layout>
     </BrowserRouter>
