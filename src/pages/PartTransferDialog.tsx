@@ -49,14 +49,14 @@ export function PartTransferDialog({
     setError('')
     setFieldError('')
     setQuantity('1')
-    const locationsWithStock = locations.filter((loc) => (part.stock[loc.id] ?? 0) > 0)
+    const locationsWithStock = locations.filter((loc) => (part?.stock?.[loc.id] ?? 0) > 0)
     const first = locationsWithStock[0] ?? locations[0]
     const second = locationsWithStock[1] ?? locations.find((loc) => loc.id !== first?.id)
     setFromId(first?.id ?? '')
     setToId(second?.id ?? '')
   }, [open, part, locations])
 
-  const available = useMemo(() => part.stock[fromId] ?? 0, [part, fromId])
+  const available = useMemo(() => part?.stock?.[fromId] ?? 0, [part, fromId])
   const fromLabel = locations.find((loc) => loc.id === fromId)?.label ?? ''
   const toLabel = locations.find((loc) => loc.id === toId)?.label ?? ''
 
@@ -122,7 +122,7 @@ export function PartTransferDialog({
               <SelectContent>
                 {locations.map((loc) => (
                   <SelectItem key={loc.id} value={loc.id}>
-                    {loc.label} (saldo {part.stock[loc.id] ?? 0})
+                    {loc.label} (saldo {part?.stock?.[loc.id] ?? 0})
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -140,7 +140,7 @@ export function PartTransferDialog({
                   .filter((loc) => loc.id !== fromId)
                   .map((loc) => (
                     <SelectItem key={loc.id} value={loc.id}>
-                      {loc.label} (saldo {part.stock[loc.id] ?? 0})
+                      {loc.label} (saldo {part?.stock?.[loc.id] ?? 0})
                     </SelectItem>
                   ))}
               </SelectContent>

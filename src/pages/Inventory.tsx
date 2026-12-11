@@ -336,21 +336,23 @@ export function InventoryPage() {
         }}
       />
 
-      <PartTransferDialog
-        open={Boolean(transferPart)}
-        onOpenChange={(open) => {
-          if (!open) setTransferPart(undefined)
-        }}
-        part={transferPart!}
-        locations={locations}
-        onTransferred={() => {
-          void reload()
-          toast({
-            title: 'Transferência registrada',
-            description: 'Os saldos dos locais foram atualizados.',
-          })
-        }}
-      />
+      {transferPart && (
+        <PartTransferDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setTransferPart(undefined)
+          }}
+          part={transferPart}
+          locations={locations}
+          onTransferred={() => {
+            void reload()
+            toast({
+              title: 'Transferência registrada',
+              description: 'Os saldos dos locais foram atualizados.',
+            })
+          }}
+        />
+      )}
 
       <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
