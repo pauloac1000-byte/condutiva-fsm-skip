@@ -31,6 +31,7 @@ import { notifyNewProposalOrder } from '@/services/alertService'
 import { cloneValue, todayKey } from '@/services/serviceUtils'
 import { RemoteDataError } from '@/services/remoteStore'
 import { ordersRemote, type StoredOrder } from '@/services/orderRemote'
+import { hydrateOrderClientData } from '@/services/orderClientHydrator'
 
 import { contractService, type Contract } from '@/services/contractService'
 import { openAcceptanceBlocks } from '@/services/acceptanceRules'
@@ -159,6 +160,9 @@ async function loadStoredOrders(): Promise<StoredOrder[]> {
       'Não foi possível carregar as ordens de serviço. Verifique sua conexão e tente novamente.',
     )
   }
+  // Nomes de cliente/planta vêm dos vínculos reais do banco (relações
+  // cliente/planta), não só do json `extras` — que fica vazio nas OS semeadas.
+  await hydrateOrderClientData()
   return ordersRemote.peek()
 }
 

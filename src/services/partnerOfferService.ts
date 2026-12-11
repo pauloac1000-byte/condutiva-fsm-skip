@@ -4,6 +4,7 @@ import { canViewOrder, currentAccessContext, PermissionDeniedError } from '@/ser
 import { ValidationError } from '@/services/clientService'
 import { deliverablesComplete, findStoredOrder } from '@/services/orderService'
 import { ordersRemote, type StoredOrder } from '@/services/orderRemote'
+import { hydrateOrderClientData } from '@/services/orderClientHydrator'
 import { partnerNetworkService } from '@/services/partnerNetworkService'
 import pb from '@/lib/pocketbase/client'
 import { RemoteCollection } from '@/services/remoteStore'
@@ -249,6 +250,9 @@ let hydrateStarted = false
 async function hydrateAll(): Promise<void> {
   hydrateStarted = true
   await Promise.all([ofertasRemote.ensureHydrated(), ordersRemote.ensureHydrated()])
+  // Nomes de cliente/planta das OS também vêm dos vínculos reais do banco
+  // (telas do parceiro mostram o cliente certo quando o vínculo existe).
+  await hydrateOrderClientData()
 }
 
 /** Dispara a hidratação sem esperar (uso nas leituras síncronas). */

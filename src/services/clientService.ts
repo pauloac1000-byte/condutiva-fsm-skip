@@ -217,6 +217,11 @@ export const clientService = {
     return plantsRemote.filter((plant) => plant.clientId === clientId)
   },
 
+  /** Planta pelo id do registro (vínculo `planta` da OS). */
+  plantById(id: string): Plant | undefined {
+    return plantsRemote.find((plant) => plant.id === id)
+  },
+
   allPlants(): Plant[] {
     return plantsRemote.peek()
   },

@@ -1,4 +1,5 @@
 import { exampleData, type ServiceOrder } from '@/data/exampleData'
+import { hydrateOrderClientData } from '@/services/orderClientHydrator'
 import {
   PermissionDeniedError,
   canViewOrder,
@@ -186,6 +187,10 @@ export const agendaService = {
   async board(): Promise<{ orders: BoardOrder[]; technicians: BoardTechnician[] }> {
     await simulateLatency()
     restorePersisted()
+    // Nomes de cliente/planta resolvidos pelos vínculos reais do banco
+    // (idem lista de OS e detalhe) — o board não mostra "Cliente não informado"
+    // quando o vínculo existe.
+    await hydrateOrderClientData()
     const context = currentAccessContext()
     const technicians: BoardTechnician[] = exampleData.team
       .filter((member) => member.active)
