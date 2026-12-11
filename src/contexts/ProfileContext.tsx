@@ -78,13 +78,14 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     try {
       const restored = await restoreSession()
       setContext(restored)
-      // Sessão validada pelo servidor (ou offline sem PIN) abre direto; quando a
-      // sessão só pôde ser aberta com dados do aparelho E já existe PIN criado,
-      // exigimos o PIN — destravar restaura exatamente esta sessão.
-      setPinGate(sessionResolution() === 'offline' && pinExists())
-    } catch (error) {
-      if (hasStoredSession() && pinExists() && isNetworkFailure(error)) {
-        // Sem papel guardado no aparelho + PIN existente: destravar com PIN.
+      // Portão de PIN só com o aparelho REALMENTE sem internet: quando a sessão
+      // só pôde ser aberta com dados guardados por falta de sinal E já existe
+      // PIN criado, exigimos o PIN. Com internet, falha de renovação não abre
+      // o portão — a sessão guardada é mantida e o carregamento segue normal.
+      setPinGate(isDeviceOffline() && sessionResolution() === 'offline' && pinExists())
+    } catch {
+      if (isDeviceOffline() && hasStoredSession() && pinExists()) {
+        // Sem sinal, sem papel guardado utilizável + PIN existente: destravar com PIN.
         setContext(null)
         setPinGate(true)
       } else {

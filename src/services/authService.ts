@@ -103,7 +103,7 @@ export function sessionUserFor(auth: AuthProfile, role: ProfileRole): SimulatedU
 /** Papel guardado no aparelho para abrir o app sem sinal (vinculado ao usuário logado). */
 export const OFFLINE_PROFILE_STORAGE_KEY = 'condutiva-fsm-auth-profile'
 /** Tempo máximo esperando o servidor antes de tratar a falha como "sem sinal". */
-export const NETWORK_TIMEOUT_MS = 8000
+export const NETWORK_TIMEOUT_MS = 15000
 
 interface PersistedAuth extends AuthProfile {
   userId: string
@@ -236,29 +236,67 @@ export const authService = {
   },
 
   /**
-   * Renova o token e recarrega o papel quando há sinal. Sem sinal (rede, timeout,
-   * erro do servidor que não é 401) usa o papel guardado no aparelho. Só lança
-   * SessionRejectedError quando o servidor responde 401.
+   * Renova o token e recarrega o papel. A sessão só é classificada como
+   * "offline" (portão de PIN) quando o aparelho REALMENTE está sem internet
+   * (isDeviceOffline) ou uma falha de rede real persiste após 1 repetição.
+   * Com internet, falha de renovação NÃO abre o portão de PIN: mantém a sessão
+   * guardada e segue o carregamento normal. Só lança SessionRejectedError
+   * quando o servidor responde 401.
    */
   async resolveStoredSession(): Promise<{ auth: AuthProfile; offline: boolean }> {
-    if (!isDeviceOffline()) {
-      try {
-        await withTimeout(pb.collection('users').authRefresh(), NETWORK_TIMEOUT_MS)
-        const auth = await withTimeout(loadAuthProfile(), NETWORK_TIMEOUT_MS)
-        persistAuthProfile(auth)
-        return { auth, offline: false }
-      } catch (error) {
-        if (isSessionRejected(error)) {
-          clearPersistedAuthProfile()
-          pb.authStore.clear()
-          throw new SessionRejectedError()
-        }
-        // Qualquer outra falha (rede, timeout, erro do servidor) não derruba a sessão.
+    // Aparelho sem sinal de verdade: abre com o papel guardado (fluxo offline por PIN).
+    if (isDeviceOffline()) {
+      const persisted = readPersistedAuthProfile()
+      if (persisted) return { auth: persisted, offline: true }
+      throw Object.assign(new Error('Sem conexão.'), { status: 0 })
+    }
+
+    // Com internet: valida a sessão; 401 derruba, o resto não.
+    const tryRefresh = async (): Promise<{ auth: AuthProfile; offline: boolean }> => {
+      await withTimeout(pb.collection('users').authRefresh(), NETWORK_TIMEOUT_MS)
+      const auth = await withTimeout(loadAuthProfile(), NETWORK_TIMEOUT_MS)
+      persistAuthProfile(auth)
+      return { auth, offline: false }
+    }
+    // Erro do servidor (não-rede, ex. 5xx) com internet: mantém a sessão
+    // guardada e segue o carregamento normal — nunca portão de PIN.
+    const onlineFallback = (error: unknown): { auth: AuthProfile; offline: boolean } => {
+      if (isSessionRejected(error)) {
+        clearPersistedAuthProfile()
+        pb.authStore.clear()
+        throw new SessionRejectedError()
+      }
+      const persisted = readPersistedAuthProfile()
+      if (persisted) return { auth: persisted, offline: false }
+      throw error
+    }
+
+    try {
+      return await tryRefresh()
+    } catch (error) {
+      if (!isNetworkFailure(error)) return onlineFallback(error)
+      if (isSessionRejected(error)) {
+        clearPersistedAuthProfile()
+        pb.authStore.clear()
+        throw new SessionRejectedError()
       }
     }
-    const persisted = readPersistedAuthProfile()
-    if (persisted) return { auth: persisted, offline: true }
-    throw Object.assign(new Error('Sem conexão.'), { status: 0 })
+
+    // Falha de rede na 1ª tentativa: repete uma vez antes de classificar como offline.
+    try {
+      return await tryRefresh()
+    } catch (error) {
+      if (!isNetworkFailure(error)) return onlineFallback(error)
+      if (isSessionRejected(error)) {
+        clearPersistedAuthProfile()
+        pb.authStore.clear()
+        throw new SessionRejectedError()
+      }
+      // Falha de rede real persistente (2 tentativas): trata como offline.
+      const persisted = readPersistedAuthProfile()
+      if (persisted) return { auth: persisted, offline: true }
+      throw Object.assign(new Error('Sem conexão.'), { status: 0 })
+    }
   },
 
   /** Envia o e-mail de recuperação de senha (requestPasswordReset). */

@@ -15,6 +15,7 @@ import {
   verifyBiometry,
   verifyPin,
 } from '@/services/pinService'
+import { isDeviceOffline } from '@/services/authService'
 
 /**
  * Tela "Destravar com PIN" — aparece quando o aparelho já tem sessão guardada
@@ -123,7 +124,9 @@ export function UnlockScreen() {
           />
           <h1 className="mt-6 text-xl font-semibold text-[#111311]">Destravar com PIN</h1>
           <p className="mt-1 text-sm text-[#6B6B6B]">
-            Você está sem conexão. Digite o PIN deste aparelho para continuar de onde parou.
+            {isDeviceOffline()
+              ? 'Você está sem conexão. Digite o PIN deste aparelho para continuar de onde parou.'
+              : 'Digite o PIN deste aparelho para continuar de onde parou.'}
           </p>
         </div>
 
