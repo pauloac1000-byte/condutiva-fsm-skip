@@ -194,12 +194,18 @@ export function InventoryPage() {
       </Card>
 
       {loadError && (
-        <p role="alert" className="text-sm text-destructive">
-          {loadError}
-        </p>
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive"
+          role="alert"
+        >
+          <span>Erro ao carregar o estoque. Verifique a conexão e tente novamente.</span>
+          <Button size="sm" variant="outline" onClick={() => void reload()}>
+            Tentar novamente
+          </Button>
+        </div>
       )}
 
-      {filtered.length === 0 ? (
+      {!loadError && filtered.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
             <p className="font-medium text-foreground">Nenhuma peça encontrada</p>
@@ -210,7 +216,7 @@ export function InventoryPage() {
             </p>
           </CardContent>
         </Card>
-      ) : (
+      ) : loadError ? null : (
         <Card>
           <CardContent className="p-0">
             <Table>

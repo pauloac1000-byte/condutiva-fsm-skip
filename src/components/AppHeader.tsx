@@ -36,6 +36,7 @@ import { PROFILE_ROLES, type ProfileRole, type SimulatedUser } from '@/services/
 import { useProfile, type DashboardPeriod } from '@/contexts/ProfileContext'
 import { useOfflineSync } from '@/hooks/useOfflineSync'
 import { SYNC_KIND_LABELS } from '@/services/offlineService'
+import { activeRouteLabel } from '@/lib/navigation'
 
 const severityClasses = {
   info: 'bg-[#6B6B6B]',
@@ -173,7 +174,9 @@ export function AppHeader({ onMenuClick, alertsVersion, onAlertsChanged }: AppHe
             fetchPriority="high"
           />
           <div className="min-w-0 border-l border-[#DFE3D4] pl-3">
-            <p className="font-display text-lg font-bold leading-tight text-foreground">Painel</p>
+            <p className="font-display text-lg font-bold leading-tight text-foreground">
+              {activeRouteLabel(location.pathname)}
+            </p>
             <p className="hidden text-xs capitalize text-muted-foreground sm:block">
               {formattedDate}
             </p>

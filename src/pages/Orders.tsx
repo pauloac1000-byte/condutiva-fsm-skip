@@ -360,9 +360,20 @@ export default function OrdersPage() {
           Carregando ordens de serviço…
         </p>
       ) : error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm font-medium text-destructive"
+          role="alert"
+        >
+          <span>Erro ao carregar as ordens de serviço. Verifique a conexão e tente novamente.</span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setReloadKey((key) => key + 1)}
+          >
+            Tentar novamente
+          </Button>
+        </div>
       ) : filtered.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
           {orders.length === 0

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Loader2, Plus, QrCode, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -40,24 +40,19 @@ export function AssetsPage() {
 
   const canWrite = profile === 'gestor' || profile === 'lider'
 
-  useEffect(() => {
-    let cancelled = false
+  const loadAssets = useCallback(async () => {
     setLoadError('')
-    void (async () => {
-      try {
-        const list = await assetService.list()
-        if (!cancelled) setAssets(list)
-      } catch {
-        if (!cancelled) {
-          setAssets([])
-          setLoadError('Não foi possível carregar os ativos.')
-        }
-      }
-    })()
-    return () => {
-      cancelled = true
+    try {
+      setAssets(await assetService.list())
+    } catch {
+      setAssets((prev) => prev ?? [])
+      setLoadError('Não foi possível carregar os ativos. Verifique a conexão e tente novamente.')
     }
   }, [])
+
+  useEffect(() => {
+    void loadAssets()
+  }, [loadAssets])
 
   const plantOptions = useMemo(() => {
     const seen = new Map<string, string>()
@@ -180,12 +175,18 @@ export function AssetsPage() {
       </Card>
 
       {loadError && (
-        <p role="alert" className="text-sm text-destructive">
-          {loadError}
-        </p>
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive"
+          role="alert"
+        >
+          <span>Erro ao carregar os ativos. Verifique a conexão e tente novamente.</span>
+          <Button size="sm" variant="outline" onClick={() => void loadAssets()}>
+            Tentar novamente
+          </Button>
+        </div>
       )}
 
-      {filtered.length === 0 ? (
+      {!loadError && filtered.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
             <p className="font-medium text-foreground">Nenhum ativo encontrado</p>

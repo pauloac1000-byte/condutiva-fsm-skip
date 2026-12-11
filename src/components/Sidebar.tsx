@@ -1,20 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import {
-  BarChart3,
-  Boxes,
-  CalendarDays,
-  ChevronLeft,
-  ChevronRight,
-  ClipboardList,
-  FileCheck2,
-  Handshake,
-  LayoutDashboard,
-  Package,
-  Settings,
-  Users,
-  UsersRound,
-  Wrench,
-} from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 
 import logo from '@/assets/logo-condutiva-fsm-d909b.png'
 import { Button } from '@/components/ui/button'
@@ -27,41 +12,10 @@ import {
 } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useProfile } from '@/contexts/ProfileContext'
-import type { ProfileRole } from '@/services/sessionService'
-
-const navItems: Array<{
-  label: string
-  icon: typeof LayoutDashboard
-  href?: string
-  active?: boolean
-  /** Perfis que veem o item; ausente = todos. */
-  profiles?: ProfileRole[]
-}> = [
-  { label: 'Painel', icon: LayoutDashboard, active: true },
-  { label: 'Ordens de Serviço', icon: ClipboardList, href: '/ordens' },
-  { label: 'Clientes', icon: UsersRound, href: '/clientes' },
-  { label: 'Ativos', icon: Package, href: '/ativos' },
-  { label: 'Serviços', icon: Wrench, href: '/catalogo-servicos' },
-  { label: 'Contratos', icon: FileCheck2, href: '/contratos' },
-  { label: 'Agenda', icon: CalendarDays, href: '/agenda' },
-  {
-    label: 'Rede de Parceiros',
-    icon: Handshake,
-    href: '/rede-parceiros',
-    profiles: ['gestor', 'lider', 'comercial'],
-  },
-  { label: 'Equipe', icon: Users },
-  {
-    label: 'Estoque & Peças',
-    icon: Boxes,
-    href: '/estoque',
-    profiles: ['gestor', 'lider', 'tecnico', 'comercial'],
-  },
-  { label: 'Relatórios', icon: BarChart3 },
-  { label: 'Configurações', icon: Settings },
-]
+import { navItems, isNavItemActive, type NavItem } from '@/lib/navigation'
+import { useDbStatus } from '@/hooks/useDbStatus'
 
 interface SidebarProps {
   mobileOpen: boolean
@@ -73,6 +27,8 @@ const STORAGE_KEY = 'condutiva-fsm-sidebar-collapsed'
 
 export function Sidebar({ mobileOpen, onMobileClose, onComingSoon }: SidebarProps) {
   const { profile } = useProfile()
+  const location = useLocation()
+  const dbStatus = useDbStatus()
   const [collapsed, setCollapsed] = useState(() => {
     try {
       const stored = window.localStorage.getItem(STORAGE_KEY)
@@ -132,10 +88,11 @@ export function Sidebar({ mobileOpen, onMobileClose, onComingSoon }: SidebarProp
               .filter((item) => !item.profiles || item.profiles.includes(profile))
               .map((item) => {
                 const Icon = item.icon
+                const isActive = isNavItemActive(item, location.pathname)
                 const navLinkClass = cn(
                   'relative flex min-h-11 w-full items-center rounded-lg text-left text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4D7C0F] focus-visible:ring-offset-2 focus-visible:ring-offset-white',
                   compact ? 'justify-center px-2' : 'gap-3 px-3',
-                  item.active
+                  isActive
                     ? 'bg-[#B9D232]/15 text-[#111311] font-semibold before:absolute before:-left-2 before:top-2 before:bottom-2 before:w-1 before:rounded-r-full before:bg-[#B9D232]'
                     : 'text-[#6B6B6B] hover:bg-[#F5F7EF] hover:text-[#111311]',
                 )
@@ -160,7 +117,9 @@ export function Sidebar({ mobileOpen, onMobileClose, onComingSoon }: SidebarProp
                       aria-current={item.active ? 'page' : undefined}
                       aria-label={compact ? item.label : undefined}
                       onClick={() => {
-                        if (!item.active) onComingSoon()
+                        if (item.href) return
+                        if (isActive) return
+                        onComingSoon()
                         if (mobile) onMobileClose()
                       }}
                       className={navLinkClass}
@@ -201,11 +160,21 @@ export function Sidebar({ mobileOpen, onMobileClose, onComingSoon }: SidebarProp
           {!compact && (
             <div className="rounded-xl border border-[#B9D232]/30 bg-[#B9D232]/[0.08] p-3">
               <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-[#111311]">
-                <span className="size-2 rounded-full bg-[#B9D232]" aria-hidden="true" />
-                Banco conectado
+                <span
+                  className={cn(
+                    'size-2 rounded-full',
+                    dbStatus === 'ok' ? 'bg-[#B9D232]' : 'bg-[#C62828]',
+                  )}
+                  aria-hidden="true"
+                />
+                {dbStatus === 'down' ? 'Sem conexão com o banco' : 'Banco conectado'}
               </div>
               <p className="text-xs leading-relaxed text-[#6B6B6B]">
-                Dados sincronizados com o servidor
+                {dbStatus === 'ok'
+                  ? 'Dados sincronizados com o servidor'
+                  : dbStatus === 'down'
+                    ? 'Última consulta ao banco falhou — tente recarregar'
+                    : 'Aguardando a primeira consulta ao banco'}
               </p>
               <p className="mt-2 text-[0.6875rem] text-[#6B6B6B]">Condutiva FSM v0.1</p>
             </div>

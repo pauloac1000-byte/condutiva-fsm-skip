@@ -39,13 +39,15 @@ export function ServiceCatalogPage() {
   const canWrite = profile === 'gestor' || profile === 'lider'
 
   const reload = useCallback(async () => {
+    setLoadError('')
     try {
       const list = await serviceCatalogService.list()
       setCatalog(list)
-      setLoadError('')
     } catch {
-      setCatalog([])
-      setLoadError('Não foi possível carregar o catálogo de serviços.')
+      setCatalog((prev) => prev ?? [])
+      setLoadError(
+        'Erro ao carregar o catálogo de serviços. Verifique a conexão e tente novamente.',
+      )
     }
   }, [])
 
@@ -170,12 +172,20 @@ export function ServiceCatalogPage() {
       </Card>
 
       {loadError && (
-        <p role="alert" className="text-sm text-destructive">
-          {loadError}
-        </p>
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive"
+          role="alert"
+        >
+          <span>
+            Erro ao carregar o catálogo de serviços. Verifique a conexão e tente novamente.
+          </span>
+          <Button size="sm" variant="outline" onClick={() => void reload()}>
+            Tentar novamente
+          </Button>
+        </div>
       )}
 
-      {filtered.length === 0 ? (
+      {!loadError && filtered.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
             <p className="font-medium text-foreground">Nenhum tipo de serviço encontrado</p>

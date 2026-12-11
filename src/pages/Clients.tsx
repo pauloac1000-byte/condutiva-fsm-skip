@@ -131,12 +131,22 @@ export default function ClientsPage({ onDataChanged }: ClientsPageProps) {
       </div>
 
       {error && (
-        <p
-          className="rounded-md bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive"
+        <div
+          className="flex flex-wrap items-center gap-3 rounded-md bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive"
           role="alert"
         >
-          {error}
-        </p>
+          <span>Erro ao carregar os clientes. Verifique a conexão e tente novamente.</span>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setLoading(true)
+              loadData()
+            }}
+          >
+            Tentar novamente
+          </Button>
+        </div>
       )}
 
       {loading ? (
@@ -155,7 +165,7 @@ export default function ClientsPage({ onDataChanged }: ClientsPageProps) {
             </Card>
           ))}
         </div>
-      ) : filteredClients.length === 0 ? (
+      ) : !error && filteredClients.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
             <Building2 className="size-10 text-muted-foreground" aria-hidden="true" />
