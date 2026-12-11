@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-11T12:50:57.989Z",
+  "generatedAt": "2026-12-11T13:11:01.325Z",
   "collections": [
     {
       "name": "users",
@@ -817,8 +817,8 @@
       "apiRules": {
         "list": "@request.auth.id != '' && ((@request.auth.profile.role != 'tecnico' && @request.auth.profile.role != 'parceiro') || ((@request.auth.profile.role = 'tecnico' || @request.auth.profile.role = 'parceiro') && @request.auth.profile.pessoa.id != '' && @request.auth.profile.pessoa.id = tecnico))",
         "view": "@request.auth.id != '' && ((@request.auth.profile.role != 'tecnico' && @request.auth.profile.role != 'parceiro') || ((@request.auth.profile.role = 'tecnico' || @request.auth.profile.role = 'parceiro') && @request.auth.profile.pessoa.id != '' && @request.auth.profile.pessoa.id = tecnico))",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
+        "create": "@request.auth.id != \"\" && (@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\" || @request.auth.profile.role = \"comercial\")",
+        "update": "@request.auth.id != \"\" && ((@request.auth.profile.role = \"gestor\" || @request.auth.profile.role = \"lider\" || @request.auth.profile.role = \"comercial\") || ((@request.auth.profile.role = \"tecnico\" || @request.auth.profile.role = \"parceiro\") && @request.auth.profile.pessoa.id != \"\" && @request.auth.profile.pessoa.id = tecnico && @request.body.valor:changed = false && @request.body.cliente:changed = false && @request.body.tecnico:changed = false))",
         "delete": null
       },
       "fields": [
