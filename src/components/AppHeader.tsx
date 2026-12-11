@@ -18,7 +18,6 @@ import {
   WifiOff,
 } from 'lucide-react'
 
-import logo from '@/assets/logo-condutiva-fsm-d909b.png'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -154,7 +153,7 @@ export function AppHeader({ onMenuClick, alertsVersion, onAlertsChanged }: AppHe
   return (
     <header className="sticky top-0 z-30 border-b border-border/80 bg-background/90 px-4 py-3 backdrop-blur-xl sm:px-6 lg:px-8">
       <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           <Button
             type="button"
             variant="outline"
@@ -165,25 +164,17 @@ export function AppHeader({ onMenuClick, alertsVersion, onAlertsChanged }: AppHe
           >
             <Menu aria-hidden="true" />
           </Button>
-          <img
-            src={logo}
-            alt="Condutiva tecnologia — Serviços FSM"
-            width={800}
-            height={459}
-            className="h-10 w-auto shrink-0 self-center object-contain"
-            fetchPriority="high"
-          />
-          <div className="min-w-0 border-l border-[#DFE3D4] pl-3">
-            <p className="font-display text-lg font-bold leading-tight text-foreground">
+          <div className="min-w-0">
+            <p className="truncate whitespace-nowrap font-display text-lg font-bold leading-tight text-foreground">
               {activeRouteLabel(location.pathname)}
             </p>
-            <p className="hidden text-xs capitalize text-muted-foreground sm:block">
+            <p className="hidden truncate whitespace-nowrap text-xs capitalize text-muted-foreground sm:block">
               {formattedDate}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           {(profile === 'gestor' || profile === 'comercial') &&
             location.pathname !== '/ordens/nova' && (
               <Button
