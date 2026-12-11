@@ -7,6 +7,7 @@ import { RouteErrorBoundary } from '@/components/RouteErrorBoundary'
 import { Toaster } from '@/components/ui/toaster'
 import { ProfileProvider, useProfile } from '@/contexts/ProfileContext'
 import { Login } from '@/pages/Login'
+import { ResetPassword } from '@/pages/ResetPassword'
 import { UnlockScreen } from '@/pages/UnlockScreen'
 import { shouldShowUnlockScreen } from '@/services/lockSession'
 import NotFound from '@/pages/NotFound'
@@ -162,6 +163,15 @@ function AppRoutes() {
         <span className="sr-only">Carregando sua sessão…</span>
         <div className="size-8 animate-spin rounded-full border-2 border-[#B9D232] border-t-transparent" />
       </div>
+    )
+  }
+
+  // Link do e-mail de redefinição de senha: tela independente, antes do PIN e do login.
+  if (window.location.pathname === '/redefinir-senha') {
+    return (
+      <BrowserRouter>
+        <ResetPassword />
+      </BrowserRouter>
     )
   }
 
