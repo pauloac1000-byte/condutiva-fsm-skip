@@ -134,6 +134,53 @@ export function isSessionRejected(error: unknown): boolean {
   return (error as { status?: number } | null)?.status === 401
 }
 
+/** Status HTTP do erro (0 = falha de rede, undefined = sem resposta classificável). */
+function statusOf(error: unknown): number | undefined {
+  return (error as { status?: number } | null)?.status
+}
+
+/** Endpoint do erro, quando o cliente PocketBase informa (ClientResponseError.url). */
+function endpointOf(error: unknown): string {
+  const err = error as { url?: string; response?: { url?: string } } | null
+  return err?.url ?? err?.response?.url ?? 'endpoint desconhecido'
+}
+
+/**
+ * Log de diagnóstico em TODO caminho que encerra a sessão automaticamente:
+ * registra o motivo, o status HTTP e o endpoint para reproduzir o bug depois.
+ */
+function logAutoLogout(reason: string, error: unknown): void {
+  console.error(
+    `[auth] Sessão encerrada automaticamente — motivo: ${reason}; status HTTP: ${
+      statusOf(error) ?? 'sem status'
+    }; endpoint: ${endpointOf(error)}; erro original:`,
+    error,
+  )
+}
+
+/**
+ * Janela de carência pós-login: um 401 chegando segundos depois de uma
+ * sessão recém-criada (token acabou de ser emitido) é quase sempre espúrio
+ * (corrida do servidor, renovação duplicada) — a sessão é mantida e a
+ * renovação volta a ser tentada no próximo ciclo, em vez de deslogar.
+ */
+const FRESH_SESSION_GRACE_MS = 60_000
+let sessionEstablishedAt = 0
+function freshSession(): boolean {
+  return sessionEstablishedAt > 0 && Date.now() - sessionEstablishedAt < FRESH_SESSION_GRACE_MS
+}
+
+/**
+ * Encerra a sessão de verdade (só chamado com 401 real, fora da janela de
+ * carência): limpa o papel guardado e o authStore, com log do motivo.
+ */
+function clearSessionRejected(reason: string, error: unknown): never {
+  logAutoLogout(reason, error)
+  clearPersistedAuthProfile()
+  pb.authStore.clear()
+  throw new SessionRejectedError()
+}
+
 /** Limita a espera por uma chamada ao servidor; estouro conta como falha de rede. */
 export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -231,6 +278,9 @@ export const authService = {
     await withTimeout(pb.collection('users').authWithPassword(email, password), NETWORK_TIMEOUT_MS)
     const auth = await withTimeout(loadAuthProfile(), NETWORK_TIMEOUT_MS)
     persistAuthProfile(auth)
+    // Marca o instante da sessão nova: protege o primeiro minuto contra
+    // limpeza automática por 401 espúrio (ver FRESH_SESSION_GRACE_MS).
+    sessionEstablishedAt = Date.now()
     const role = effectiveRole(auth)
     return { auth, role }
   },
@@ -251,21 +301,44 @@ export const authService = {
       throw Object.assign(new Error('Sem conexão.'), { status: 0 })
     }
 
-    // Com internet: valida a sessão; 401 derruba, o resto não.
+    // Com internet: valida a sessão; só 401 real derruba — 403 (permissão),
+    // 404 e 5xx NUNCA limpam a sessão (falha de permissão não é sessão vencida).
     const tryRefresh = async (): Promise<{ auth: AuthProfile; offline: boolean }> => {
       await withTimeout(pb.collection('users').authRefresh(), NETWORK_TIMEOUT_MS)
       const auth = await withTimeout(loadAuthProfile(), NETWORK_TIMEOUT_MS)
       persistAuthProfile(auth)
+      sessionEstablishedAt = Date.now()
       return { auth, offline: false }
     }
     // Erro do servidor (não-rede, ex. 5xx) com internet: mantém a sessão
     // guardada e segue o carregamento normal — nunca portão de PIN.
     const onlineFallback = (error: unknown): { auth: AuthProfile; offline: boolean } => {
       if (isSessionRejected(error)) {
-        clearPersistedAuthProfile()
-        pb.authStore.clear()
-        throw new SessionRejectedError()
+        // 401 logo após o login (token recém-emitido): quase sempre espúrio —
+        // sessão mantida com o papel guardado; a renovação é tentada de novo
+        // no próximo ciclo em vez de deslogar o usuário que acabou de entrar.
+        if (freshSession()) {
+          console.warn(
+            `[auth] 401 recebido ${Math.round((Date.now() - sessionEstablishedAt) / 1000)}s após o login (status HTTP: ${
+              statusOf(error) ?? '?'
+            }; endpoint: ${endpointOf(error)}) — janela de carência: sessão mantida, sem logout.`,
+            error,
+          )
+          const persisted = readPersistedAuthProfile()
+          if (persisted) return { auth: persisted, offline: false }
+        }
+        return clearSessionRejected('servidor respondeu 401 (sessão rejeitada)', error)
       }
+      // 403 (permissão) e outros erros HTTP com internet: diagnóstico no
+      // console e sessão preservada — nenhum deles desloga automaticamente.
+      console.warn(
+        `[auth] Falha com internet ao validar a sessão (status HTTP: ${
+          statusOf(error) ?? 'sem status'
+        }; endpoint: ${endpointOf(error)}) — ${
+          statusOf(error) === 403 ? '403 é falha de permissão, NÃO sessão vencida' : 'não é 401'
+        }; sessão mantida, sem logout.`,
+        error,
+      )
       const persisted = readPersistedAuthProfile()
       if (persisted) return { auth: persisted, offline: false }
       throw error
@@ -275,11 +348,7 @@ export const authService = {
       return await tryRefresh()
     } catch (error) {
       if (!isNetworkFailure(error)) return onlineFallback(error)
-      if (isSessionRejected(error)) {
-        clearPersistedAuthProfile()
-        pb.authStore.clear()
-        throw new SessionRejectedError()
-      }
+      // Falha de rede: nada é limpo aqui (nenhum 401 chega com status de rede).
     }
 
     // Falha de rede na 1ª tentativa: repete uma vez antes de classificar como offline.
@@ -287,11 +356,6 @@ export const authService = {
       return await tryRefresh()
     } catch (error) {
       if (!isNetworkFailure(error)) return onlineFallback(error)
-      if (isSessionRejected(error)) {
-        clearPersistedAuthProfile()
-        pb.authStore.clear()
-        throw new SessionRejectedError()
-      }
       // Falha de rede real persistente (2 tentativas): trata como offline.
       const persisted = readPersistedAuthProfile()
       if (persisted) return { auth: persisted, offline: true }

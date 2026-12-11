@@ -19,7 +19,13 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('Erro em tela:', error, info.componentStack)
+    // Motivo exato no console: mensagem original + stack do React, para
+    // reproduzir crashes como o da rota "/" sem ver o erro em tela.
+    console.error(
+      `[boundary] Crash na rota "${window.location.pathname}" — ${error.name}: ${error.message}`,
+      error,
+      info.componentStack,
+    )
   }
 
   private handleReload = () => {

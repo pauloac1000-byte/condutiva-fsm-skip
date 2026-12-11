@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { hasStoredSession, reconnectNeeded } from '@/services/authService'
+import { hasStoredSession, isDeviceOffline, reconnectNeeded } from '@/services/authService'
 import { pinExists } from '@/services/pinService'
 import { PinAccessDialog } from '@/components/PinAccessDialog'
 import { Link, useLocation } from 'react-router-dom'
@@ -143,7 +143,9 @@ export function AppHeader({ onMenuClick, alertsVersion, onAlertsChanged }: AppHe
     logout()
     toast({
       title: withPin
-        ? 'App bloqueado. Sem sinal, reabra com o PIN deste aparelho.'
+        ? isDeviceOffline()
+          ? 'App bloqueado. Sem sinal, reabra com o PIN deste aparelho.'
+          : 'App bloqueado. Reabra com o PIN deste aparelho.'
         : 'Sessão encerrada.',
     })
   }
