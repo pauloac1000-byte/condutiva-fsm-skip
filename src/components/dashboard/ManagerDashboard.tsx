@@ -10,6 +10,7 @@ import {
 import { DashboardIntro, KpiGrid } from '@/components/dashboard/DashboardPrimitives'
 import { ActivityFeed, OperationalAlerts } from '@/components/dashboard/ListWidgets'
 import { AttentionTable, type DashboardActions } from '@/components/dashboard/OrderWidgets'
+import { ManagerIndicatorsSection } from '@/components/dashboard/ManagerIndicatorsSection'
 import type { DashboardData } from '@/services/dashboardService'
 import type { SimulatedUser } from '@/services/sessionService'
 
@@ -50,6 +51,7 @@ export function ManagerDashboard({
         }
       />
       <KpiGrid metrics={data.kpis} />
+      <ManagerIndicatorsSection />
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(20rem,0.8fr)]">
         <div className="space-y-5">
           <FlowChart data={data.charts.flow} />
