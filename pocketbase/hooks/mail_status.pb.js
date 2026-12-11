@@ -20,3 +20,34 @@ routerAdd('GET', '/backend/v1/condutiva/mail-status', (e) => {
     smtpEnabled: smtpConfigured,
   })
 })
+
+/**
+ * Teste de envio real: manda um e-mail de teste pelo cliente de e-mail do
+ * próprio PocketBase (mesma configuração SMTP do painel) e devolve o resultado.
+ * Não recebe parâmetros e não registra credenciais.
+ */
+routerAdd('GET', '/backend/v1/condutiva/mail-test', (e) => {
+  const settings = $app.settings()
+  const sender = (settings.meta && settings.meta.senderAddress) || ''
+  const senderName = (settings.meta && settings.meta.senderName) || 'Condutiva FSM'
+
+  try {
+    $app.newMailClient().send({
+      from: { address: sender, name: senderName },
+      to: [{ address: 'paulo@condutiva.com.br' }],
+      subject: 'Teste de e-mail — Condutiva FSM',
+      text:
+        'Olá,\n\n' +
+        'Este é um e-mail de teste do sistema Condutiva FSM. ' +
+        'Se você recebeu esta mensagem, o envio de e-mails pelo SMTP está funcionando.\n\n' +
+        'Condutiva FSM',
+    })
+    return e.json(200, { ok: true })
+  } catch (err) {
+    const mensagem = String((err && err.message) || err || 'Falha desconhecida ao enviar').slice(
+      0,
+      300,
+    )
+    return e.json(200, { ok: false, erro: mensagem })
+  }
+})
