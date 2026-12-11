@@ -46,8 +46,8 @@ interface CausaRaizResponse {
 export async function fetchLikelyCauses(orderId: string, sintoma: string): Promise<LikelyCause[]> {
   try {
     const res = (await pb.send('/backend/v1/condutiva/ai/causas-provaveis', {
-      orderId,
-      sintoma,
+      method: 'POST',
+      body: { orderId, sintoma },
     })) as CausasResponse
     const causes = (res.causes ?? [])
       .map((c) => ({
@@ -69,8 +69,8 @@ export async function fetchLikelyCauses(orderId: string, sintoma: string): Promi
 export async function fetchRootCauseText(orderId: string, anotacoes: string): Promise<string> {
   try {
     const res = (await pb.send('/backend/v1/condutiva/ai/causa-raiz', {
-      orderId,
-      anotacoes,
+      method: 'POST',
+      body: { orderId, anotacoes },
     })) as CausaRaizResponse
     const text = String(res.text ?? '').trim()
     if (!text) throw new AiUnavailableError()
