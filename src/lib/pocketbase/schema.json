@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-11T12:17:17.230Z",
+  "generatedAt": "2026-12-11T12:21:34.432Z",
   "collections": [
     {
       "name": "users",
@@ -7,9 +7,9 @@
       "apiRules": {
         "list": "id = @request.auth.id",
         "view": "id = @request.auth.id",
-        "create": "",
-        "update": "id = @request.auth.id",
-        "delete": "id = @request.auth.id"
+        "create": "@request.auth.profile.role = \"gestor\"",
+        "update": "(id = @request.auth.id && @request.body.profile:changed = false) || @request.auth.profile.role = \"gestor\"",
+        "delete": "@request.auth.profile.role = \"gestor\""
       },
       "fields": [
         {
@@ -57,9 +57,9 @@
       "apiRules": {
         "list": "@request.auth.id != \"\" && user = @request.auth.id",
         "view": "@request.auth.id != \"\" && user = @request.auth.id",
-        "create": "",
-        "update": "",
-        "delete": ""
+        "create": "@request.auth.profile.role = \"gestor\"",
+        "update": "@request.auth.profile.role = \"gestor\"",
+        "delete": "@request.auth.profile.role = \"gestor\""
       },
       "fields": [
         {
