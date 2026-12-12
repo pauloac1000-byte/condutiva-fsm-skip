@@ -57,6 +57,7 @@ import { currentAccessContext } from '@/services/accessControl'
 import { triageService } from '@/services/triageService'
 import { TriagePanel } from '@/pages/OrderTriagePanel'
 import { AiDiagnosisSection } from '@/pages/OrderAiDiagnosisSection'
+import { setAssistantOrderContext } from '@/services/assistantService'
 import type { TriageContextData, TriageResultRecord } from '@/services/triageService'
 import type { TriageOutcome } from '@/data/exampleData'
 import {
@@ -280,8 +281,17 @@ export function OrderDetailDialog({
       setTriage(null)
       setTriageAnswers({})
       setTriageNote('')
+      // O Assistente sai do contexto desta OS quando o diálogo fecha.
+      setAssistantOrderContext(null)
     }
   }, [open, orderId, reload, reloadTriage, profile])
+
+  // Contexto para o Assistente IA: publica o id público da OS enquanto o
+  // diálogo está aberto (servidor completa cliente/ativo/sintoma/histórico).
+  useEffect(() => {
+    setAssistantOrderContext(open && orderId ? orderId : null)
+    return () => setAssistantOrderContext(null)
+  }, [open, orderId])
 
   // Peças típicas do tipo de serviço (catálogo) para sugerir no registro.
   useEffect(() => {
