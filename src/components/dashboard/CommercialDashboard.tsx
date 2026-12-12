@@ -3,6 +3,7 @@ import { BriefcaseBusiness } from 'lucide-react'
 
 import { DashboardIntro, KpiGrid } from '@/components/dashboard/DashboardPrimitives'
 import { OperationalAlerts, ProposalTable } from '@/components/dashboard/ListWidgets'
+import { QueueList } from '@/components/dashboard/OrderWidgets'
 import { PanelCards } from '@/components/reports/PanelCards'
 import { useToast } from '@/hooks/use-toast'
 import { PermissionDeniedError } from '@/services/accessControl'

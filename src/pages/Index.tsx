@@ -141,7 +141,7 @@ export default function Index({ dataVersion, onDataChanged }: IndexProps) {
 
   let dashboard
   if (profile === 'gestor')
-    dashboard = <ManagerDashboard data={data} user={user} period={period} actions={actions} />
+    dashboard = <ManagerDashboard data={data} user={user} actions={actions} />
   else if (profile === 'lider')
     dashboard = <LeaderDashboard data={data} user={user} actions={actions} />
   else if (profile === 'comercial')

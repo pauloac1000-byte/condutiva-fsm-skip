@@ -28,7 +28,12 @@ export interface NavItem {
  * Todo item tem tela real — nada de "Em breve" no menu.
  */
 export const navItems: NavItem[] = [
-  { label: 'Painel', icon: LayoutDashboard, href: '/' },
+  {
+    label: 'Painel',
+    icon: LayoutDashboard,
+    href: '/',
+    profiles: ['gestor', 'lider', 'comercial'],
+  },
   {
     label: 'Minhas OS de hoje',
     icon: ClipboardList,
