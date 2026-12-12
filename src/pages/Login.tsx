@@ -24,7 +24,12 @@ import { Label } from '@/components/ui/label'
  * Tela de login do Condutiva FSM (Skip Cloud, e-mail + senha).
  * Entrar destrava o app inteiro — nada de seletor de perfil simulado.
  */
-export function Login() {
+interface LoginProps {
+  /** Sessão derrubada por 401: a mensagem inicial é "Sua sessão expirou". */
+  sessionExpired?: boolean
+}
+
+export function Login({ sessionExpired = false }: LoginProps) {
   const { login, requestPasswordReset } = useProfile()
   const navigate = useNavigate()
   const location = useLocation()
@@ -35,11 +40,12 @@ export function Login() {
   const [showPassword, setShowPassword] = useState(false)
   // Mensagem inicial: quando o app chegou aqui por 401 (sessão expirada), o
   // canal de erro da tela mostra "Sua sessão expirou" antes de qualquer digitação.
-  const [error, setError] = useState(() =>
-    (location.state as { sessionExpired?: boolean } | null)?.sessionExpired
-      ? SESSION_EXPIRED_MESSAGE
-      : '',
-  )
+  // Sinal único: vem do ProfileContext (restoreSession detectou o 401) — sem
+  // duplicar estado via location.state.
+  const [error, setError] = useState(() => (sessionExpired ? SESSION_EXPIRED_MESSAGE : ''))
+  useEffect(() => {
+    if (sessionExpired) setError(SESSION_EXPIRED_MESSAGE)
+  }, [sessionExpired])
   const [busy, setBusy] = useState<'login' | 'reset' | 'solicitar' | null>(null)
   const [resetSent, setResetSent] = useState(false)
   const [mailConfigured, setMailConfigured] = useState<boolean | null>(null)

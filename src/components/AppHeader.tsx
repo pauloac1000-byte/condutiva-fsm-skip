@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { hasStoredSession, isDeviceOffline, reconnectNeeded } from '@/services/authService'
-import { pinExists } from '@/services/pinService'
+import { reconnectNeeded } from '@/services/authService'
 import { PinAccessDialog } from '@/components/PinAccessDialog'
 import { Link, useLocation } from 'react-router-dom'
 import {
@@ -137,17 +136,10 @@ export function AppHeader({ onMenuClick, alertsVersion, onAlertsChanged }: AppHe
   }
 
   function handleLogout() {
-    // Com PIN próprio do usuário + sessão guardada, "Sair" trava o app:
-    // preserva PIN, biometria e a última sessão validada no aparelho.
-    const withPin = pinExists() && hasStoredSession()
+    // Regra única: "Sair" sai de verdade SEMPRE — o logout real apaga a sessão
+    // guardada e o PIN; sem trava, sem janela de carência.
     logout()
-    toast({
-      title: withPin
-        ? isDeviceOffline()
-          ? 'App bloqueado. Sem sinal, reabra com o PIN deste aparelho.'
-          : 'App bloqueado. Reabra com o PIN deste aparelho.'
-        : 'Sessão encerrada.',
-    })
+    toast({ title: 'Sessão encerrada.' })
   }
 
   return (
