@@ -1,14 +1,18 @@
 /**
- * Equipe e Acessos — cadastro unificado pessoa ↔ usuário.
+ * Equipe e Acessos — cadastro unificado pessoa ↔ usuário e ciclo de vida dos
+ * acessos (só Gestor).
  *
- * A lista lê pessoas + user_profiles direto do PocketBase (leitura autenticada)
- * e junta os cadastros por e-mail (mesma chave da migração de unificação).
- * A criação NÃO toca users/user_profiles do navegador — chama o hook de
- * servidor que cria pessoa + acesso com autorização elevada e dispara o
- * e-mail de definição de senha (best-effort).
+ * A lista vem do hook de servidor GET /backend/v1/condutiva/equipe/acessos,
+ * que junta pessoas + user_profiles + users e deriva a situação (pendente/
+ * ativa do perfil; Inativo só de pessoas.ativo=false). Toda AÇÃO de escrita
+ * (aprovar, recusar, apagar, desativar, reenviar senha) passa por hook com o
+ * papel de Gestor resolvido NO SERVIDOR — as regras de API de users/
+ * user_profiles continuam fechadas.
+ * E-mails são best-effort: a falha NÃO recusa a operação e volta no resultado
+ * para a tela mostrar.
  */
 import pb from '@/lib/pocketbase/client'
-import { isOfflineError, toRemoteError, type PbRecord } from '@/services/remoteStore'
+import { toRemoteError, type PbRecord } from '@/services/remoteStore'
 
 export interface EquipeCertificacao {
   nr: string
@@ -28,98 +32,113 @@ export interface EquipeMembro {
   nrs: EquipeCertificacao[]
   /** Situação do acesso, do status do user_profile vinculado. */
   situacao: 'Pendente' | 'Ativo' | 'Inativo'
+  /** Status bruto do acesso: 'pendente' | 'ativa' | '' (sem acesso). */
+  statusAcesso: 'pendente' | 'ativa' | ''
+  /** Verdadeiro quando o servidor achou OS vinculada a esta pessoa. */
+  possuiOs: boolean
+  /** Verdadeiro quando existe login (user) pendente ou ativo. */
+  temAcesso: boolean
 }
+
+export const PERFIS_ACESSO = [
+  { valor: 'gestor', rotulo: 'Gestor' },
+  { valor: 'lider', rotulo: 'Líder Técnico' },
+  { valor: 'comercial', rotulo: 'Comercial' },
+  { valor: 'tecnico', rotulo: 'Técnico' },
+  { valor: 'parceiro', rotulo: 'Parceiro' },
+] as const
+
+export type PerfilAcesso = (typeof PERFIS_ACESSO)[number]['valor']
 
 function str(value: unknown): string {
   return typeof value === 'string' ? value : ''
 }
 
-function nrsOf(record: PbRecord): EquipeCertificacao[] {
-  const raw = record.certificacoes
-  if (!Array.isArray(raw)) return []
-  return raw
-    .map((item) => {
-      const obj = (item ?? {}) as Record<string, unknown>
-      return { nr: str(obj.type || obj.nr), validade: str(obj.expiresAt || obj.validade) }
-    })
-    .filter((cert) => cert.nr)
+interface MembroHook {
+  id?: string
+  nome?: string
+  email?: string
+  tipo?: string
+  cidadeBase?: string
+  telefone?: string
+  ativo?: boolean
+  perfilLogin?: string
+  status?: string
+  temAcesso?: boolean
+  possuiOs?: boolean
+  certificacoes?: Array<{ tipo?: string; validade?: string }>
 }
 
-function mapPessoa(record: PbRecord, statusAcesso: string): EquipeMembro {
-  const ativo = record.ativo !== false
+interface AcessosResponse {
+  membros?: MembroHook[]
+}
+
+function mapMembroHook(m: MembroHook): EquipeMembro {
+  const ativo = m.ativo !== false
+  const status = m.status === 'pendente' ? 'pendente' : m.status === 'ativa' ? 'ativa' : ''
   // Situação do ACESSO (user_profiles.status): pendente → Pendente,
   // ativa → Ativo. Pessoa sem acesso (ou inativa no cadastro) → Inativo.
   const situacao: EquipeMembro['situacao'] = !ativo
     ? 'Inativo'
-    : statusAcesso === 'pendente'
+    : status === 'pendente'
       ? 'Pendente'
-      : statusAcesso === 'ativa'
+      : status === 'ativa'
         ? 'Ativo'
         : 'Inativo'
   return {
-    id: record.id,
-    nome: str(record.nome),
-    email: str(record.email),
-    perfil: str(record.perfil_login),
-    tipo: str(record.tipo) === 'Parceiro' ? 'Parceiro' : 'Interno',
-    cidadeBase: str(record.cidade_base),
-    telefone: str(record.telefone),
-    nrs: nrsOf(record),
+    id: str(m.id),
+    nome: str(m.nome),
+    email: str(m.email),
+    perfil: str(m.perfilLogin),
+    tipo: str(m.tipo) === 'Parceiro' ? 'Parceiro' : 'Interno',
+    cidadeBase: str(m.cidadeBase),
+    telefone: str(m.telefone),
+    nrs: (Array.isArray(m.certificacoes) ? m.certificacoes : [])
+      .map((cert) => ({ nr: str(cert?.tipo), validade: str(cert?.validade) }))
+      .filter((cert) => cert.nr),
     situacao,
+    statusAcesso: status,
+    possuiOs: m.possuiOs === true,
+    temAcesso: m.temAcesso === true,
   }
 }
 
-/** Situação do acesso de cada e-mail, resolvida NO SERVIDOR (user_profiles
- * não é listável pelo Gestor: regra user = @request.auth.id). */
-interface AcessoInfo {
-  status: string
-  role: string
-}
-
-interface AcessosResponse {
-  ok?: boolean
-  acessos?: Record<string, Partial<AcessoInfo>>
-}
-
-async function carregarAcessos(): Promise<Record<string, AcessoInfo>> {
+/** Lista a equipe com a situação do acesso, resolvida NO SERVIDOR. */
+export async function listarEquipe(): Promise<EquipeMembro[]> {
   try {
     const res = (await pb.send('/backend/v1/condutiva/equipe/acessos', {
       method: 'GET',
       body: {},
     })) as AcessosResponse
-    const acessos = res?.acessos ?? {}
-    const normalizados: Record<string, AcessoInfo> = {}
-    for (const [email, info] of Object.entries(acessos)) {
-      normalizados[email] = { status: info?.status ?? '', role: info?.role ?? '' }
-    }
-    return normalizados
-  } catch {
-    // Falha ao carregar acessos: a lista segue com Inativo como situação.
-    return {}
-  }
-}
-
-/** Lista o cadastro unificado (coleção pessoas) com a situação do acesso. */
-export async function listarEquipe(): Promise<EquipeMembro[]> {
-  try {
-    const [pessoas, acessos] = await Promise.all([
-      pb.collection('pessoas').getFullList({
-        sort: 'nome',
-        requestKey: null,
-      }) as unknown as Promise<PbRecord[]>,
-      carregarAcessos(),
-    ])
-    return pessoas.map((record) => {
-      const email = str(record.email).trim().toLowerCase()
-      const acesso = acessos[email]
-      const membro = mapPessoa(record, acesso?.status ?? '')
-      // O papel real do login (user_profiles.role) vence o perfil_login herdado.
-      if (acesso?.role) membro.perfil = acesso.role
-      return membro
-    })
+    return (Array.isArray(res?.membros) ? res.membros : []).map(mapMembroHook).filter((m) => m.id)
   } catch (error) {
     throw toRemoteError(error, 'Falha ao carregar a equipe.')
   }
+}
+
+/** Resultado de um e-mail best-effort, para a tela dar feedback honesto. */
+export interface EmailResultado {
+  enviado: boolean
+  erro: string
+}
+
+function emailResultado(raw: unknown): EmailResultado {
+  const obj = (raw ?? {}) as { ok?: boolean; erro?: string }
+  return { enviado: obj.ok === true, erro: str(obj.erro) }
+}
+
+function extrairErro(error: unknown, fallback: string): string {
+  const candidate = error as {
+    status?: number
+    response?: { message?: string; error?: string }
+    message?: string
+  }
+  return (
+    candidate?.response?.message ||
+    candidate?.response?.error ||
+    (typeof candidate?.message === 'string' && candidate.message ? candidate.message : '') ||
+    fallback
+  )
 }
 
 export interface EquipePessoaInput {
@@ -138,9 +157,6 @@ export interface EquipeCriarResult {
 
 /** Cria pessoa + acesso (papel gestor validado no servidor). */
 export async function criarPessoa(input: EquipePessoaInput): Promise<EquipeCriarResult> {
-  if (isOfflineError(null)) {
-    // segue: o pb.send abaixo distingue rede com erro real
-  }
   try {
     const res = (await pb.send('/backend/v1/condutiva/equipe/criar', {
       method: 'POST',
@@ -157,10 +173,83 @@ export async function criarPessoa(input: EquipePessoaInput): Promise<EquipeCriar
     if (res && res.ok) return { emailEnviado: Boolean(res.emailEnviado) }
     throw new Error(res?.error || 'Não foi possível criar a pessoa.')
   } catch (error) {
-    const candidate = error as { status?: number; response?: { message?: string; error?: string } }
-    const message = candidate?.response?.message || candidate?.response?.error
-    if (message) throw new Error(message)
-    throw error
+    throw new Error(extrairErro(error, 'Não foi possível criar a pessoa.'))
+  }
+}
+
+/** Aprova o pedido pendente escolhendo o perfil (servidor valida o gestor). */
+export async function aprovarPendente(
+  pessoaId: string,
+  perfil: PerfilAcesso,
+): Promise<EmailResultado> {
+  try {
+    const res = (await pb.send('/backend/v1/condutiva/equipe/aprovar', {
+      method: 'POST',
+      body: { pessoaId, perfil },
+    })) as { ok?: boolean; emailAprovacao?: unknown; emailSenha?: unknown; error?: string }
+    if (!res?.ok) throw new Error(res?.error || 'Não foi possível aprovar o pedido.')
+    // O link de senha é o que a pessoa precisa de fato para entrar.
+    return emailResultado(res.emailSenha ?? res.emailAprovacao)
+  } catch (error) {
+    throw new Error(extrairErro(error, 'Não foi possível aprovar o pedido.'))
+  }
+}
+
+/** Recusa o pedido pendente: remove o usuário/perfil criado na solicitação. */
+export async function recusarPendente(pessoaId: string): Promise<EmailResultado> {
+  try {
+    const res = (await pb.send('/backend/v1/condutiva/equipe/recusar', {
+      method: 'POST',
+      body: { pessoaId },
+    })) as { ok?: boolean; emailResultado?: unknown; falhas?: string[]; error?: string }
+    if (!res?.ok) throw new Error(res?.error || 'Não foi possível recusar o pedido.')
+    return emailResultado(res.emailResultado)
+  } catch (error) {
+    throw new Error(extrairErro(error, 'Não foi possível recusar o pedido.'))
+  }
+}
+
+/** Desativa (ou reativa) a pessoa: pessoas.ativo=false mantém o cadastro/OS. */
+export async function desativarPessoa(pessoaId: string, reativar = false): Promise<EmailResultado> {
+  try {
+    const res = (await pb.send('/backend/v1/condutiva/equipe/desativar', {
+      method: 'POST',
+      body: { pessoaId, reativar },
+    })) as { ok?: boolean; emailResultado?: unknown; error?: string }
+    if (!res?.ok) throw new Error(res?.error || 'Não foi possível alterar a pessoa.')
+    return emailResultado(res.emailResultado)
+  } catch (error) {
+    throw new Error(extrairErro(error, 'Não foi possível alterar a pessoa.'))
+  }
+}
+
+/**
+ * Apaga a pessoa — o SERVIDOR recusa (409) quando ela tem OS vinculada,
+ * sugerindo Desativar.
+ */
+export async function apagarPessoa(pessoaId: string): Promise<void> {
+  try {
+    const res = (await pb.send('/backend/v1/condutiva/equipe/apagar', {
+      method: 'POST',
+      body: { pessoaId },
+    })) as { ok?: boolean; error?: string }
+    if (!res?.ok) throw new Error(res?.error || 'Não foi possível apagar.')
+  } catch (error) {
+    throw new Error(extrairErro(error, 'Não foi possível apagar.'))
+  }
+}
+
+/** Reenvia o e-mail nativo de link de senha (best-effort; a falha volta aqui). */
+export async function reenviarLinkSenha(pessoaId: string): Promise<EmailResultado> {
+  try {
+    const res = (await pb.send('/backend/v1/condutiva/equipe/reenviar-senha', {
+      method: 'POST',
+      body: { pessoaId },
+    })) as { ok?: boolean; emailResultado?: unknown; error?: string }
+    if (!res?.ok) throw new Error(res?.error || 'Não foi possível reenviar o link.')
+    return emailResultado(res.emailResultado)
+  } catch (error) {
+    throw new Error(extrairErro(error, 'Não foi possível reenviar o link.'))
   }
 }
 
@@ -190,3 +279,6 @@ export async function atualizarPessoa(
     throw toRemoteError(error, 'Falha ao atualizar a pessoa.')
   }
 }
+
+/** Utilitário interno para telas que precisam do registro bruto (evitar). */
+export type { PbRecord }
