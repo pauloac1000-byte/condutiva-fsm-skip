@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   AlertTriangle,
+  Briefcase,
   Check,
   ClipboardList,
   FileCheck2,
@@ -22,6 +23,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import {
   StatusBadge,
@@ -424,7 +426,6 @@ export function OrderDetailDialog({
     if (!orderId) return
     setBusyDeliverableId(itemId)
     try {
-      const author = currentAccessContext().userName
       await reviewService.validateDeliverable(orderId, itemId)
       toast({ title: 'Entregável validado.' })
       await reload()
@@ -444,7 +445,6 @@ export function OrderDetailDialog({
     if (!orderId) return
     setBusyDeliverableId(itemId)
     try {
-      const author = currentAccessContext().userName
       await reviewService.returnDeliverable(orderId, itemId, reason)
       toast({ title: 'Entregável devolvido para correção.' })
       await reload()
@@ -464,7 +464,6 @@ export function OrderDetailDialog({
     if (!orderId) return
     setSubmitBusy(true)
     try {
-      const author = currentAccessContext().userName
       await reviewService.requestManagerAssessment(orderId)
       toast({ title: 'Conferência compartilhada com o Gestor; aval solicitado.' })
       await reload()
@@ -484,7 +483,6 @@ export function OrderDetailDialog({
     if (!orderId) return
     setSubmitBusy(true)
     try {
-      const author = currentAccessContext().userName
       await reviewService.giveAssessment(orderId, decision, comment)
       toast({
         title:
@@ -614,7 +612,7 @@ export function OrderDetailDialog({
             Ordem de serviço não encontrada ou indisponível para o seu perfil.
           </p>
         ) : (
-          <div className="space-y-6">
+          <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge status={order.status} />
               <span className="text-sm text-muted-foreground">
@@ -622,420 +620,469 @@ export function OrderDetailDialog({
               </span>
             </div>
 
-            {proposal && (
-              <section
-                aria-labelledby="order-proposal-heading"
-                className="rounded-xl border border-border bg-muted/25 p-4"
-              >
-                <h3
-                  id="order-proposal-heading"
-                  className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted-foreground"
-                >
-                  <ReceiptText className="size-4" aria-hidden="true" />
-                  Proposta
-                </h3>
-                <dl className="mt-3 space-y-2.5">
-                  {proposal.proposalNumber && (
-                    <InfoRow label="Nº da proposta">{proposal.proposalNumber}</InfoRow>
-                  )}
-                  {proposal.erpOrderNumber && (
-                    <InfoRow label="Nº da OS no M8">{proposal.erpOrderNumber}</InfoRow>
-                  )}
-                  {proposal.salesperson && (
-                    <InfoRow label="Vendedor">{proposal.salesperson}</InfoRow>
-                  )}
-                  {proposal.contractedScope && (
-                    <InfoRow label="Escopo contratado">{proposal.contractedScope}</InfoRow>
-                  )}
-                  {proposal.plannedHours !== undefined && (
-                    <InfoRow label="Horas previstas">{proposal.plannedHours} h</InfoRow>
-                  )}
-                  {proposal.plannedTravelHours !== undefined && (
-                    <InfoRow label="Deslocamento previsto">{proposal.plannedTravelHours} h</InfoRow>
-                  )}
-                  {proposal.value !== undefined && (
-                    <InfoRow label="Valor">{formatCurrency(proposal.value)}</InfoRow>
-                  )}
-                </dl>
-              </section>
-            )}
+            <Tabs defaultValue="atendimento">
+              <TabsList aria-label="Seções da ordem de serviço">
+                <TabsTrigger value="atendimento">Atendimento</TabsTrigger>
+                <TabsTrigger value="execucao">Execução</TabsTrigger>
+                <TabsTrigger value="fechamento">Fechamento</TabsTrigger>
+              </TabsList>
 
-            <section aria-labelledby="order-extras-heading">
-              <h3
-                id="order-extras-heading"
-                className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted-foreground"
-              >
-                <ClipboardList className="size-4" aria-hidden="true" />
-                Itens adicionais
-              </h3>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Tudo que sair do escopo contratado é registrado aqui e depende de aprovação do
-                Comercial.
-              </p>
-              {order.additionalItems && order.additionalItems.length > 0 ? (
-                <ul className="mt-3 space-y-2" role="list">
-                  {order.additionalItems.map((item) => (
-                    <AdditionalItemRow
-                      key={item.id}
-                      item={item}
-                      canDecide={canDecideItems}
-                      busy={busyItem}
-                      onDecide={(itemId, decision) => void handleDecide(itemId, decision)}
-                    />
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-3 rounded-xl border border-dashed border-border bg-muted/35 p-4 text-center text-sm text-muted-foreground">
-                  Nenhum item adicional registrado nesta ordem.
-                </p>
-              )}
-            </section>
+              {/* ---------------------- Aba Atendimento ---------------------- */}
+              <TabsContent value="atendimento" className="mt-4 space-y-6">
+                <section aria-labelledby="order-client-heading">
+                  <h3
+                    id="order-client-heading"
+                    className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted-foreground"
+                  >
+                    <ReceiptText className="size-4" aria-hidden="true" />
+                    Cliente e endereço
+                  </h3>
+                  <dl className="mt-3 space-y-2.5">
+                    <InfoRow label="Cliente">{order.clientName ?? 'Cliente não informado'}</InfoRow>
+                    {order.clientCnpj && <InfoRow label="CNPJ">{order.clientCnpj}</InfoRow>}
+                    {order.plantName && <InfoRow label="Planta">{order.plantName}</InfoRow>}
+                    {(order.plantAddress || order.location) && (
+                      <InfoRow label="Endereço">{order.plantAddress ?? order.location}</InfoRow>
+                    )}
+                    <InfoRow label="Tipo de serviço">{order.type}</InfoRow>
+                    {order.modality && <InfoRow label="Modalidade">{order.modality}</InfoRow>}
+                  </dl>
+                  <p className="mt-3 text-sm text-foreground">{order.description}</p>
+                </section>
 
-            {/* Sugestão de técnico: nota por habilidade, distância,
-               certificações e carga; confirmação é do Líder Técnico.
-               Gestor acompanha em leitura (sem botão de designar). */}
-            {(profile === 'lider' || profile === 'gestor') && (
-              <section aria-labelledby="order-suggestion-outer-heading">
-                <h3 id="order-suggestion-outer-heading" className="sr-only">
-                  Sugestão de técnico para a OS
-                </h3>
-                <TechnicianSuggestionSection
-                  order={order}
-                  canConfirm={profile === 'lider'}
-                  onOrderChanged={() => {
-                    onOrderChanged()
-                    void reload()
-                  }}
-                />
-              </section>
-            )}
+                {proposal && (
+                  <section
+                    aria-labelledby="order-proposal-heading"
+                    className="rounded-xl border border-border bg-muted/25 p-4"
+                  >
+                    <h3
+                      id="order-proposal-heading"
+                      className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted-foreground"
+                    >
+                      <ReceiptText className="size-4" aria-hidden="true" />
+                      Proposta
+                    </h3>
+                    <dl className="mt-3 space-y-2.5">
+                      {proposal.proposalNumber && (
+                        <InfoRow label="Nº da proposta">{proposal.proposalNumber}</InfoRow>
+                      )}
+                      {proposal.erpOrderNumber && (
+                        <InfoRow label="Nº da OS no M8">{proposal.erpOrderNumber}</InfoRow>
+                      )}
+                      {proposal.salesperson && (
+                        <InfoRow label="Vendedor">{proposal.salesperson}</InfoRow>
+                      )}
+                      {proposal.contractedScope && (
+                        <InfoRow label="Escopo contratado">{proposal.contractedScope}</InfoRow>
+                      )}
+                      {proposal.plannedHours !== undefined && (
+                        <InfoRow label="Horas previstas">{proposal.plannedHours} h</InfoRow>
+                      )}
+                      {proposal.plannedTravelHours !== undefined && (
+                        <InfoRow label="Deslocamento previsto">
+                          {proposal.plannedTravelHours} h
+                        </InfoRow>
+                      )}
+                      {proposal.value !== undefined && (
+                        <InfoRow label="Valor">{formatCurrency(proposal.value)}</InfoRow>
+                      )}
+                    </dl>
+                  </section>
+                )}
 
-            <form onSubmit={handleRequestItem} className="mt-4 space-y-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="additional-item-description">
-                  Solicitar item adicional (fora do escopo)
-                </Label>
-                <Textarea
-                  id="additional-item-description"
-                  value={itemDescription}
-                  onChange={(event) => setItemDescription(event.target.value)}
-                  placeholder="Descreva o serviço ou peça solicitada fora do escopo contratado…"
-                  rows={2}
-                />
-              </div>
-              <div className="flex items-end gap-2">
-                <div className="w-32 space-y-1.5">
-                  <Label htmlFor="additional-item-hours">Horas (opcional)</Label>
-                  <Input
-                    id="additional-item-hours"
-                    inputMode="decimal"
-                    value={itemHours}
-                    onChange={(event) => setItemHours(event.target.value)}
-                  />
-                </div>
-                <Button type="submit" size="sm" disabled={busyItem || !itemDescription.trim()}>
-                  {busyItem && <Loader2 className="mr-1 size-4 animate-spin" aria-hidden="true" />}
-                  Registrar item
-                </Button>
-              </div>
-            </form>
-
-            {/* Painel de Conferência (Líder Técnico): relatório, laudos e
-               aceite lado a lado, com validar/devolver e aval do Gestor.
-               Só aparece quando a OS está em conferência. */}
-            {showReviewPanel && (
-              <section aria-labelledby="order-review-heading">
-                <h3
-                  id="order-review-heading"
-                  className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted-foreground"
-                >
-                  <ClipboardList className="size-4" aria-hidden="true" />
-                  Conferência do Líder Técnico
-                </h3>
-                <div className="mt-3">
-                  <ReviewPanel
-                    order={order}
-                    busy={busyDeliverableId !== null || submitBusy}
-                    onValidate={(itemId) => void handleReviewValidate(itemId)}
-                    onReturn={(itemId, reason) => void handleReviewReturn(itemId, reason)}
-                    onRequestAssessment={() => void handleRequestManagerReview()}
-                    onGiveAssessment={(decision, comment) =>
-                      void handleGiveManagerReview(decision, comment)
+                {seesTriage && order.status === 'Aberta' && (
+                  <TriagePanel
+                    triage={triage}
+                    loading={triageLoading}
+                    canOperate={canOperateTriage}
+                    busy={triageBusy}
+                    answers={triageAnswers}
+                    note={triageNote}
+                    onAnswerChange={(questionId, answer) =>
+                      setTriageAnswers((current) => ({ ...current, [questionId]: answer }))
                     }
+                    onNoteChange={setTriageNote}
+                    onRecord={(outcome) => void handleRecordTriage(outcome)}
                   />
-                </div>
-              </section>
-            )}
+                )}
 
-            {/* Quadro de Entregáveis: relatório + aceite sempre; um laudo por
-               sensor calibrado. Regra 100% na camada de serviços. */}
-            <section aria-labelledby="order-deliverables-heading">
-              <h3
-                id="order-deliverables-heading"
-                className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted-foreground"
-              >
-                <FileCheck2 className="size-4" aria-hidden="true" />
-                Entregáveis
-              </h3>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Quem executa anexa os entregáveis; o Gestor e o Líder Técnico validam ou devolvem
-                com justificativa.
-              </p>
-              {order.status === 'Concluída' && order.validationPending === false && (
-                <p
-                  role="status"
-                  className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#2E7D32]/10 px-3 py-1 text-xs font-bold text-[#2E7D32]"
-                >
-                  <Check className="size-4" aria-hidden="true" />
-                  Validada
-                </p>
-              )}
-              <div className="mt-3">
-                <DeliverablesBoard
-                  items={deliverableItemsFor(order)}
-                  canAttach={canAttachDeliverables}
-                  canReview={canReviewDeliverables}
-                  busyItemId={busyDeliverableId}
-                  onAttach={(itemId, fileName) => void handleAttachDeliverable(itemId, fileName)}
-                  onValidate={(itemId) => void handleValidateDeliverable(itemId)}
-                  onReturn={(itemId, reason) => void handleReturnDeliverable(itemId, reason)}
-                />
-              </div>
-            </section>
+                {/* Diagnóstico assistido por IA (Groq): sugestões só com
+                   confirmação explícita do técnico antes de gravar. */}
+                <AiDiagnosisSection order={order} onOrderChanged={() => void reload()} />
 
-            {/* Relatório de Serviço (RS): gerado da OS ou importado (Plantec);
-               devolução é exclusiva do Líder Técnico. Regra no serviço. */}
-            <section aria-labelledby="order-service-report-heading">
-              <h3
-                id="order-service-report-heading"
-                className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted-foreground"
-              >
-                <FileText className="size-4" aria-hidden="true" />
-                Relatório de Serviço
-              </h3>
-              <div className="mt-3">
-                <ServiceReportSection
-                  order={order}
-                  canEdit={canAttachDeliverables}
-                  canReturn={profile === 'lider'}
-                  busy={submitBusy}
-                  onOrderChanged={() => {
-                    onOrderChanged()
-                    void reload()
-                  }}
-                />
-              </div>
-            </section>
-
-            {/* Laudos de Calibração: um por sensor calibrado; só existe em
-               OS com calibração. Regra no serviço de laudos. */}
-            {orderNeedsCalibration(order) && (
-              <section aria-labelledby="order-calibration-reports-heading">
-                <h3
-                  id="order-calibration-reports-heading"
-                  className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted-foreground"
-                >
-                  <FileText className="size-4" aria-hidden="true" />
-                  Laudos de Calibração
-                </h3>
-                <div className="mt-3">
-                  <CalibrationReportsSection
-                    order={order}
-                    canEdit={canAttachDeliverables}
-                    canReturn={profile === 'lider'}
-                    onOrderChanged={() => {
-                      onOrderChanged()
-                      void reload()
-                    }}
-                  />
-                </div>
-              </section>
-            )}
-
-            {/* Aceite incontestável do cliente: assinatura direta (1ª opção)
-               ou e-mail (risco maior, aprovação do Líder); ressalvas viram
-               pendências que bloqueiam a conclusão. Regra no serviço. */}
-            <section aria-labelledby="order-acceptance-heading">
-              <h3
-                id="order-acceptance-heading"
-                className="text-sm font-bold uppercase tracking-wide text-muted-foreground"
-              >
-                Aceite do cliente
-              </h3>
-              <div className="mt-3">
-                <AcceptanceSection
-                  order={order}
-                  canCollect={canAttachDeliverables}
-                  canReview={canReviewDeliverables}
-                  busy={acceptanceBusy}
-                  onAcceptanceSaved={() => {
-                    onOrderChanged()
-                    void reload()
-                  }}
-                  onReviewEmail={(recordId, decision) =>
-                    void handleReviewEmailAcceptance(recordId, decision)
-                  }
-                  onResolvePendency={(pendencyId, resolution) =>
-                    void handleResolveAcceptancePendency(pendencyId, resolution)
-                  }
-                />
-              </div>
-            </section>
-
-            {/* Peças usadas e horas trabalhadas, salvas na OS antes do envio. */}
-            <section aria-labelledby="order-execution-log-heading">
-              <h3
-                id="order-execution-log-heading"
-                className="text-sm font-bold uppercase tracking-wide text-muted-foreground"
-              >
-                Peças usadas e horas trabalhadas
-              </h3>
-              <div className="mt-3">
-                <ExecutionLogForm
-                  partsUsed={order.partsUsed ?? []}
-                  workHours={order.workHours}
-                  typicalParts={typicalParts}
-                  canEdit={canAttachDeliverables}
-                  busy={execLogBusy}
-                  onSave={(parts, hours) => void handleSaveExecutionLog(parts, hours)}
-                />
-              </div>
-            </section>
-
-            {/* Enviar para conferência: só com checklist completo e todos os
-               entregáveis anexados; faltando algo, a lista vem em vermelho. */}
-            {canAttachDeliverables && (
-              <section
-                aria-labelledby="order-submit-review-heading"
-                className="rounded-xl border border-border bg-muted/25 p-4"
-              >
-                <h3
-                  id="order-submit-review-heading"
-                  className="text-sm font-bold uppercase tracking-wide text-muted-foreground"
-                >
-                  Envio para conferência
-                </h3>
-                {(() => {
-                  const readiness = executionReviewReadiness(order)
-                  if (readiness.ready) {
-                    return (
-                      <div className="mt-3 flex flex-wrap items-center gap-3">
-                        <Button
-                          type="button"
-                          disabled={submitBusy}
-                          onClick={() => void handleSubmitForReview()}
-                        >
-                          {submitBusy ? (
-                            <Loader2 className="mr-1.5 size-4 animate-spin" aria-hidden="true" />
-                          ) : (
-                            <Send className="mr-1.5 size-4" aria-hidden="true" />
-                          )}
-                          Enviar para conferência
-                        </Button>
+                <section aria-labelledby="order-history-heading">
+                  <h3
+                    id="order-history-heading"
+                    className="text-sm font-bold uppercase tracking-wide text-muted-foreground"
+                  >
+                    Histórico
+                  </h3>
+                  <ol className="mt-3 space-y-2 border-l border-border pl-4" role="list">
+                    {order.history.map((entry) => (
+                      <li key={entry.id} className="text-sm">
+                        <p className="text-foreground">
+                          <strong>{entry.author}</strong> {entry.event}
+                        </p>
                         <p className="text-xs text-muted-foreground">
-                          A conclusão da OS continua sendo exclusiva do Gestor/Líder Técnico.
+                          {formatDateTime(entry.date)}
                         </p>
-                      </div>
-                    )
-                  }
-                  return (
-                    <div className="mt-3 space-y-3">
-                      <div
-                        role="alert"
-                        className="rounded-lg border border-[#C62828]/30 bg-[#C62828]/[0.08] px-3 py-2 text-sm text-[#B32222]"
-                      >
-                        <p className="font-semibold">
-                          <AlertTriangle
-                            className="mr-1 inline size-4 align-[-3px]"
-                            aria-hidden="true"
-                          />
-                          Faltando para enviar para conferência:
-                        </p>
-                        <ul className="mt-1 list-inside list-disc" role="list">
-                          {readiness.missing.map((label) => (
-                            <li key={label}>{label}</li>
-                          ))}
-                        </ul>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-3">
-                        <Button type="button" disabled aria-disabled="true">
-                          <Send className="mr-1.5 size-4" aria-hidden="true" />
-                          Enviar para conferência
-                        </Button>
-                        {order.status !== 'Em execução' && (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            disabled={submitBusy}
-                            onClick={() => void handleMarkAwaitingDeliverables()}
-                          >
-                            Marcar como &ldquo;Em execução&rdquo;
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  )
-                })()}
-              </section>
-            )}
+                      </li>
+                    ))}
+                  </ol>
+                </section>
 
-            {canExecuteOffline && (
-              <section aria-labelledby="order-offline-heading">
-                <h3
-                  id="order-offline-heading"
-                  className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted-foreground"
-                >
-                  <WifiOff className="size-4" aria-hidden="true" />
-                  Execução offline
-                </h3>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Trabalhe esta ordem sem internet: checklist, laudo, relatório e aceite ficam
-                  salvos no aparelho e são enviados quando a conexão voltar.
-                </p>
-                <div className="mt-3">
-                  <OfflineExecutionPanel orderId={order.id} onSynced={() => void reload()} />
-                </div>
-              </section>
-            )}
+                {/* Sugestão de técnico: só para Gestor e Líder Técnico. Nota por
+                   habilidade, distância, certificações e carga; confirmação é do
+                   Líder Técnico. Gestor acompanha em leitura. */}
+                {(profile === 'lider' || profile === 'gestor') && (
+                  <section aria-labelledby="order-suggestion-outer-heading">
+                    <h3 id="order-suggestion-outer-heading" className="sr-only">
+                      Sugestão de técnico para a OS
+                    </h3>
+                    <TechnicianSuggestionSection
+                      order={order}
+                      canConfirm={profile === 'lider'}
+                      onOrderChanged={() => {
+                        onOrderChanged()
+                        void reload()
+                      }}
+                    />
+                  </section>
+                )}
+              </TabsContent>
 
-            {seesTriage && order.status === 'Aberta' && (
-              <TriagePanel
-                triage={triage}
-                loading={triageLoading}
-                canOperate={canOperateTriage}
-                busy={triageBusy}
-                answers={triageAnswers}
-                note={triageNote}
-                onAnswerChange={(questionId, answer) =>
-                  setTriageAnswers((current) => ({ ...current, [questionId]: answer }))
-                }
-                onNoteChange={setTriageNote}
-                onRecord={(outcome) => void handleRecordTriage(outcome)}
-              />
-            )}
+              {/* ----------------------- Aba Execução ----------------------- */}
+              <TabsContent value="execucao" className="mt-4 space-y-6">
+                {/* Peças usadas e horas trabalhadas, salvas na OS antes do envio. */}
+                <section aria-labelledby="order-execution-log-heading">
+                  <h3
+                    id="order-execution-log-heading"
+                    className="text-sm font-bold uppercase tracking-wide text-muted-foreground"
+                  >
+                    Peças usadas e horas trabalhadas
+                  </h3>
+                  <div className="mt-3">
+                    <ExecutionLogForm
+                      partsUsed={order.partsUsed ?? []}
+                      workHours={order.workHours}
+                      typicalParts={typicalParts}
+                      canEdit={canAttachDeliverables}
+                      busy={execLogBusy}
+                      onSave={(parts, hours) => void handleSaveExecutionLog(parts, hours)}
+                    />
+                  </div>
+                </section>
 
-            {/* Diagnóstico assistido por IA (Groq): sugestões só com
-               confirmação explícita do técnico antes de gravar. */}
-            <AiDiagnosisSection order={order} onOrderChanged={() => void reload()} />
-
-            <section aria-labelledby="order-history-heading">
-              <h3
-                id="order-history-heading"
-                className="text-sm font-bold uppercase tracking-wide text-muted-foreground"
-              >
-                Histórico
-              </h3>
-              <ol className="mt-3 space-y-2 border-l border-border pl-4" role="list">
-                {order.history.map((entry) => (
-                  <li key={entry.id} className="text-sm">
-                    <p className="text-foreground">
-                      <strong>{entry.author}</strong> {entry.event}
+                <section aria-labelledby="order-extras-heading">
+                  <h3
+                    id="order-extras-heading"
+                    className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted-foreground"
+                  >
+                    <ClipboardList className="size-4" aria-hidden="true" />
+                    Itens adicionais
+                  </h3>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Tudo que sair do escopo contratado é registrado aqui e depende de aprovação do
+                    Comercial.
+                  </p>
+                  {order.additionalItems && order.additionalItems.length > 0 ? (
+                    <ul className="mt-3 space-y-2" role="list">
+                      {order.additionalItems.map((item) => (
+                        <AdditionalItemRow
+                          key={item.id}
+                          item={item}
+                          canDecide={canDecideItems}
+                          busy={busyItem}
+                          onDecide={(itemId, decision) => void handleDecide(itemId, decision)}
+                        />
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-3 rounded-xl border border-dashed border-border bg-muted/35 p-4 text-center text-sm text-muted-foreground">
+                      Nenhum item adicional registrado nesta ordem.
                     </p>
-                    <p className="text-xs text-muted-foreground">{formatDateTime(entry.date)}</p>
-                  </li>
-                ))}
-              </ol>
-            </section>
+                  )}
+                </section>
+
+                <form onSubmit={handleRequestItem} className="space-y-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="additional-item-description">
+                      Solicitar item adicional (fora do escopo)
+                    </Label>
+                    <Textarea
+                      id="additional-item-description"
+                      value={itemDescription}
+                      onChange={(event) => setItemDescription(event.target.value)}
+                      placeholder="Descreva o serviço ou peça solicitada fora do escopo contratado…"
+                      rows={2}
+                    />
+                  </div>
+                  <div className="flex items-end gap-2">
+                    <div className="w-32 space-y-1.5">
+                      <Label htmlFor="additional-item-hours">Horas (opcional)</Label>
+                      <Input
+                        id="additional-item-hours"
+                        inputMode="decimal"
+                        value={itemHours}
+                        onChange={(event) => setItemHours(event.target.value)}
+                      />
+                    </div>
+                    <Button type="submit" size="sm" disabled={busyItem || !itemDescription.trim()}>
+                      {busyItem && (
+                        <Loader2 className="mr-1 size-4 animate-spin" aria-hidden="true" />
+                      )}
+                      Registrar item
+                    </Button>
+                  </div>
+                </form>
+
+                {canExecuteOffline && (
+                  <section aria-labelledby="order-offline-heading">
+                    <h3
+                      id="order-offline-heading"
+                      className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted-foreground"
+                    >
+                      <WifiOff className="size-4" aria-hidden="true" />
+                      Execução offline
+                    </h3>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Trabalhe esta ordem sem internet: checklist, laudo, relatório e aceite ficam
+                      salvos no aparelho e são enviados quando a conexão voltar.
+                    </p>
+                    <div className="mt-3">
+                      <OfflineExecutionPanel orderId={order.id} onSynced={() => void reload()} />
+                    </div>
+                  </section>
+                )}
+              </TabsContent>
+
+              {/* ---------------------- Aba Fechamento ---------------------- */}
+              <TabsContent value="fechamento" className="mt-4 space-y-6">
+                {/* Relatório de Serviço (RS): gerado da OS ou importado (Plantec);
+                   devolução é exclusiva do Líder Técnico. Regra no serviço. */}
+                <section aria-labelledby="order-service-report-heading">
+                  <h3
+                    id="order-service-report-heading"
+                    className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted-foreground"
+                  >
+                    <FileText className="size-4" aria-hidden="true" />
+                    Relatório de Serviço
+                  </h3>
+                  <div className="mt-3">
+                    <ServiceReportSection
+                      order={order}
+                      canEdit={canAttachDeliverables}
+                      canReturn={profile === 'lider'}
+                      busy={submitBusy}
+                      onOrderChanged={() => {
+                        onOrderChanged()
+                        void reload()
+                      }}
+                    />
+                  </div>
+                </section>
+
+                {/* Laudos de Calibração: um por sensor calibrado; só existe em
+                   OS com calibração. Regra no serviço de laudos. */}
+                {orderNeedsCalibration(order) && (
+                  <section aria-labelledby="order-calibration-reports-heading">
+                    <h3
+                      id="order-calibration-reports-heading"
+                      className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted-foreground"
+                    >
+                      <FileText className="size-4" aria-hidden="true" />
+                      Laudos de Calibração
+                    </h3>
+                    <div className="mt-3">
+                      <CalibrationReportsSection
+                        order={order}
+                        canEdit={canAttachDeliverables}
+                        canReturn={profile === 'lider'}
+                        onOrderChanged={() => {
+                          onOrderChanged()
+                          void reload()
+                        }}
+                      />
+                    </div>
+                  </section>
+                )}
+
+                {/* Aceite incontestável do cliente: assinatura direta (1ª opção)
+                   ou e-mail (risco maior, aprovação do Líder); ressalvas viram
+                   pendências que bloqueiam a conclusão. Regra no serviço. */}
+                <section aria-labelledby="order-acceptance-heading">
+                  <h3
+                    id="order-acceptance-heading"
+                    className="text-sm font-bold uppercase tracking-wide text-muted-foreground"
+                  >
+                    Aceite do cliente
+                  </h3>
+                  <div className="mt-3">
+                    <AcceptanceSection
+                      order={order}
+                      canCollect={canAttachDeliverables}
+                      canReview={canReviewDeliverables}
+                      busy={acceptanceBusy}
+                      onAcceptanceSaved={() => {
+                        onOrderChanged()
+                        void reload()
+                      }}
+                      onReviewEmail={(recordId, decision) =>
+                        void handleReviewEmailAcceptance(recordId, decision)
+                      }
+                      onResolvePendency={(pendencyId, resolution) =>
+                        void handleResolveAcceptancePendency(pendencyId, resolution)
+                      }
+                    />
+                  </div>
+                </section>
+
+                {/* Quadro de Entregáveis: relatório + aceite sempre; um laudo por
+                   sensor calibrado. Regra 100% na camada de serviços. */}
+                <section aria-labelledby="order-deliverables-heading">
+                  <h3
+                    id="order-deliverables-heading"
+                    className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted-foreground"
+                  >
+                    <FileCheck2 className="size-4" aria-hidden="true" />
+                    Entregáveis
+                  </h3>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Quem executa anexa os entregáveis; o Gestor e o Líder Técnico validam ou
+                    devolvem com justificativa.
+                  </p>
+                  {order.status === 'Concluída' && order.validationPending === false && (
+                    <p
+                      role="status"
+                      className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#2E7D32]/10 px-3 py-1 text-xs font-bold text-[#2E7D32]"
+                    >
+                      <Check className="size-4" aria-hidden="true" />
+                      Validada
+                    </p>
+                  )}
+                  <div className="mt-3">
+                    <DeliverablesBoard
+                      items={deliverableItemsFor(order)}
+                      canAttach={canAttachDeliverables}
+                      canReview={canReviewDeliverables}
+                      busyItemId={busyDeliverableId}
+                      onAttach={(itemId, fileName) =>
+                        void handleAttachDeliverable(itemId, fileName)
+                      }
+                      onValidate={(itemId) => void handleValidateDeliverable(itemId)}
+                      onReturn={(itemId, reason) => void handleReturnDeliverable(itemId, reason)}
+                    />
+                  </div>
+                </section>
+
+                {/* Enviar para conferência: só com checklist completo e todos os
+                   entregáveis anexados; faltando algo, a lista vem em vermelho. */}
+                {canAttachDeliverables && (
+                  <section
+                    aria-labelledby="order-submit-review-heading"
+                    className="rounded-xl border border-border bg-muted/25 p-4"
+                  >
+                    <h3
+                      id="order-submit-review-heading"
+                      className="text-sm font-bold uppercase tracking-wide text-muted-foreground"
+                    >
+                      Envio para conferência
+                    </h3>
+                    {(() => {
+                      const readiness = executionReviewReadiness(order)
+                      if (readiness.ready) {
+                        return (
+                          <div className="mt-3 flex flex-wrap items-center gap-3">
+                            <Button
+                              type="button"
+                              disabled={submitBusy}
+                              onClick={() => void handleSubmitForReview()}
+                            >
+                              {submitBusy ? (
+                                <Loader2
+                                  className="mr-1.5 size-4 animate-spin"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <Send className="mr-1.5 size-4" aria-hidden="true" />
+                              )}
+                              Enviar para conferência
+                            </Button>
+                            <p className="text-xs text-muted-foreground">
+                              A conclusão da OS continua sendo exclusiva do Gestor/Líder Técnico.
+                            </p>
+                          </div>
+                        )
+                      }
+                      return (
+                        <div className="mt-3 space-y-3">
+                          <div
+                            role="alert"
+                            className="rounded-lg border border-[#C62828]/30 bg-[#C62828]/[0.08] px-3 py-2 text-sm text-[#B32222]"
+                          >
+                            <p className="font-semibold">
+                              <AlertTriangle
+                                className="mr-1 inline size-4 align-[-3px]"
+                                aria-hidden="true"
+                              />
+                              Faltando para enviar para conferência:
+                            </p>
+                            <ul className="mt-1 list-inside list-disc" role="list">
+                              {readiness.missing.map((label) => (
+                                <li key={label}>{label}</li>
+                              ))}
+                            </ul>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-3">
+                            <Button type="button" disabled aria-disabled="true">
+                              <Send className="mr-1.5 size-4" aria-hidden="true" />
+                              Enviar para conferência
+                            </Button>
+                            {order.status !== 'Em execução' && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                disabled={submitBusy}
+                                onClick={() => void handleMarkAwaitingDeliverables()}
+                              >
+                                Marcar como &ldquo;Em execução&rdquo;
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })()}
+                  </section>
+                )}
+
+                {/* Painel de Conferência (Líder Técnico): relatório, laudos e
+                   aceite lado a lado, com validar/devolver e aval do Gestor.
+                   Só aparece quando a OS está em conferência. */}
+                {showReviewPanel && (
+                  <section aria-labelledby="order-review-heading">
+                    <h3
+                      id="order-review-heading"
+                      className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted-foreground"
+                    >
+                      <ClipboardList className="size-4" aria-hidden="true" />
+                      Conferência do Líder Técnico
+                    </h3>
+                    <div className="mt-3">
+                      <ReviewPanel
+                        order={order}
+                        busy={busyDeliverableId !== null || submitBusy}
+                        onValidate={(itemId) => void handleReviewValidate(itemId)}
+                        onReturn={(itemId, reason) => void handleReviewReturn(itemId, reason)}
+                        onRequestAssessment={() => void handleRequestManagerReview()}
+                        onGiveAssessment={(decision, comment) =>
+                          void handleGiveManagerReview(decision, comment)
+                        }
+                      />
+                    </div>
+                  </section>
+                )}
+              </TabsContent>
+            </Tabs>
           </div>
         )}
       </DialogContent>
