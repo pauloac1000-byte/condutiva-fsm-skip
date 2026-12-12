@@ -108,7 +108,6 @@ export function mapsUrlForAddress(address: string): string {
 /* ------------------------------------------------------------------ */
 
 export function MyTodayOrders() {
-  const navigate = useNavigate()
   const { toast } = useToast()
   const { user } = useProfile()
   const { online, pendingCount, syncNow } = useOfflineSync()
@@ -256,8 +255,8 @@ export function MyTodayOrders() {
                       <p className="text-sm text-muted-foreground">
                         {address || 'Endereço não informado'}
                       </p>
-                      {order.assetName && (
-                        <p className="text-xs text-muted-foreground">Ativo: {order.assetName}</p>
+                      {order.assetId && (
+                        <p className="text-xs text-muted-foreground">Ativo: {order.assetId}</p>
                       )}
                     </CardHeader>
                     <CardContent className="space-y-3">
