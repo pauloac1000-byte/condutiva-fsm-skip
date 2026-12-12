@@ -1,10 +1,20 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Eye, EyeOff, Loader2, LogIn, Mail, TriangleAlert } from 'lucide-react'
+import {
+  Eye,
+  EyeOff,
+  Loader2,
+  LogIn,
+  Mail,
+  TriangleAlert,
+  UserPlus,
+  type LucideIcon,
+} from 'lucide-react'
 
 import logo from '@/assets/logo-condutiva-fsm-d909b.png'
 import pb from '@/lib/pocketbase/client'
 import { useProfile } from '@/contexts/ProfileContext'
+import { solicitarAcesso } from '@/services/accessRequestService'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -23,9 +33,18 @@ export function Login() {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState<'login' | 'reset' | null>(null)
+  const [busy, setBusy] = useState<'login' | 'reset' | 'solicitar' | null>(null)
   const [resetSent, setResetSent] = useState(false)
   const [mailConfigured, setMailConfigured] = useState<boolean | null>(null)
+
+  // Estado do formulário "Solicitar acesso" (conta nasce Pendente).
+  const [modo, setModo] = useState<'login' | 'solicitar'>('login')
+  const [solicitacaoEnviada, setSolicitacaoEnviada] = useState(false)
+  const [nome, setNome] = useState('')
+  const [emailSolicitacao, setEmailSolicitacao] = useState('')
+  const [empresa, setEmpresa] = useState('')
+  const [senhaSolicitacao, setSenhaSolicitacao] = useState('')
+  const [mostrarSenhaSolicitacao, setMostrarSenhaSolicitacao] = useState(false)
 
   // Estado do envio de e-mail no servidor (hook mail_status.pb.js): enquanto
   // não sabemos, a mensagem de redefinição fica neutra; sem SMTP, ela é
@@ -53,6 +72,38 @@ export function Login() {
       navigate(from, { replace: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível entrar.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function handleSolicitar(event: FormEvent) {
+    event.preventDefault()
+    setError('')
+    if (!nome.trim()) {
+      setError('Informe seu nome.')
+      return
+    }
+    if (!emailSolicitacao.trim()) {
+      setError('Informe seu e-mail.')
+      return
+    }
+    if (senhaSolicitacao.length < 8) {
+      setError('A senha precisa ter pelo menos 8 caracteres.')
+      return
+    }
+    setBusy('solicitar')
+    try {
+      await solicitarAcesso({
+        nome,
+        email: emailSolicitacao,
+        empresa,
+        senha: senhaSolicitacao,
+      })
+      setSolicitacaoEnviada(true)
+      setSenhaSolicitacao('')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível enviar a solicitação.')
     } finally {
       setBusy(null)
     }
@@ -87,18 +138,43 @@ export function Login() {
             className="h-auto w-auto max-h-28 object-contain"
             fetchPriority="high"
           />
-          <h1 className="mt-6 text-xl font-semibold text-[#111311]">Acesse sua conta</h1>
+          <h1 className="mt-6 text-xl font-semibold text-[#111311]">
+            {modo === 'solicitar' ? 'Solicitar acesso' : 'Acesse sua conta'}
+          </h1>
           <p className="mt-1 text-sm text-[#6B6B6B]">
-            Entre com o e-mail e a senha do Condutiva FSM.
+            {modo === 'solicitar'
+              ? 'Preencha seus dados e aguarde a aprovação do Gestor.'
+              : 'Entre com o e-mail e a senha do Condutiva FSM.'}
           </p>
         </div>
 
         <form
-          onSubmit={handleSubmit}
+          onSubmit={modo === 'solicitar' ? handleSolicitar : handleSubmit}
           className="rounded-2xl border border-[#DFE3D4] bg-white p-6 shadow-sm"
           noValidate
         >
-          {resetSent ? (
+          {modo === 'solicitar' ? (
+            <SolicitarAcessoFields
+              busy={busy === 'solicitar'}
+              sent={solicitacaoEnviada}
+              error={error}
+              nome={nome}
+              setNome={setNome}
+              emailSolicitacao={emailSolicitacao}
+              setEmailSolicitacao={setEmailSolicitacao}
+              empresa={empresa}
+              setEmpresa={setEmpresa}
+              senhaSolicitacao={senhaSolicitacao}
+              setSenhaSolicitacao={setSenhaSolicitacao}
+              mostrarSenhaSolicitacao={mostrarSenhaSolicitacao}
+              setMostrarSenhaSolicitacao={setMostrarSenhaSolicitacao}
+              onVoltar={() => {
+                setModo('login')
+                setError('')
+                setSolicitacaoEnviada(false)
+              }}
+            />
+          ) : resetSent ? (
             <div className="space-y-4 text-center" role="status">
               {mailConfigured ? (
                 <>
@@ -211,10 +287,171 @@ export function Login() {
                   </>
                 )}
               </Button>
+
+              <p className="text-center text-sm text-[#6B6B6B]">
+                Não tem conta?{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModo('solicitar')
+                    setError('')
+                  }}
+                  className="font-medium text-[#4D7C0F] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4D7C0F] focus-visible:ring-offset-2 focus-visible:ring-offset-white rounded"
+                >
+                  Solicitar acesso
+                </button>
+              </p>
             </div>
           )}
         </form>
       </div>
+    </div>
+  )
+}
+
+interface SolicitarAcessoProps {
+  busy: boolean
+  sent: boolean
+  error: string
+  nome: string
+  setNome: (v: string) => void
+  emailSolicitacao: string
+  setEmailSolicitacao: (v: string) => void
+  empresa: string
+  setEmpresa: (v: string) => void
+  senhaSolicitacao: string
+  setSenhaSolicitacao: (v: string) => void
+  mostrarSenhaSolicitacao: boolean
+  setMostrarSenhaSolicitacao: (v: boolean) => void
+  onVoltar: () => void
+}
+
+/**
+ * Formulário de "Solicitar acesso": nome, e-mail, empresa (opcional) e senha.
+ * A conta nasce PENDENTE no servidor — o Gestor aprova depois. Segue o mesmo
+ * visual do login (mesma borda, mesmos campos, botão verde da marca).
+ */
+function SolicitarAcessoFields(props: SolicitarAcessoProps) {
+  if (props.sent) {
+    return (
+      <div className="space-y-4 text-center" role="status">
+        <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-[#B9D232]/15">
+          <Mail className="size-6 text-[#4D7C0F]" aria-hidden="true" />
+        </div>
+        <div>
+          <p className="font-semibold text-[#111311]">Solicitação enviada</p>
+          <p className="mt-1 text-sm text-[#6B6B6B]">
+            Aguarde aprovação do Gestor. Você receberá a confirmação no e-mail informado.
+          </p>
+        </div>
+        <Button type="button" variant="outline" className="w-full" onClick={props.onVoltar}>
+          Voltar ao login
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <Label htmlFor="solicitar-nome">Nome</Label>
+        <Input
+          id="solicitar-nome"
+          type="text"
+          autoComplete="name"
+          placeholder="Seu nome completo"
+          value={props.nome}
+          onChange={(e) => props.setNome(e.target.value)}
+          required
+        />
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="solicitar-email">E-mail</Label>
+        <Input
+          id="solicitar-email"
+          type="email"
+          autoComplete="email"
+          placeholder="voce@empresa.com.br"
+          value={props.emailSolicitacao}
+          onChange={(e) => props.setEmailSolicitacao(e.target.value)}
+          required
+        />
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="solicitar-empresa">
+          Empresa <span className="text-xs text-[#9CA3AF]">(opcional)</span>
+        </Label>
+        <Input
+          id="solicitar-empresa"
+          type="text"
+          autoComplete="organization"
+          placeholder="Nome da empresa"
+          value={props.empresa}
+          onChange={(e) => props.setEmpresa(e.target.value)}
+        />
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="solicitar-senha">Senha</Label>
+        <div className="relative">
+          <Input
+            id="solicitar-senha"
+            type={props.mostrarSenhaSolicitacao ? 'text' : 'password'}
+            autoComplete="new-password"
+            placeholder="Mínimo de 8 caracteres"
+            className="pr-10"
+            value={props.senhaSolicitacao}
+            onChange={(e) => props.setSenhaSolicitacao(e.target.value)}
+            required
+            minLength={8}
+          />
+          <button
+            type="button"
+            onClick={() => props.setMostrarSenhaSolicitacao(!props.mostrarSenhaSolicitacao)}
+            aria-label={props.mostrarSenhaSolicitacao ? 'Ocultar senha' : 'Mostrar senha'}
+            className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded text-[#6B6B6B] hover:text-[#111311] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4D7C0F]"
+          >
+            {props.mostrarSenhaSolicitacao ? (
+              <EyeOff className="size-4" aria-hidden="true" />
+            ) : (
+              <Eye className="size-4" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      </div>
+
+      {props.error ? (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          {props.error}
+        </p>
+      ) : null}
+
+      <Button type="submit" disabled={props.busy} className="w-full gap-2">
+        {props.busy ? (
+          <>
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            Enviando…
+          </>
+        ) : (
+          <>
+            <UserPlus className="size-4" aria-hidden="true" />
+            Enviar solicitação
+          </>
+        )}
+      </Button>
+
+      <p className="text-center text-sm text-[#6B6B6B]">
+        Já tem conta?{' '}
+        <button
+          type="button"
+          onClick={props.onVoltar}
+          className="font-medium text-[#4D7C0F] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4D7C0F] focus-visible:ring-offset-2 focus-visible:ring-offset-white rounded"
+        >
+          Voltar ao login
+        </button>
+      </p>
     </div>
   )
 }

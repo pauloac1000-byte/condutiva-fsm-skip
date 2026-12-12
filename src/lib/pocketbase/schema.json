@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-11T23:08:04.761Z",
+  "generatedAt": "2026-12-12T09:07:17.095Z",
   "collections": [
     {
       "name": "users",
@@ -102,6 +102,19 @@
           "required": false,
           "system": false,
           "collectionRef": "pessoas"
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["pendente", "ativa"]
+        },
+        {
+          "name": "empresa",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": ["CREATE UNIQUE INDEX idx_user_profiles_user ON user_profiles (user)"]
