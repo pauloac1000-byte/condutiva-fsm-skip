@@ -41,7 +41,12 @@ export const navItems: NavItem[] = [
     href: '/rede-parceiros',
     profiles: ['gestor', 'lider', 'comercial'],
   },
-  { label: 'Equipe', icon: Users },
+  {
+    label: 'Equipe e Acessos',
+    icon: Users,
+    href: '/equipe-acessos',
+    profiles: ['gestor'],
+  },
   {
     label: 'Estoque & Peças',
     icon: Boxes,

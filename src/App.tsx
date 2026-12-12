@@ -22,6 +22,8 @@ import { InventoryPage } from '@/pages/Inventory'
 import AgendaPage from '@/pages/AgendaBoard'
 import { ServiceCatalogPage } from '@/pages/ServiceCatalog'
 import PartnerNetworkPage from '@/pages/PartnerNetworkPage'
+import EquipeAcessosPage from '@/pages/EquipeAcessos'
+import { RequireProfile } from '@/components/RequireProfile'
 
 function AuthenticatedApp() {
   // Versão dos alertas: sobe quando algo muda (marcar como lida, novo alerta)
@@ -133,6 +135,16 @@ function AuthenticatedApp() {
             element={
               <RouteErrorBoundary>
                 <PartnerNetworkPage />
+              </RouteErrorBoundary>
+            }
+          />
+          <Route
+            path="/equipe-acessos"
+            element={
+              <RouteErrorBoundary>
+                <RequireProfile allowed={['gestor']}>
+                  <EquipeAcessosPage onDataChanged={onDataChanged} />
+                </RequireProfile>
               </RouteErrorBoundary>
             }
           />
