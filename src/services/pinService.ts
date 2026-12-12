@@ -5,7 +5,9 @@
  * - O PIN nunca sai do aparelho e não substitui a senha: ele destrava a sessão
  *   já validada pelo servidor, não cria sessão nova.
  * - Guardamos somente um hash SHA-256 do PIN + salt aleatório, no localStorage.
- * - 5 tentativas erradas bloqueiam a tela até a reconexão (regra de app bancário).
+ * - 5 tentativas erradas bloqueiam a tela até o próximo login com internet.
+ * - Sem conexão por mais de 7 dias, o PIN expira: volta a exigir login com internet.
+ * - O PIN é criado/trocado só em "Meu perfil", pelos perfis Técnico e Parceiro.
  * - Biometria (WebAuthn platform authenticator) é opcional; o PIN fica de reserva.
  */
 
@@ -13,9 +15,12 @@ import pb from '@/lib/pocketbase/client'
 import { LEGACY_LOCKED_SESSION_KEY } from './authService'
 
 export const PIN_STORAGE_KEY = 'condutiva-fsm-pin'
-export const PIN_MIN_LENGTH = 4
+export const PIN_MIN_LENGTH = 6
 export const PIN_MAX_LENGTH = 6
 export const PIN_MAX_ATTEMPTS = 5
+
+/** Validade do PIN sem conexão: até 7 dias desde a última validação online. */
+export const PIN_OFFLINE_VALIDITY_DAYS = 7
 
 /**
  * PIN POR USUÁRIO: cada usuário tem sua própria chave no aparelho
@@ -32,6 +37,8 @@ interface StoredPin {
   /** ID da credencial WebAuthn, quando a biometria foi registrada. */
   webauthnCredentialId?: string
   createdAt: string
+  /** Última validação bem-sucedida com internet (renova o prazo de 7 dias). */
+  lastVerifiedAt?: string
 }
 
 interface StoredAttempts {
@@ -196,9 +203,9 @@ function randomSalt(): string {
   return toHex(bytes.buffer)
 }
 
-/** PIN é só dígitos, entre 4 e 6. */
+/** PIN é exatamente 6 dígitos. */
 export function isValidPinFormat(pin: string): boolean {
-  return new RegExp(`^\\d{${PIN_MIN_LENGTH},${PIN_MAX_LENGTH}}$`).test(pin)
+  return new RegExp(`^\\d{${PIN_MIN_LENGTH}}$`).test(pin)
 }
 
 /**
@@ -234,16 +241,18 @@ export function pinExistsFor(userId: string): boolean {
  * o PIN do anterior fica guardado na própria chave, não se mistura).
  */
 export async function setPin(pin: string, userId?: string): Promise<void> {
-  if (!isValidPinFormat(pin)) throw new Error('PIN deve ter de 4 a 6 dígitos.')
+  if (!isValidPinFormat(pin)) throw new Error('O PIN deve ter exatamente 6 dígitos.')
   const owner = requireOwner(userId)
   const salt = randomSalt()
   writeOwner(owner)
+  const now = new Date().toISOString()
   writeStoredPin(
     {
       salt,
       hash: await hashPin(salt, pin),
       userId: owner,
-      createdAt: new Date().toISOString(),
+      createdAt: now,
+      lastVerifiedAt: now,
     },
     owner,
   )
@@ -328,6 +337,27 @@ export function activePinUserId(): string | null {
 }
 
 /**
+ * Apaga TODOS os PINs guardados no aparelho (PINs, tentativas e ponteiro).
+ * Usado na redefinição de senha: trocar a senha apaga o PIN do aparelho.
+ * Nunca toca em IndexedDB — a fila offline de sincronização não é afetada.
+ */
+export function clearAllPins(): void {
+  if (!canUseStorage()) return
+  try {
+    const prefix = `${PIN_STORAGE_KEY}:`
+    const keys: string[] = []
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i)
+      if (key && key.startsWith(prefix)) keys.push(key)
+    }
+    for (const key of keys) window.localStorage.removeItem(key)
+    writeOwner(null)
+  } catch {
+    // Sem armazenamento local: nada a limpar.
+  }
+}
+
+/**
  * Aponta o PIN ativo para o usuário recém-logado. Se ele já tiver PIN no
  * aparelho, o ponteiro vai para ele; se não tiver, o ponteiro sai (o PIN do
  * usuário anterior continua guardado na própria chave, sem ser reutilizado).
@@ -339,6 +369,59 @@ export function activatePinOwner(userId?: string | null): void {
     return
   }
   writeOwner(userId)
+}
+
+// ---------------------------------------------------------------------------
+// PRAZO OFFLINE DE 7 DIAS: o PIN destrava a sessão guardada só dentro deste
+// prazo, contado da última validação bem-sucedida com internet (login normal
+// ou reconexão do portão de PIN). Criar/trocar o PIN também inicia o prazo.
+// ---------------------------------------------------------------------------
+
+/** Renova o prazo offline de 7 dias (chamar a cada validação com internet). */
+export function renewPinValidity(userId?: string): void {
+  const owner = userId ?? sessionUserId() ?? readOwner()
+  if (!owner) return
+  const stored = readStoredPin(owner)
+  if (!stored) return
+  writeStoredPin({ ...stored, lastVerifiedAt: new Date().toISOString() }, owner)
+}
+
+/** Base do prazo: última validação online; PINs antigos usam a criação. */
+function pinValidityBase(stored: StoredPin): number {
+  const ms = Date.parse(stored.lastVerifiedAt ?? stored.createdAt)
+  return Number.isFinite(ms) ? ms : 0
+}
+
+function pinValidityExpired(stored: StoredPin): boolean {
+  const base = pinValidityBase(stored)
+  if (base <= 0) return true
+  return Date.now() - base > PIN_OFFLINE_VALIDITY_DAYS * 24 * 60 * 60 * 1000
+}
+
+/**
+ * O PIN pode destravar offline agora? Existe, não está bloqueado por 5 erros
+ * e está dentro do prazo de 7 dias da última conexão.
+ */
+export function pinUsableOffline(userId?: string): boolean {
+  const owner = userId ?? sessionUserId() ?? readOwner()
+  if (!owner) return false
+  const stored = readStoredPin(owner)
+  if (!stored) return false
+  if (pinLocked(owner)) return false
+  return !pinValidityExpired(stored)
+}
+
+/**
+ * Por que o PIN existente NÃO destrava offline (null = pode destravar ou não
+ * há PIN): 'expirado' passou dos 7 dias sem conexão; 'bloqueado' errou 5 vezes.
+ */
+export function pinOfflineBlockReason(userId?: string): 'expirado' | 'bloqueado' | null {
+  const owner = userId ?? sessionUserId() ?? readOwner()
+  if (!owner) return null
+  const stored = readStoredPin(owner)
+  if (!stored) return null
+  if (pinLocked(owner)) return 'bloqueado'
+  return pinValidityExpired(stored) ? 'expirado' : null
 }
 
 // ---------------------------------------------------------------------------
