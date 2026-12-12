@@ -2,11 +2,11 @@ import { useCallback, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 
 import Layout from '@/components/Layout'
-import { PinSetupGate } from '@/components/PinSetupGate'
 import { RouteErrorBoundary } from '@/components/RouteErrorBoundary'
 import { Toaster } from '@/components/ui/toaster'
 import { ProfileProvider, useProfile } from '@/contexts/ProfileContext'
 import { Login } from '@/pages/Login'
+import { MeuPerfilPin } from '@/pages/MeuPerfilPin'
 import { ResetPassword } from '@/pages/ResetPassword'
 import { UnlockScreen } from '@/pages/UnlockScreen'
 import NotFound from '@/pages/NotFound'
@@ -23,6 +23,12 @@ import { ServiceCatalogPage } from '@/pages/ServiceCatalog'
 import PartnerNetworkPage from '@/pages/PartnerNetworkPage'
 import EquipeAcessosPage from '@/pages/EquipeAcessos'
 import { RequireProfile } from '@/components/RequireProfile'
+
+/** Rota /meu-perfil: passa o papel efetivo (demo incluído) à seção de PIN. */
+function MeuPerfilRoute() {
+  const { profile } = useProfile()
+  return <MeuPerfilPin profile={profile} />
+}
 
 function AuthenticatedApp() {
   // Versão dos alertas: sobe quando algo muda (marcar como lida, novo alerta)
@@ -137,6 +143,17 @@ function AuthenticatedApp() {
               </RouteErrorBoundary>
             }
           />
+          {/* "Meu perfil": criar/trocar o PIN de acesso offline — só Técnico e Parceiro. */}
+          <Route
+            path="/meu-perfil"
+            element={
+              <RouteErrorBoundary>
+                <RequireProfile allowed={['tecnico', 'parceiro']}>
+                  <MeuPerfilRoute />
+                </RequireProfile>
+              </RouteErrorBoundary>
+            }
+          />
           <Route
             path="/equipe-acessos"
             element={
@@ -166,7 +183,14 @@ function AuthenticatedApp() {
 }
 
 function AppRoutes() {
-  const { authenticated, loading, pinGate, offlineWithoutPin, sessionExpired } = useProfile()
+  const {
+    authenticated,
+    loading,
+    pinGate,
+    offlineWithoutPin,
+    offlinePinBlockReason,
+    sessionExpired,
+  } = useProfile()
 
   if (loading) {
     return (
@@ -207,8 +231,11 @@ function AppRoutes() {
         >
           <p className="text-lg font-semibold text-[#111311]">Conecte-se à internet para entrar</p>
           <p className="max-w-sm text-sm text-[#6B6B6B]">
-            Este aparelho ainda não tem um PIN de acesso. Com sinal, entre normalmente com e-mail e
-            senha e crie o PIN para usar offline.
+            {offlinePinBlockReason === 'expirado'
+              ? 'O PIN deste aparelho expirou (mais de 7 dias sem internet). Entre com e-mail e senha para renovar a validade do PIN.'
+              : offlinePinBlockReason === 'bloqueado'
+                ? 'O PIN deste aparelho foi bloqueado após 5 tentativas erradas. Entre com e-mail e senha para desbloquear.'
+                : 'Este aparelho ainda não tem um PIN de acesso. Com sinal, entre normalmente com e-mail e senha e crie o PIN para usar offline.'}
           </p>
         </div>
       )
@@ -230,7 +257,6 @@ export default function App() {
   return (
     <ProfileProvider>
       <AppRoutes />
-      <PinSetupGate />
     </ProfileProvider>
   )
 }

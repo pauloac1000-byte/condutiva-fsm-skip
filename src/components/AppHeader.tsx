@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import { reconnectNeeded } from '@/services/authService'
-import { PinAccessDialog } from '@/components/PinAccessDialog'
 import { Link, useLocation } from 'react-router-dom'
 import {
   Bell,
@@ -65,7 +64,6 @@ export function AppHeader({ onMenuClick, alertsVersion, onAlertsChanged }: AppHe
   const [alerts, setAlerts] = useState<OperationalAlert[]>([])
   const [alertsLoading, setAlertsLoading] = useState(true)
   const { online, pendingCount, pendingItems, syncing, syncNow } = useOfflineSync()
-  const [pinOpen, setPinOpen] = useState(false)
 
   // Recarrega os alertas quando a rota muda OU quando algo mudou nos alertas
   // (alertsVersion sobe via onAlertsChanged) — sem recarregar a página.
@@ -489,10 +487,22 @@ export function AppHeader({ onMenuClick, alertsVersion, onAlertsChanged }: AppHe
                 </DropdownMenuItem>
               ))}
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => setPinOpen(true)} className="gap-2 py-2.5">
-                <KeyRound className="size-4" aria-hidden="true" />
-                PIN de acesso
-              </DropdownMenuItem>
+              {profile === 'tecnico' && (
+                <DropdownMenuItem asChild className="gap-2 py-2.5">
+                  <Link to="/meu-perfil" className="gap-2">
+                    <UserRound className="size-4" aria-hidden="true" />
+                    Meu perfil
+                  </Link>
+                </DropdownMenuItem>
+              )}
+              {profile === 'parceiro' && (
+                <DropdownMenuItem asChild className="gap-2 py-2.5">
+                  <Link to="/meu-perfil" className="gap-2">
+                    <UserRound className="size-4" aria-hidden="true" />
+                    Meu perfil
+                  </Link>
+                </DropdownMenuItem>
+              )}
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={handleLogout} className="gap-2 py-2.5 text-[#C62828]">
                 <LogOut className="size-4" aria-hidden="true" />
@@ -502,7 +512,6 @@ export function AppHeader({ onMenuClick, alertsVersion, onAlertsChanged }: AppHe
           </DropdownMenu>
         </div>
       </div>
-      <PinAccessDialog open={pinOpen} onOpenChange={setPinOpen} />
     </header>
   )
 }

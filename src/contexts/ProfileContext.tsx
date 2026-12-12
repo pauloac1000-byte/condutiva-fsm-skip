@@ -22,8 +22,10 @@ import {
   clearLegacyLockedSession,
   clearPin,
   currentSessionUserId,
-  pinExists,
   pinLocked,
+  pinOfflineBlockReason,
+  pinUsableOffline,
+  renewPinValidity,
   resetPinAttempts,
 } from '@/services/pinService'
 import {
@@ -52,6 +54,11 @@ interface ProfileContextValue {
    * funcionaria offline — o app mostra "Conecte-se à internet para entrar".
    */
   offlineWithoutPin: boolean
+  /**
+   * Motivo pelo qual o PIN existente não destrava offline: 'expirado' (>7 dias
+   * sem conexão) ou 'bloqueado' (5 erros). Aparece na tela offline-sem-PIN.
+   */
+  offlinePinBlockReason: 'expirado' | 'bloqueado' | null
   /** Sessão derrubada por 401: a tela de login mostra "Sua sessão expirou". */
   sessionExpired: boolean
   requestPasswordReset: (email: string) => Promise<void>
@@ -80,6 +87,9 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
   const [pinGate, setPinGate] = useState(false)
   const [offlineWithoutPin, setOfflineWithoutPin] = useState(false)
+  const [offlinePinBlockReason, setOfflinePinBlockReason] = useState<
+    'expirado' | 'bloqueado' | null
+  >(null)
   const [sessionExpired, setSessionExpired] = useState(false)
 
   const loadContext = useCallback(async () => {
@@ -94,22 +104,28 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       const restored = await restoreSession()
       setContext(restored)
       setOfflineWithoutPin(false)
+      setOfflinePinBlockReason(null)
       setSessionExpired(hadStoredSession && !restored.authenticated)
       // Portão de PIN só com o aparelho REALMENTE sem internet: quando a sessão
-      // só pôde ser aberta com dados guardados por falta de sinal E já existe
-      // PIN criado, exigimos o PIN. Com internet NUNCA há portão de PIN.
-      setPinGate(isDeviceOffline() && sessionResolution() === 'offline' && pinExists())
+      // só pôde ser aberta com dados guardados por falta de sinal E o PIN ainda
+      // é utilizável (dentro dos 7 dias, sem bloqueio), exigimos o PIN.
+      // PIN expirado ou bloqueado cai no caso "sem PIN": mensagem + motivo.
+      // Com internet NUNCA há portão de PIN.
+      setPinGate(isDeviceOffline() && sessionResolution() === 'offline' && pinUsableOffline())
     } catch {
       if (isDeviceOffline() && hasStoredSession()) {
         setContext(null)
         setSessionExpired(false)
-        if (pinExists()) {
-          // Sem sinal, sessão guardada + PIN existente: destravar com PIN.
+        if (pinUsableOffline()) {
+          // Sem sinal, sessão guardada + PIN utilizável: destravar com PIN.
           setPinGate(true)
+          setOfflineWithoutPin(false)
+          setOfflinePinBlockReason(null)
         } else {
-          // Sem sinal, sessão guardada mas SEM PIN: o login não funcionaria
-          // offline — mensagem "Conecte-se à internet para entrar".
+          // Sem sinal, sessão guardada, SEM PIN (ou PIN expirado/bloqueado):
+          // o login não funcionaria offline — mensagem + motivo curto.
           setOfflineWithoutPin(true)
+          setOfflinePinBlockReason(pinOfflineBlockReason())
           setPinGate(false)
         }
       } else {
@@ -117,6 +133,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         setContext(null)
         setPinGate(false)
         setOfflineWithoutPin(false)
+        setOfflinePinBlockReason(null)
         setSessionExpired(false)
       }
     } finally {
@@ -133,6 +150,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         setContext(null)
         setPinGate(false)
         setOfflineWithoutPin(false)
+        setOfflinePinBlockReason(null)
       }
     })
   }, [loadContext])
@@ -149,7 +167,9 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       void authService
         .resolveStoredSession()
         .then(() => {
+          // Reconexão bem-sucedida com internet: contador zerado + prazo de 7 dias renovado.
           if (pinLocked(sessionUser ?? undefined)) resetPinAttempts(sessionUser ?? undefined)
+          renewPinValidity(sessionUser ?? undefined)
           return restoreSession()
         })
         .then((restored) => {
@@ -203,13 +223,17 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     try {
       await authService.login(email, password)
       // Troca de usuário: o PIN ativo passa a ser o deste usuário (ou nenhum).
-      activatePinOwner(pb.authStore.record?.id ?? null)
-      // Login válido com sinal: o contador de erros do PIN começa zerado.
-      resetPinAttempts()
+      const loggedInUser = pb.authStore.record?.id ?? null
+      activatePinOwner(loggedInUser)
+      // Login válido com sinal: o contador de erros do PIN começa zerado e o
+      // prazo offline de 7 dias é renovado (se o usuário já tiver PIN).
+      resetPinAttempts(loggedInUser ?? undefined)
+      renewPinValidity(loggedInUser ?? undefined)
       const restored = await restoreSession()
       setContext(restored)
       setPinGate(false)
       setOfflineWithoutPin(false)
+      setOfflinePinBlockReason(null)
       setSessionExpired(false)
     } catch (error) {
       throw new Error(friendlyAuthError(error))
@@ -254,6 +278,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     setUser(null)
     setPinGate(false)
     setOfflineWithoutPin(false)
+    setOfflinePinBlockReason(null)
     setSessionExpired(false)
   }, [])
 
@@ -288,6 +313,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       setPeriod,
       pinGate,
       offlineWithoutPin,
+      offlinePinBlockReason,
       sessionExpired,
       unlockOfflineSession,
       noteReconnected,
@@ -303,6 +329,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     setProfile,
     pinGate,
     offlineWithoutPin,
+    offlinePinBlockReason,
     sessionExpired,
     unlockOfflineSession,
     noteReconnected,

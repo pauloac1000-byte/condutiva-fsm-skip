@@ -4,6 +4,7 @@ import { CheckCircle2, KeyRound, Loader2, TriangleAlert } from 'lucide-react'
 
 import logo from '@/assets/logo-condutiva-fsm-d909b.png'
 import pb from '@/lib/pocketbase/client'
+import { clearAllPins } from '@/services/pinService'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -43,6 +44,9 @@ export function ResetPassword() {
     setBusy(true)
     try {
       await pb.collection('users').confirmPasswordReset(token, password, confirmation)
+      // Troca de senha apaga TODOS os PINs guardados neste aparelho (localStorage
+      // apenas — a fila offline em IndexedDB não é tocada).
+      clearAllPins()
       setDone(true)
     } catch (err) {
       const status = (err as { status?: number } | null)?.status

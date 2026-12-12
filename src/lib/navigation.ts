@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   Package,
   Settings,
+  UserRound,
   Users,
   UsersRound,
   Wrench,
@@ -55,6 +56,12 @@ export const navItems: NavItem[] = [
   },
   { label: 'Relatórios', icon: BarChart3 },
   { label: 'Configurações', icon: Settings },
+  {
+    label: 'Meu perfil',
+    icon: UserRound,
+    href: '/meu-perfil',
+    profiles: ['tecnico', 'parceiro'],
+  },
 ]
 
 /** Item do menu ativo conforme a rota atual (e não um estado fixo). */
