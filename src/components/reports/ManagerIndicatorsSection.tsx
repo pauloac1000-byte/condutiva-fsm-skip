@@ -1,4 +1,5 @@
 /** Widgets RESERVADOS PARA RELATÓRIOS — fora do Painel; ver src/components/reports/README.md. */
+import { useEffect, useState } from 'react'
 import {
   CalendarCheck,
   Clock3,

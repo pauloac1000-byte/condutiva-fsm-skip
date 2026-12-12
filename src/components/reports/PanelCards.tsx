@@ -1,26 +1,26 @@
 /** Widgets RESERVADOS PARA RELATÓRIOS — fora do Painel; ver src/components/reports/README.md. */
+import { useEffect, useState } from 'react'
+import { CalendarCheck, Clock3, FolderOpen, Repeat2 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
 import { SectionCard } from '@/components/dashboard/DashboardPrimitives'
 import { cn } from '@/lib/utils'
-import { orderService } from '@/services/orderService'
+import { orderService, CLOSED_STATUSES } from '@/services/orderService'
 import { slaForOrder } from '@/services/orderLifecycle'
-import { loadManagerIndicators } from '@/services/managerIndicators'
-import type { Order } from '@/services/orderService'
-import { useEffect, useState } from 'react'
+import { loadManagerIndicators, type MonthIndicators } from '@/services/managerIndicators'
+import type { ServiceOrder } from '@/services/orderService'
 
 const fmtPct = (value: number) => `${Math.round(value)}%`
 
-function PanelCard({
-  label,
-  value,
-  hint,
-  tone,
-}: {
+interface PanelCardProps {
   label: string
   value: string
   hint: string
   tone: string
-}) {
+  icon: typeof FolderOpen
+}
+
+function PanelCard({ label, value, hint, tone, icon: Icon }: PanelCardProps) {
   return (
     <Card className="overflow-hidden border-border shadow-[0_1px_2px_rgba(17,19,17,0.04)]">
       <CardHeader className="pb-1">
@@ -30,7 +30,7 @@ function PanelCard({
         <div className="flex items-end justify-between gap-3">
           <p className="text-2xl font-bold tracking-tight text-foreground xl:text-3xl">{value}</p>
           <span className={cn('flex size-10 items-center justify-center rounded-xl', tone)}>
-            {hint}
+            <Icon className="size-5" aria-hidden="true" />
           </span>
         </div>
         <p className="mt-1.5 text-xs text-muted-foreground">{hint}</p>
@@ -56,9 +56,8 @@ function SkeletonCards() {
  * vez de variação percentual.
  */
 export function PanelCards() {
-  const [orders, setOrders] = useState<Order[] | null>(null)
-  const [firstVisit, setFirstVisit] = useState<number | null>(null)
-  const [rework, setRework] = useState<number | null>(null)
+  const [indicators, setIndicators] = useState<MonthIndicators | null>(null)
+  const [orders, setOrders] = useState<ServiceOrder[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -68,8 +67,7 @@ export function PanelCards() {
       .then(([orderList, indicators]) => {
         if (cancelled) return
         setOrders(orderList)
-        setFirstVisit(indicators.firstVisit.current)
-        setRework(indicators.rework.current)
+        setIndicators(indicators)
       })
       .catch((err: unknown) => {
         if (!cancelled)
@@ -87,43 +85,43 @@ export function PanelCards() {
       </SectionCard>
     )
   }
-  if (!orders || firstVisit === null || rework === null) return <SkeletonCards />
+  if (!orders || !indicators) return <SkeletonCards />
 
   const total = orders.length
   const smallBase = total < 10 // menos de 10 OS: número absoluto, sem variação %
-  const open = orders.filter((o) => o.status === 'Aberta').length
-  const slaOnTime = orders.filter((o) => {
-    const sla = slaForOrder(o)
-    return !sla || !sla.isLate
-  }).length
+  const open = orders.filter((o) => !CLOSED_STATUSES.includes(o.status)).length
+  // SLA no prazo: toda OS não vencida (semáforo de SLA fora do vermelho).
+  const slaOnTime = orders.filter((o) => slaForOrder(o).level !== 'vermelho').length
+  const firstVisit = indicators.firstVisit.current
+  const firstVisitTotal = indicators.firstVisit.total
+  const firstVisitRate = firstVisitTotal ? Math.round((firstVisit / firstVisitTotal) * 100) : 0
+  const rework = indicators.rework.current
 
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <PanelCard
+        icon={FolderOpen}
         label="OS abertas"
         value={open.toLocaleString('pt-BR')}
         hint={smallBase ? `${open} de ${total} OS na base` : `${total} OS na base`}
         tone="bg-primary/20 text-primary-foreground"
       />
       <PanelCard
+        icon={Clock3}
         label="SLA no prazo"
         value={smallBase ? `${slaOnTime} OS` : fmtPct(total ? (slaOnTime / total) * 100 : 0)}
-        hint={
-          smallBase
-            ? `${slaOnTime} de ${total} OS dentro do prazo`
-            : `${slaOnTime} de ${total} OS dentro do prazo`
-        }
+        hint={`${slaOnTime} de ${total} OS dentro do prazo`}
         tone="bg-[#2E7D32]/10 text-[#2E7D32]"
       />
       <PanelCard
+        icon={CalendarCheck}
         label="Resolvidas na 1ª visita"
-        value={smallBase ? `${firstVisit} OS` : `${fmtPct(indicatorsRate(firstVisit, total))}%`}
-        hint={
-          smallBase ? `${firstVisit} de ${total} OS no mês` : `${firstVisit} de ${total} OS no mês`
-        }
+        value={smallBase ? `${firstVisit} OS` : fmtPct(firstVisitRate)}
+        hint={`${firstVisit} de ${firstVisitTotal} OS concluídas em ${indicators.monthLabel}`}
         tone="bg-[#E0A100]/15 text-[#7A5800]"
       />
       <PanelCard
+        icon={Repeat2}
         label="Reincidência 30 dias"
         value={`${rework} OS`}
         hint="Nova OS no mesmo ativo em até 30 dias"

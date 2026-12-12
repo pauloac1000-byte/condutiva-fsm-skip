@@ -1,5 +1,4 @@
 import {
-  BarChart3,
   Boxes,
   CalendarDays,
   ClipboardList,
@@ -8,7 +7,6 @@ import {
   LayoutDashboard,
   Package,
   Settings,
-  UserRound,
   Users,
   UsersRound,
   Wrench,
@@ -21,21 +19,48 @@ export interface NavItem {
   label: string
   icon: LucideIcon
   href?: string
-  /** Item fixo "atual" (Painel) ou ainda sem tela ("Em breve"). */
-  active?: boolean
   /** Perfis que veem o item; ausente = todos. */
   profiles?: ProfileRole[]
 }
 
-/** Fonte única dos itens do menu (usada pela Sidebar e pelo título do cabeçalho). */
+/**
+ * Fonte única dos itens do menu (usada pela Sidebar e pelo título do cabeçalho).
+ * Todo item tem tela real — nada de "Em breve" no menu.
+ */
 export const navItems: NavItem[] = [
-  { label: 'Painel', icon: LayoutDashboard, active: true },
+  { label: 'Painel', icon: LayoutDashboard, href: '/' },
+  {
+    label: 'Minhas OS de hoje',
+    icon: ClipboardList,
+    href: '/minhas-os-hoje',
+    profiles: ['tecnico', 'parceiro'],
+  },
   { label: 'Ordens de Serviço', icon: ClipboardList, href: '/ordens' },
-  { label: 'Clientes', icon: UsersRound, href: '/clientes' },
-  { label: 'Ativos', icon: Package, href: '/ativos' },
-  { label: 'Serviços', icon: Wrench, href: '/catalogo-servicos' },
-  { label: 'Contratos', icon: FileCheck2, href: '/contratos' },
-  { label: 'Agenda', icon: CalendarDays, href: '/agenda' },
+  {
+    label: 'Clientes',
+    icon: UsersRound,
+    href: '/clientes',
+    profiles: ['gestor', 'lider', 'comercial'],
+  },
+  { label: 'Ativos', icon: Package, href: '/ativos', profiles: ['gestor', 'lider', 'comercial'] },
+  {
+    label: 'Serviços',
+    icon: Wrench,
+    href: '/catalogo-servicos',
+    profiles: ['gestor', 'lider', 'comercial'],
+  },
+  {
+    label: 'Contratos',
+    icon: FileCheck2,
+    href: '/contratos',
+    profiles: ['gestor', 'lider', 'comercial'],
+  },
+  {
+    label: 'Agenda',
+    icon: CalendarDays,
+    href: '/agenda',
+    profiles: ['gestor', 'lider', 'comercial'],
+  },
   {
     label: 'Rede de Parceiros',
     icon: Handshake,
@@ -52,25 +77,15 @@ export const navItems: NavItem[] = [
     label: 'Estoque & Peças',
     icon: Boxes,
     href: '/estoque',
-    profiles: ['gestor', 'lider', 'tecnico', 'comercial'],
+    profiles: ['gestor', 'lider', 'comercial', 'tecnico', 'parceiro'],
   },
-  { label: 'Relatórios', icon: BarChart3 },
-  { label: 'Configurações', icon: Settings },
-  {
-    label: 'Meu perfil',
-    icon: UserRound,
-    href: '/meu-perfil',
-    profiles: ['tecnico', 'parceiro'],
-  },
+  { label: 'Configurações', icon: Settings, href: '/configuracoes', profiles: ['gestor'] },
 ]
 
-/** Item do menu ativo conforme a rota atual (e não um estado fixo). */
+/** Item do menu ativo conforme a rota atual. */
 export function isNavItemActive(item: NavItem, pathname: string): boolean {
-  if (item.href) {
-    return pathname === item.href || pathname.startsWith(`${item.href}/`)
-  }
-  // Painel é a rota raiz; os demais sem href são "Em breve" (nunca ativos).
-  return item.label === 'Painel' && pathname === '/'
+  if (!item.href) return false
+  return pathname === item.href || pathname.startsWith(`${item.href}/`)
 }
 
 /** Rótulo do menu correspondente à tela atual, para o título do cabeçalho. */

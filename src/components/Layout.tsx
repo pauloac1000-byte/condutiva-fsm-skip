@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { AppHeader } from '@/components/AppHeader'
 import { Sidebar } from '@/components/Sidebar'
 import { Toaster } from '@/components/ui/toaster'
-import { useToast } from '@/hooks/use-toast'
 
 interface LayoutProps {
   children: ReactNode
@@ -14,7 +13,6 @@ interface LayoutProps {
 export default function Layout({ children, alertsVersion, onAlertsChanged }: LayoutProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const mainRef = useRef<HTMLElement>(null)
-  const { toast } = useToast()
 
   useEffect(() => {
     if (!mobileMenuOpen) return
@@ -25,10 +23,6 @@ export default function Layout({ children, alertsVersion, onAlertsChanged }: Lay
     return () => window.removeEventListener('keydown', handleEscape)
   }, [mobileMenuOpen])
 
-  const showComingSoon = useCallback(() => {
-    toast({ title: 'Módulo em desenvolvimento — disponível em breve.' })
-  }, [toast])
-
   return (
     <div className="min-h-dvh bg-background text-foreground">
       <a
@@ -38,11 +32,7 @@ export default function Layout({ children, alertsVersion, onAlertsChanged }: Lay
         Pular para o conteúdo
       </a>
       <div className="flex min-h-dvh">
-        <Sidebar
-          mobileOpen={mobileMenuOpen}
-          onMobileClose={() => setMobileMenuOpen(false)}
-          onComingSoon={showComingSoon}
-        />
+        <Sidebar mobileOpen={mobileMenuOpen} onMobileClose={() => setMobileMenuOpen(false)} />
         <div className="min-w-0 flex-1">
           <AppHeader
             onMenuClick={() => setMobileMenuOpen(true)}

@@ -20,12 +20,11 @@ import { useDbStatus } from '@/hooks/useDbStatus'
 interface SidebarProps {
   mobileOpen: boolean
   onMobileClose: () => void
-  onComingSoon: () => void
 }
 
 const STORAGE_KEY = 'condutiva-fsm-sidebar-collapsed'
 
-export function Sidebar({ mobileOpen, onMobileClose, onComingSoon }: SidebarProps) {
+export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
   const { profile } = useProfile()
   const location = useLocation()
   const dbStatus = useDbStatus()
@@ -85,7 +84,7 @@ export function Sidebar({ mobileOpen, onMobileClose, onComingSoon }: SidebarProp
         >
           <ul className="space-y-1.5">
             {navItems
-              .filter((item) => !item.profiles || item.profiles.includes(profile))
+              .filter((item) => item.href && (!item.profiles || item.profiles.includes(profile)))
               .map((item) => {
                 const Icon = item.icon
                 const isActive = isNavItemActive(item, location.pathname)
@@ -97,43 +96,19 @@ export function Sidebar({ mobileOpen, onMobileClose, onComingSoon }: SidebarProp
                     : 'text-[#6B6B6B] hover:bg-[#F5F7EF] hover:text-[#111311]',
                 )
 
-                let control: ReactNode
-                if (item.href) {
-                  control = (
-                    <Link
-                      to={item.href}
-                      aria-label={compact ? item.label : undefined}
-                      onClick={mobile ? onMobileClose : undefined}
-                      className={navLinkClass}
-                    >
-                      <Icon className="size-5 shrink-0" aria-hidden="true" />
-                      {!compact && <span className="flex-1">{item.label}</span>}
-                    </Link>
-                  )
-                } else {
-                  control = (
-                    <button
-                      type="button"
-                      aria-current={item.active ? 'page' : undefined}
-                      aria-label={compact ? item.label : undefined}
-                      onClick={() => {
-                        if (item.href) return
-                        if (isActive) return
-                        onComingSoon()
-                        if (mobile) onMobileClose()
-                      }}
-                      className={navLinkClass}
-                    >
-                      <Icon className="size-5 shrink-0" aria-hidden="true" />
-                      {!compact && <span className="flex-1">{item.label}</span>}
-                      {!compact && !item.active && (
-                        <span className="rounded-full border border-[#DFE3D4] bg-[#F5F7EF] px-2 py-0.5 text-[0.625rem] font-semibold uppercase tracking-wide text-[#6B6B6B]">
-                          Em breve
-                        </span>
-                      )}
-                    </button>
-                  )
-                }
+                // Todo item do menu tem tela real — nada de "Em breve".
+                const control: ReactNode = (
+                  <Link
+                    to={item.href}
+                    aria-label={compact ? item.label : undefined}
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={mobile ? onMobileClose : undefined}
+                    className={navLinkClass}
+                  >
+                    <Icon className="size-5 shrink-0" aria-hidden="true" />
+                    {!compact && <span className="flex-1">{item.label}</span>}
+                  </Link>
+                )
 
                 return (
                   <li key={item.label}>
@@ -141,10 +116,7 @@ export function Sidebar({ mobileOpen, onMobileClose, onComingSoon }: SidebarProp
                       <Tooltip>
                         <TooltipTrigger asChild>{control}</TooltipTrigger>
                         <TooltipContent side="right">
-                          <p>
-                            {item.label}
-                            {!item.active ? ' · Em breve' : ''}
-                          </p>
+                          <p>{item.label}</p>
                         </TooltipContent>
                       </Tooltip>
                     ) : (
@@ -218,9 +190,7 @@ export function Sidebar({ mobileOpen, onMobileClose, onComingSoon }: SidebarProp
         <SheetContent side="left" className="w-[min(20rem,88vw)] border-0 bg-white p-0 md:hidden">
           <SheetHeader className="sr-only">
             <SheetTitle>Menu principal</SheetTitle>
-            <SheetDescription>
-              Acesse o Painel e conheça os módulos futuros do Condutiva FSM.
-            </SheetDescription>
+            <SheetDescription>Acesse os módulos do Condutiva FSM.</SheetDescription>
           </SheetHeader>
           {renderPanel(false, true)}
         </SheetContent>

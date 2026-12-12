@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react'
 import { BriefcaseBusiness } from 'lucide-react'
 
-import { FunnelChart, SegmentDonut } from '@/components/dashboard/DashboardCharts'
 import { DashboardIntro, KpiGrid } from '@/components/dashboard/DashboardPrimitives'
-import { ProposalTable } from '@/components/dashboard/ListWidgets'
-import { QueueList } from '@/components/dashboard/OrderWidgets'
+import { OperationalAlerts, ProposalTable } from '@/components/dashboard/ListWidgets'
+import { PanelCards } from '@/components/reports/PanelCards'
 import { useToast } from '@/hooks/use-toast'
 import { PermissionDeniedError } from '@/services/accessControl'
 import type { DashboardData } from '@/services/dashboardService'
@@ -54,18 +53,15 @@ export function CommercialDashboard({
       <DashboardIntro
         eyebrow="Comercial & Clientes"
         title={`Olá, ${user.name.split(' ')[0]}. Vamos avançar o funil?`}
-        description="Acompanhe oportunidades, potencial de receita e a composição da carteira comercial."
+        description="Os quatro números da operação, o funil de propostas e os alertas do dia."
         aside={
           <span className="flex size-12 items-center justify-center rounded-xl bg-primary/20 text-primary-foreground">
             <BriefcaseBusiness className="size-6" aria-hidden="true" />
           </span>
         }
       />
+      <PanelCards />
       <KpiGrid metrics={data.kpis} />
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(20rem,0.85fr)]">
-        <FunnelChart data={data.charts.funnel} />
-        <SegmentDonut data={data.charts.segments} />
-      </div>
       <QueueList orders={data.orders} actions={undefined} />
       <ProposalTable
         proposals={data.proposals}
