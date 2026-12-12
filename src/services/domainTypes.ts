@@ -3,14 +3,9 @@ export type ProfileRole = (typeof PROFILE_ROLES)[number]
 
 export type OrderStatus =
   | 'Aberta'
-  | 'Em triagem'
   | 'Agendada'
-  | 'A caminho'
   | 'Em execução'
   | 'Aguardando peça'
-  | 'Aguardando entregáveis'
-  | 'Em conferência'
-  | 'Devolvida para correção'
   | 'Concluída'
   | 'Faturada'
   | 'Cancelada'
