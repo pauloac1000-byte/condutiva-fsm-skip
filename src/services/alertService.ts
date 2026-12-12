@@ -147,13 +147,12 @@ export function notifyCalibrationReportIssue(
 
 /**
  * Alerta de conflito de sincronização offline: a OS mudou online depois do
- * download do técnico, mas a versão dele prevaleceu. Usado pelo offlineSyncSender.
+ * download do técnico — NADA é sobrescrito. As duas versões (servidor e
+ * técnico) ficam guardadas no aparelho (offlineConflictStore), a OS fica
+ * marcada "Conflito a revisar" e o LÍDER TÉCNICO é avisado aqui. Usado pelo
+ * offlineSyncSender e pelo offlineService (aviso antecipado no saveOffline).
  */
-export function notifyConflictResolvedByTechnician(
-  orderId: string,
-  kind: string,
-  savedBy: string,
-): void {
+export function notifyConflictPendingLeader(orderId: string, kind: string, savedBy: string): void {
   const kindLabel = SYNC_KIND_LABELS[kind as keyof typeof SYNC_KIND_LABELS] ?? kind
   registerDerivedAlert({
     id: `alerta-conflito-${orderId}-${kind}`,
@@ -161,11 +160,21 @@ export function notifyConflictResolvedByTechnician(
     severity: 'warning',
     title: `Conflito offline em ${orderId}`,
     description:
-      `${savedBy} sincronizou "${kindLabel}" salvo offline em ${orderId}, ` +
-      'mas a ordem mudou online depois do download. A versão do técnico prevaleceu — revise os dados.',
+      `${savedBy} salvou "${kindLabel}" offline em ${orderId}, mas a ordem mudou ` +
+      'online depois do download. Nada foi sobrescrito: as duas versões estão guardadas ' +
+      'e a OS aguarda revisão do Líder Técnico.',
     date: new Date().toISOString(),
     read: false,
   })
+}
+
+/** Compatibilidade: mesmo aviso ao Líder (mesmo id estável de alerta). */
+export function notifyConflictResolvedByTechnician(
+  orderId: string,
+  kind: string,
+  savedBy: string,
+): void {
+  notifyConflictPendingLeader(orderId, kind, savedBy)
 }
 
 /* ------------------------------------------------------------------ */
@@ -189,8 +198,9 @@ function conflictAlertFromLog(orderId: string, kind: string, savedBy: string): O
     severity: 'warning',
     title: `Conflito offline em ${orderId}`,
     description:
-      `${savedBy} sincronizou "${kindLabel}" salvo offline em ${orderId}, ` +
-      'mas a ordem mudou online depois do download. A versão do técnico prevaleceu — revise os dados.',
+      `${savedBy} salvou "${kindLabel}" offline em ${orderId}, mas a ordem mudou ` +
+      'online depois do download. Nada foi sobrescrito: as duas versões estão guardadas ' +
+      'e a OS aguarda revisão do Líder Técnico.',
     date: new Date().toISOString(),
     read: false,
   }

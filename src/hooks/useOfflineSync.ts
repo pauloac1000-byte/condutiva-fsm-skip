@@ -19,8 +19,10 @@ const RETRY_BACKOFF_MS = [15_000, 30_000, 60_000]
  * item: quem falha permanece na fila e o ciclo seguinte reenvia, sem perder
  * nem duplicar (idempotência no sync_log do Skip Cloud).
  *
- * Gatilhos: evento "online" do navegador, varredura automática de 30s
- * quando há pendentes, backoff após falha e chamada manual (syncNow).
+ * Gatilhos: evento "online" do navegador (que também baixa sozinho as OS
+ * atribuídas dos próximos 7 dias — o botão "Baixar OS da semana" segue como
+ * reserva manual), varredura automática de 30s quando há pendentes, backoff
+ * após falha e chamada manual (syncNow).
  * O gatilho "pós-save" fica no painel de execução offline, que chama
  * offlineService.syncAll() logo depois de gravar no aparelho.
  */
@@ -58,7 +60,7 @@ export function useOfflineSync() {
             title: `${result.synced} registro${result.synced === 1 ? '' : 's'} sincronizado${result.synced === 1 ? '' : 's'}.`,
             description:
               result.conflicts > 0
-                ? `${result.conflicts} conflito${result.conflicts === 1 ? '' : 's'}: a versão do técnico prevaleceu — Gestor e Líder foram avisados.`
+                ? `${result.conflicts} conflito${result.conflicts === 1 ? '' : 's'}: nada foi sobrescrito — as duas versões ficam guardadas e o Líder Técnico foi avisado.`
                 : undefined,
           })
         }
@@ -79,7 +81,12 @@ export function useOfflineSync() {
     const handleOnline = () => {
       setOnline(true)
       backoffRef.current = 0
+      // A fila sincroniza assim que a conexão volta — sem clique.
       void syncNow({ silent: true })
+      // E as OS dos próximos 7 dias são baixadas sozinhas para o aparelho
+      // (mesma rotina do botão "Baixar OS da semana", que segue como reserva).
+      // Falha (sem permissão/armazenamento) é silenciosa: o botão manual cobre.
+      void offlineService.downloadWeekOrders().catch(() => {})
     }
     const handleOffline = () => setOnline(false)
     window.addEventListener('online', handleOnline)
@@ -96,6 +103,18 @@ export function useOfflineSync() {
     const timer = setInterval(() => void refreshCount(), COUNT_POLL_MS)
     return () => clearInterval(timer)
   }, [refreshCount])
+
+  // Entrou no app JÁ com internet: baixa sozinho as OS atribuídas dos
+  // próximos 7 dias (mesma rotina do botão "Baixar OS da semana", que segue
+  // como reserva manual) e puxa a fila. Uma vez por montagem do hook.
+  const autoDownloadRef = useRef(false)
+  useEffect(() => {
+    if (autoDownloadRef.current) return
+    autoDownloadRef.current = true
+    if (typeof navigator !== 'undefined' && navigator.onLine) {
+      void offlineService.downloadWeekOrders().catch(() => {})
+    }
+  }, [])
 
   // Gatilhos 2 e 3: varredura automática quando há pendentes; após um ciclo
   // com falha, nova tentativa em backoff (15s → 30s → 60s).

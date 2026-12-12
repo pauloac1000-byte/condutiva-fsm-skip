@@ -512,6 +512,24 @@ export function AppHeader({ onMenuClick, alertsVersion, onAlertsChanged }: AppHe
           </DropdownMenu>
         </div>
       </div>
+
+      {/* Faixa fixa de offline: conexão + o que falta enviar. Some quando
+          tudo for enviado (a conexão discreta continua no topo). */}
+      {!online && pendingCount > 0 && (
+        <div
+          className="mx-auto mt-3 flex max-w-[1440px] items-center gap-2 rounded-lg border border-[#E0A100]/40 bg-[#E0A100]/10 px-3 py-2 text-sm font-semibold text-[#8A6100]"
+          role="status"
+          aria-live="polite"
+        >
+          <WifiOff className="size-4 shrink-0" aria-hidden="true" />
+          <span>
+            Offline · {pendingCount} item{pendingCount === 1 ? '' : 's'} aguardando envio
+          </span>
+          {syncing && (
+            <span className="ml-auto text-xs font-medium">Enviando assim que o sinal voltar…</span>
+          )}
+        </div>
+      )}
     </header>
   )
 }

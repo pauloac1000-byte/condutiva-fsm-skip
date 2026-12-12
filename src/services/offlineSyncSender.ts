@@ -22,19 +22,22 @@
  *   orderId+itemId) — POST repetido (rede caiu depois do POST, reenvio de
  *   duas abas) é rejeitado e tratado como "já enviado", sem duplicar evento
  *   na OS. Foto/assinatura/PDF idem na collection `offline_media`.
- * - CONFLITO: quando a versão do técnico prevalece, o registro em `sync_log`
- *   recebe `conflict = true` — é disso que o alerta persistido ao gestor
- *   (alertService.syncPersistedConflictAlerts) deriva ao recarregar o app.
+ * - CONFLITO: NÃO sobrescreve. A OS mudou online depois do download → o item
+ *   não é aplicado; as DUAS versões (servidor e técnico) ficam guardadas no
+ *   IndexedDB (offlineConflictStore), a OS fica marcada "Conflito a revisar"
+ *   e o LÍDER TÉCNICO é avisado (alerta local + aviso persistido no sync_log,
+ *   de onde o alertService deriva os alertas ao recarregar o app).
  */
 
 import pb from '@/lib/pocketbase/client'
 
 import { SYNC_KIND_LABELS, offlineOrders, type SyncQueueItem } from './offlineDb'
+import { offlineConflicts } from './offlineConflictStore'
 import { orderService } from './orderService'
 import { serviceReportService } from './serviceReport'
 import { orderDeliverablesService } from './orderDeliverables'
 import { orderAcceptanceService, type AcceptanceInput } from './orderAcceptance'
-import { notifyConflictResolvedByTechnician } from './alertService'
+import { notifyConflictPendingLeader } from './alertService'
 import { currentAccessContext } from './accessControl'
 import type { ServiceReportModel } from './serviceReport'
 
@@ -72,9 +75,9 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 export interface AttemptResult {
-  /** Item pode sair da fila (enviado agora ou já registrado antes). */
+  /** Item pode sair da fila (enviado agora, já registrado antes ou em conflito). */
   done: boolean
-  /** Conflito de versão: técnico prevaleceu e gestor foi avisado. */
+  /** Conflito de versão: as duas versões foram guardadas e o Líder avisado. */
   conflict: boolean
 }
 
@@ -187,6 +190,9 @@ async function syncLogHas(item: SyncQueueItem): Promise<boolean> {
 /**
  * Registra o item como enviado. 400 por índice único = outro envio (ou outra
  * aba) já registrou este item: tratamos como sucesso — nunca duplica.
+ * `conflict = true` marca que o item NÃO foi aplicado: as duas versões estão
+ * guardadas no aparelho e o Líder Técnico foi avisado (é deste registro que
+ * o alertService deriva os avisos persistidos de conflito ao recarregar).
  */
 async function recordSyncLog(item: SyncQueueItem, conflict: boolean): Promise<boolean> {
   try {
@@ -344,12 +350,18 @@ async function applyItemContent(item: SyncQueueItem): Promise<void> {
 export async function sendQueueItem(item: SyncQueueItem): Promise<AttemptResult> {
   if (await syncLogHas(item)) return ITEM_DONE
 
-  await uploadItemMedia(item)
-
-  // Conflito de versão: a OS mudou no servidor depois do download/salvamento.
+  // Conflito de versão ANTES de aplicar qualquer coisa: a OS mudou no
+  // servidor depois do download/salvamento. NADA é sobrescrito — o conteúdo
+  // do técnico fica guardado com a versão do servidor e o item sai da fila
+  // sem aplicar (não retenta: os dados estão guardados no store de conflitos).
   const downloaded = await offlineOrders.get(item.orderId)
   const sinceIso = downloaded?.downloadedAt ?? item.savedAt
-  const hasConflict = await hasServerChangeSince(item.orderId, sinceIso)
+  if (await hasServerChangeSince(item.orderId, sinceIso)) {
+    await registerConflict(item)
+    return { done: true, conflict: true }
+  }
+
+  await uploadItemMedia(item)
 
   try {
     await applyItemContent(item)
@@ -358,24 +370,48 @@ export async function sendQueueItem(item: SyncQueueItem): Promise<AttemptResult>
     throw error // erro permanente — o chamador mantém o item na fila
   }
 
-  if (hasConflict) {
-    // Técnico prevalece (o conteúdo acabou de ser regravado) + alerta ao
-    // gestor no sino ("conflito resolvido com versão do técnico na OS X").
-    // A persistência fica no `sync_log` (conflict = true, gravado em
-    // recordSyncLog): o aviso sobrevive ao recarregar — o alertService deriva
-    // dele os alertas de conflito ainda não registrados nesta sessão.
-    notifyConflictResolvedByTechnician(item.orderId, item.kind, item.savedBy)
-  }
-
-  let logged = false
   try {
-    logged = await recordSyncLog(item, hasConflict)
+    await recordSyncLog(item, false)
   } catch {
     // Log falhou (rede): não derruba o item — o próximo ciclo registra;
     // enquanto isso `syncLogHas` cobre o reenvio.
   }
 
-  return { done: true, conflict: hasConflict }
+  return { done: true, conflict: false }
+}
+
+/**
+ * Registra o conflito SEM aplicar o item: guarda as duas versões no
+ * IndexedDB (a do servidor, como está agora, e a do técnico, do payload da
+ * fila), marca a OS "Conflito a revisar" e avisa o Líder Técnico. O aviso
+ * persiste no `sync_log` (conflict = true) — o alertService deriva dele os
+ * alertas ao recarregar o app. Falha de rede no log NÃO perde os dados: o
+ * conflito já está guardado localmente; o aviso local da sessão cobre.
+ */
+async function registerConflict(item: SyncQueueItem): Promise<void> {
+  const serverOrder = await orderService
+    .list({})
+    .then((orders) => orders.find((order) => order.id === item.orderId))
+  const media = item.photoDataUrl ? { photoDataUrl: item.photoDataUrl } : {}
+  await offlineConflicts.put({
+    id: `${item.orderId}::${item.id}`,
+    orderId: item.orderId,
+    itemId: item.id,
+    kind: item.kind,
+    serverVersion: (serverOrder ?? {}) as unknown as Record<string, unknown>,
+    technicianVersion: { payload: item.payload, ...media },
+    savedAt: item.savedAt,
+    savedBy: item.savedBy,
+    detectedAt: new Date().toISOString(),
+    leaderNotified: true,
+  })
+  notifyConflictPendingLeader(item.orderId, item.kind, item.savedBy)
+  try {
+    await recordSyncLog(item, true)
+  } catch {
+    // Log falhou (rede): os dados estão guardados no store local; o aviso
+    // persistido entra no próximo ciclo (idempotente pelo sync_log).
+  }
 }
 
 /** Quem está logado agora (contexto da sincronização). */

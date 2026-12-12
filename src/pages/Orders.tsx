@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ClipboardPaste, Download, Eye, FilePlus2, Loader2, Search, WifiOff } from 'lucide-react'
+import {
+  AlertTriangle,
+  ClipboardPaste,
+  Download,
+  Eye,
+  FilePlus2,
+  Loader2,
+  Search,
+  WifiOff,
+} from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -32,6 +41,7 @@ import { orderService, type ServiceOrder } from '@/services/orderService'
 import { clientService, type Client } from '@/services/clientService'
 import { teamService } from '@/services/teamService'
 import { offlineService, OFFLINE_DOWNLOAD_PROFILES } from '@/services/offlineService'
+import { offlineConflicts } from '@/services/offlineConflictStore'
 import { currentProfile } from '@/services/accessControl'
 import type { ImportedOrderDraft } from '@/services/orderImportService'
 import { cn } from '@/lib/utils'
@@ -86,6 +96,7 @@ export default function OrdersPage() {
   const [detailOrderId, setDetailOrderId] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [downloadedIds, setDownloadedIds] = useState<Set<string>>(new Set())
+  const [conflictOrderIds, setConflictOrderIds] = useState<Set<string>>(new Set())
   const [downloading, setDownloading] = useState(false)
   const canDownload = OFFLINE_DOWNLOAD_PROFILES.includes(
     currentProfile() as (typeof OFFLINE_DOWNLOAD_PROFILES)[number],
@@ -141,6 +152,23 @@ export default function OrdersPage() {
     if (!canDownload) return
     void refreshDownloaded()
   }, [canDownload, refreshDownloaded, reloadKey])
+
+  // OS marcadas "Conflito a revisar": as duas versões (servidor + técnico)
+  // estão guardadas no aparelho e a OS aguarda revisão do Líder Técnico.
+  useEffect(() => {
+    let active = true
+    void offlineConflicts
+      .countByOrder()
+      .then((counts) => {
+        if (active) setConflictOrderIds(new Set(counts.keys()))
+      })
+      .catch(() => {
+        if (active) setConflictOrderIds(new Set())
+      })
+    return () => {
+      active = false
+    }
+  }, [reloadKey])
 
   // Deep-link do Painel do Líder: /os?order=OS-... abre o diálogo de detalhes.
   useEffect(() => {
@@ -408,6 +436,15 @@ export default function OrdersPage() {
                   <TableRow key={order.id}>
                     <TableCell className="whitespace-nowrap font-mono text-sm font-semibold text-foreground">
                       {order.id}
+                      {conflictOrderIds.has(order.id) && (
+                        <Badge
+                          variant="outline"
+                          className="ml-2 gap-1 border-[#E0A100]/40 bg-[#E0A100]/10 font-sans text-xs text-[#8A6100]"
+                        >
+                          <AlertTriangle className="size-3" aria-hidden="true" />
+                          Conflito a revisar
+                        </Badge>
+                      )}
                       {downloadedIds.has(order.id) && (
                         <Badge
                           variant="outline"
