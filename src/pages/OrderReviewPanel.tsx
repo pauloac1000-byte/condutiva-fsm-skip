@@ -117,6 +117,8 @@ export function ReviewPanel({
 }) {
   const items = deliverableItemsFor(order)
   const allValidated = items.length > 0 && items.every((item) => item.status === 'Validado')
+  // Selo "Validada": conferência encerrada pelo Gestor/Líder.
+  const validated = order.status === 'Concluída' && order.validationPending === false
   const needsCalibration = orderNeedsCalibration(order)
   const emailAcceptance = (order.acceptanceHistory ?? []).find((item) => item.method === 'email')
   const signatureAcceptance = (order.acceptanceHistory ?? [])
@@ -130,7 +132,15 @@ export function ReviewPanel({
         <h4 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
           Conferência — relatório, laudos e aceite lado a lado
         </h4>
-        <StatusBadge status={order.status} />
+        <div className="flex items-center gap-2">
+          {validated && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#2E7D32]/10 px-2.5 py-0.5 text-xs font-bold text-[#2E7D32]">
+              <Check className="size-3.5" aria-hidden="true" />
+              Validada
+            </span>
+          )}
+          <StatusBadge status={order.status} />
+        </div>
       </div>
 
       <div className="mt-3 grid gap-3 lg:grid-cols-2">

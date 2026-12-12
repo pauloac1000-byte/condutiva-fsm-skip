@@ -246,14 +246,7 @@ export interface TripPlan {
 }
 
 /** OS cuja planta está na mesma UF da OS principal e ainda sem agendamento. */
-const TRIP_ELIGIBLE_STATUSES = [
-  'Aberta',
-  'Em triagem',
-  'Orçamentada',
-  'Aguardando aprovação',
-  'Aprovada',
-  'Devolvida para correção',
-] as const
+const TRIP_ELIGIBLE_STATUSES = ['Aberta', 'Aguardando peça'] as const
 
 /**
  * Roteia as visitas pelo vizinho mais próximo, partindo da base do técnico,

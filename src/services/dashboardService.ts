@@ -211,7 +211,7 @@ function enrichOrder(
     value: access.financial ? order.value : undefined,
     validationPending: order.validationPending,
     emailAcceptancePending:
-      (order.status === 'Em conferência' || order.status === 'Devolvida para correção') &&
+      (order.status === 'Concluída' || order.status === 'Em execução') &&
       (order.acceptanceHistory ?? []).some(
         (record) => record.method === 'email' && record.emailApproval === 'pendente',
       ),

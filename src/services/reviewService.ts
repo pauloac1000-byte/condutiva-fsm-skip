@@ -1,11 +1,12 @@
 /**
- * Fila de conferência do Líder Técnico (regra do pedido): as OS no status
- * "Em conferência" são conferidas entregável por entregável — validar cada um
- * ou devolver a OS com motivo obrigatório (volta ao técnico como "Devolvida
- * para correção"). Quando TODOS os entregáveis estão validados, o fechamento
- * é automático para "Concluída", com registro (data/hora/usuário) do envio do
- * relatório, dos laudos e do aceite ao contato da planta cadastrado (registro
- * no sistema — não há backend de e-mail neste projeto).
+ * Fila de conferência do Líder Técnico (regra do pedido): as OS "Concluída"
+ * com validação pendente são conferidas entregável por entregável — validar
+ * cada um ou devolver a OS com motivo obrigatório (volta ao técnico como
+ * "Em execução"). Quando TODOS os entregáveis estão validados, a conferência
+ * termina e a OS recebe o selo "Validada" (validationPending=false), com
+ * registro (data/hora/usuário) do envio do relatório, dos laudos e do aceite
+ * ao contato da planta cadastrado (registro no sistema — não há backend de
+ * e-mail neste projeto).
  *
  * Aval do Gestor: opcional e NÃO bloqueia o fechamento — o Líder compartilha
  * a conferência e pede aval; o Gestor dá aval ou registra ressalva.
@@ -27,7 +28,7 @@ import { ValidationError } from '@/services/clientService'
 import { cloneValue, simulateLatency } from '@/services/serviceUtils'
 import { deliverableItemsFor, orderDeliverablesService } from '@/services/orderDeliverables'
 
-/** Item da fila "Em conferência" pronto para o painel do Líder/Gestor. */
+/** Item da fila de conferência (Concluída com validação pendente) do Líder/Gestor. */
 export interface ReviewQueueItem {
   id: string
   clientName: string
@@ -98,12 +99,13 @@ function toQueueItem(order: ServiceOrder): ReviewQueueItem {
 }
 
 /**
- * Fechamento automático: com TODOS os entregáveis validados e a OS em
- * conferência, conclui a OS e registra o envio do relatório, dos laudos e do
- * aceite ao contato da planta (data/hora/usuário no registro da OS).
+ * Selo "Validada": com TODOS os entregáveis validados e a OS concluída com
+ * validação pendente, encerra a conferência (validationPending=false) e
+ * registra o envio do relatório, dos laudos e do aceite ao contato da planta
+ * (data/hora/usuário no registro da OS).
  */
 function tryAutoClose(order: ServiceOrder, context: AccessContext): boolean {
-  if (order.status !== 'Em conferência') return false
+  if (order.status !== 'Concluída' || !order.validationPending) return false
   const items = deliverableItemsFor(order)
   if (items.length === 0 || !items.every((item) => item.status === 'Validado')) return false
   const plant = exampleData.plants.find((item) => item.id === order.plantId)
@@ -116,7 +118,6 @@ function tryAutoClose(order: ServiceOrder, context: AccessContext): boolean {
   review.documentsSentTo = recipientEmail
   review.documentsSentBy = context.userName
   review.documents = items.map((item) => item.label)
-  order.status = 'Concluída'
   order.validationPending = false
   order.concludedAt = nowIso
   appendHistory(
@@ -129,19 +130,22 @@ function tryAutoClose(order: ServiceOrder, context: AccessContext): boolean {
 }
 
 /**
- * Dados de exemplo para a fila: garante ao menos uma OS "Em conferência" com
- * entregáveis anexados e um aceite por e-mail pendente (risco maior destacado).
- * Idempotente: só semeia quando nenhuma OS está em conferência.
+ * Dados de exemplo para a fila: garante ao menos uma OS "Concluída" com
+ * validação pendente, entregáveis anexados e um aceite por e-mail pendente
+ * (risco maior destacado). Idempotente: só semeia quando nenhuma OS está na
+ * fila de conferência.
  */
 let demoSeeded = false
 export function ensureDemoReviewOrders(): void {
   if (demoSeeded) return
   demoSeeded = true
   const orders = exampleData.orders
-  if (orders.some((order) => order.status === 'Em conferência')) return
+  if (orders.some((order) => order.status === 'Concluída' && order.validationPending)) return
   const candidate =
-    orders.find((order) => order.status !== 'Concluída' && Boolean(order.technicianId)) ??
-    orders.find((order) => order.status !== 'Concluída')
+    orders.find(
+      (order) =>
+        !(order.status === 'Concluída' && !order.validationPending) && Boolean(order.technicianId),
+    ) ?? orders.find((order) => order.status !== 'Concluída' || order.validationPending)
   if (!candidate) return
   const author = exampleData.users.tecnico.name
   const nowIso = new Date().toISOString()
@@ -151,7 +155,7 @@ export function ensureDemoReviewOrders(): void {
       stored[item.id] = { status: 'Anexado', attachedBy: author, attachedAt: nowIso }
     }
   }
-  candidate.status = 'Em conferência'
+  candidate.status = 'Concluída'
   candidate.validationPending = true
   const plant = exampleData.plants.find((item) => item.id === candidate.plantId)
   const recipientEmail = plant?.contactEmail?.trim() || 'contato.planta@exemplo.com.br'
@@ -182,8 +186,8 @@ export function ensureDemoReviewOrders(): void {
 
 export const reviewService = {
   /**
-   * Fila "Em conferência" do Líder Técnico/Gestor. Técnico e Parceiro
-   * Externo não acessam (erro de permissão).
+   * Fila de conferência do Líder Técnico/Gestor: OS "Concluída" com validação
+   * pendente. Técnico e Parceiro Externo não acessam (erro de permissão).
    */
   async queue(): Promise<ReviewQueueItem[]> {
     await simulateLatency()
@@ -192,14 +196,17 @@ export const reviewService = {
     requireReviewer(context)
     return cloneValue(
       exampleData.orders
-        .filter((order) => order.status === 'Em conferência' && canViewOrder(context, order))
+        .filter(
+          (order) =>
+            order.status === 'Concluída' && order.validationPending && canViewOrder(context, order),
+        )
         .map(toQueueItem),
     )
   },
 
   /**
    * Valida um entregável na conferência (alçada do Líder — inclusive na
-   * própria OS — e do Gestor). Com todos validados, fecha a OS automaticamente.
+   * própria OS — e do Gestor). Com todos validados, aplica o selo "Validada".
    */
   async validateDeliverable(orderId: string, itemId: string): Promise<{ closed: boolean }> {
     await simulateLatency()
@@ -213,7 +220,8 @@ export const reviewService = {
 
   /**
    * Devolve um entregável com motivo OBRIGATÓRIO: a OS volta ao técnico no
-   * status "Devolvida para correção" (transição do serviço de entregáveis).
+   * status "Em execução" (transição do serviço de entregáveis; a justificativa
+   * fica guardada no item devolvido).
    */
   async returnDeliverable(orderId: string, itemId: string, reason: string): Promise<void> {
     await simulateLatency()
@@ -237,8 +245,10 @@ export const reviewService = {
       throw new PermissionDeniedError('Apenas o Líder Técnico pede o aval do Gestor.')
     }
     const order = rawOrder(orderId)
-    if (order.status !== 'Em conferência') {
-      throw new ValidationError('O aval do Gestor só pode ser pedido com a OS em conferência.')
+    if (!(order.status === 'Concluída' && order.validationPending)) {
+      throw new ValidationError(
+        'O aval do Gestor só pode ser pedido com a OS na fila de conferência.',
+      )
     }
     const review: OrderReviewRecord = (order.review ??= {})
     review.managerReview ??= {

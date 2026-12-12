@@ -166,17 +166,7 @@ export function dayLabel(dateKey: string): string {
 }
 
 /** Status que ainda aparecem no quadro (não fechadas). */
-const BOARD_OPEN_STATUSES = [
-  'Aberta',
-  'Em triagem',
-  'Orçamentada',
-  'Aguardando aprovação',
-  'Aprovada',
-  'Agendada',
-  'Em execução',
-  'Devolvida para correção',
-  'Em conferência',
-] as const
+const BOARD_OPEN_STATUSES = ['Aberta', 'Agendada', 'Em execução', 'Aguardando peça'] as const
 
 export const agendaService = {
   /**

@@ -191,8 +191,10 @@ export function OrderDetailDialog({
   // validar/devolver é alçada de Gestor e Líder Técnico.
   const canAttachDeliverables = canExecuteOffline
   const canReviewDeliverables = profile === 'gestor' || profile === 'lider'
-  // Painel de conferência: visível para Gestor/Líder quando a OS está na fila.
-  const showReviewPanel = canReviewDeliverables && order?.status === 'Em conferência'
+  // Painel de conferência: visível para Gestor/Líder quando a OS está na fila
+  // (Concluída com validação pendente — o selo "Validada" vem depois).
+  const showReviewPanel =
+    canReviewDeliverables && order?.status === 'Concluída' && order?.validationPending === true
 
   const reloadTriage = useCallback(async () => {
     if (!orderId) return
@@ -398,17 +400,13 @@ export function OrderDetailDialog({
     }
   }
 
-  /** Incompleta: a OS fica em "Aguardando entregáveis" até completar. */
+  /** Incompleta: a OS fica em "Em execução" até completar os entregáveis. */
   async function handleMarkAwaitingDeliverables() {
-    if (!orderId || !order || order.status === 'Aguardando entregáveis') return
+    if (!orderId || !order || order.status === 'Em execução') return
     setSubmitBusy(true)
     try {
-      await orderService.updateStatus(
-        orderId,
-        'Aguardando entregáveis',
-        currentAccessContext().userName,
-      )
-      toast({ title: 'OS marcada como "Aguardando entregáveis".' })
+      await orderService.updateStatus(orderId, 'Em execução', currentAccessContext().userName)
+      toast({ title: 'OS marcada como "Em execução": faltam entregáveis.' })
       await reload()
       onOrderChanged()
     } catch (error) {
@@ -783,6 +781,15 @@ export function OrderDetailDialog({
                 Quem executa anexa os entregáveis; o Gestor e o Líder Técnico validam ou devolvem
                 com justificativa.
               </p>
+              {order.status === 'Concluída' && order.validationPending === false && (
+                <p
+                  role="status"
+                  className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#2E7D32]/10 px-3 py-1 text-xs font-bold text-[#2E7D32]"
+                >
+                  <Check className="size-4" aria-hidden="true" />
+                  Validada
+                </p>
+              )}
               <div className="mt-3">
                 <DeliverablesBoard
                   items={deliverableItemsFor(order)}
@@ -955,14 +962,14 @@ export function OrderDetailDialog({
                           <Send className="mr-1.5 size-4" aria-hidden="true" />
                           Enviar para conferência
                         </Button>
-                        {order.status !== 'Aguardando entregáveis' && (
+                        {order.status !== 'Em execução' && (
                           <Button
                             type="button"
                             variant="outline"
                             disabled={submitBusy}
                             onClick={() => void handleMarkAwaitingDeliverables()}
                           >
-                            Marcar como &ldquo;Aguardando entregáveis&rdquo;
+                            Marcar como &ldquo;Em execução&rdquo;
                           </Button>
                         )}
                       </div>
@@ -991,7 +998,7 @@ export function OrderDetailDialog({
               </section>
             )}
 
-            {seesTriage && order.status === 'Em triagem' && (
+            {seesTriage && order.status === 'Aberta' && (
               <TriagePanel
                 triage={triage}
                 loading={triageLoading}

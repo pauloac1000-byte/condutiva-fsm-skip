@@ -278,7 +278,7 @@ export function OfflineExecutionPanel({
           `Solução aplicada: ${solution}${solutionNote.trim() ? ` — ${solutionNote.trim()}` : ''}.`,
       })
       // Registro de execução: ao sincronizar, chama orderService.registerExecution
-      // (a OS vai para "Em conferência" — nada muda no fluxo dos 12 status).
+      // (a OS vai para "Concluída" com validação pendente — selo "Validada" depois).
       await handleSave('checkin-execucao', 'checkin', 'Registro de execução', {
         rootCause,
         rootCauseNote: rootCauseNote.trim(),

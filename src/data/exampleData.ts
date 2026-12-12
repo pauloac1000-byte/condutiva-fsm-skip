@@ -3,14 +3,9 @@ export type ProfileRole = (typeof PROFILE_ROLES)[number]
 
 export type OrderStatus =
   | 'Aberta'
-  | 'Em triagem'
   | 'Agendada'
-  | 'A caminho'
   | 'Em execução'
   | 'Aguardando peça'
-  | 'Aguardando entregáveis'
-  | 'Em conferência'
-  | 'Devolvida para correção'
   | 'Concluída'
   | 'Faturada'
   | 'Cancelada'
@@ -1595,7 +1590,7 @@ export const exampleData: {
       clientId: 'cli-04',
       type: 'Calibração',
       modality: 'Garantia',
-      status: 'Aguardando entregáveis',
+      status: 'Em execução',
       priority: 'Alta',
       origin: 'E-mail',
       technicianId: 'tec-04',
@@ -1615,7 +1610,7 @@ export const exampleData: {
       },
       history: history('044', [
         [-8, 11, 'foi aberta', 'Paula N.'],
-        [-2, 16, 'avançou para Aguardando entregáveis', 'Fernanda R.'],
+        [-2, 16, 'avançou para Em execução', 'Fernanda R.'],
       ]),
     },
     {
@@ -1952,7 +1947,7 @@ export const exampleData: {
       type: 'Manutenção de Painel Elétrico',
       modality: 'Contrato de Serviço',
       contractId: 'ctr-04',
-      status: 'Em triagem',
+      status: 'Aberta',
       priority: 'Alta',
       origin: 'Telefone',
       technicianId: 'tec-01',
@@ -1977,7 +1972,7 @@ export const exampleData: {
       type: 'Manutenção de Painel Elétrico',
       modality: 'Contrato de Serviço',
       contractId: 'ctr-04',
-      status: 'Em triagem',
+      status: 'Aberta',
       priority: 'Média',
       origin: 'WhatsApp',
       openedAt: localDate(0),

@@ -67,11 +67,9 @@ export interface DashboardActions {
 
 export function nextStatus(order: DashboardOrder): OrderStatus | null {
   if (order.status === 'Aberta') return 'Agendada'
-  if (order.status === 'Agendada') return 'A caminho'
-  if (order.status === 'A caminho') return 'Em execução'
-  if (order.status === 'Em execução') return 'Em conferência'
+  if (order.status === 'Agendada') return 'Em execução'
+  if (order.status === 'Em execução') return 'Concluída'
   if (order.status === 'Aguardando peça') return 'Agendada'
-  if (order.status === 'Devolvida para correção') return 'Em execução'
   return null
 }
 
@@ -79,12 +77,12 @@ export function nextStatusLabel(order: DashboardOrder): string {
   const status = nextStatus(order)
   if (status === 'Agendada')
     return order.status === 'Aguardando peça' ? 'Retomar agenda' : 'Agendar'
-  if (status === 'A caminho') return 'Iniciar deslocamento'
-  if (status === 'Em execução') return 'Iniciar execução'
-  // Quem executa NÃO conclui: a execução registrada vai para conferência e a
-  // conclusão é do Líder Técnico/Gestor após conferir os entregáveis.
-  if (status === 'Em conferência') return 'Encerrar execução (enviar p/ conferência)'
-  if (status === 'Devolvida para correção') return 'Reiniciar execução'
+  if (status === 'Em execução')
+    return order.status === 'Agendada' ? 'Iniciar execução' : 'Concluir execução'
+  // Quem executa NÃO valida: concluir marca a OS como "Concluída" com
+  // validação pendente — a conferência do Líder Técnico/Gestor vira o selo
+  // "Validada".
+  if (status === 'Concluída') return 'Encerrar execução (concluir OS)'
   return 'Sem ação'
 }
 

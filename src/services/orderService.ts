@@ -309,7 +309,7 @@ export const orderService = {
    * Muda o status da OS registrando no histórico {data, hora, usuário} e a
    * transição status anterior → novo. Regras:
    * - os entregáveis obrigatórios são exigidos para ir a "Concluída" ou
-   *   "Faturada" (a conferência ocorre em "Em conferência");
+   *   "Faturada" (a conferência ocorre em "Concluída" com validação pendente);
    * - só o Líder Técnico ou o Gestor concluem (recusa clara para os demais).
    */
   async updateStatus(id: string, status: OrderStatus, author: string): Promise<ServiceOrder> {
@@ -432,10 +432,11 @@ export const orderService = {
     const context = currentAccessContext()
     const stored = await findVisibleStored(id, context)
     requireOrderMutation(context, stored, 'registrar execução em')
-    // Quem executa NÃO conclui: a execução registrada vai para "Em conferência"
-    // e a conclusão é do Líder Técnico/Gestor, após conferir os entregáveis.
+    // Quem executa NÃO valida: a execução registrada marca a OS como concluída
+    // com validação pendente — a conferência do Líder Técnico/Gestor vira o
+    // selo "Validada" (validationPending=false).
     return mutateStored(id, context, (draft) => {
-      draft.status = 'Em conferência'
+      draft.status = 'Concluída'
       draft.validationPending = true
       appendHistory(
         draft,

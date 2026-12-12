@@ -196,8 +196,8 @@ function requireTriageOperator(order: ServiceOrder, context: AccessContext): voi
   if (context.profile === 'tecnico' || context.profile === 'parceiro') {
     throw new PermissionDeniedError('A triagem remota não está disponível para o seu perfil.')
   }
-  if (order.status !== 'Em triagem') {
-    throw new ValidationError('A triagem remota só está disponível para ordens em triagem.')
+  if (order.status !== 'Aberta') {
+    throw new ValidationError('A triagem remota só está disponível para ordens abertas.')
   }
   if (!order.assetId) {
     throw new ValidationError('Esta ordem de serviço não tem ativo vinculado para triar.')

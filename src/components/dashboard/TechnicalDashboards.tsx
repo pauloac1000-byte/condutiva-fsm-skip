@@ -39,7 +39,9 @@ export function LeaderDashboard({
   actions: DashboardActions
 }) {
   const navigate = useNavigate()
-  const reviewQueue = data.orders.filter((order) => order.status === 'Em conferência')
+  const reviewQueue = data.orders.filter(
+    (order) => order.status === 'Concluída' && order.validationPending,
+  )
   const hasEmailAcceptance = (orderId: string) =>
     reviewQueue.some((order) => order.id === orderId && order.emailAcceptancePending === true)
 
@@ -57,11 +59,12 @@ export function LeaderDashboard({
       />
       <KpiGrid metrics={data.kpis} />
 
-      {/* Fila "Em conferência" do Líder Técnico: relatório, laudos e aceite
-          de cada OS lado a lado no diálogo; aceite por e-mail = RISCO MAIOR. */}
+      {/* Fila de conferência do Líder Técnico (OS "Concluída" não validada):
+          relatório, laudos e aceite de cada OS lado a lado no diálogo; aceite
+          por e-mail = RISCO MAIOR. */}
       <SectionCard
-        title="Em conferência"
-        description="OS aguardando a sua conferência de relatório, laudos e aceite."
+        title="Aguardando conferência"
+        description="OS concluídas aguardando a sua conferência de relatório, laudos e aceite."
         action={
           reviewQueue.length > 0 ? (
             <span className="rounded-full bg-[#E0A100]/15 px-2.5 py-1 text-xs font-bold text-[#7A5800]">
@@ -72,8 +75,8 @@ export function LeaderDashboard({
       >
         {reviewQueue.length === 0 ? (
           <EmptyState
-            title="Nada em conferência agora"
-            description="Quando um técnico enviar a execução, a OS aparece aqui."
+            title="Nada aguardando conferência agora"
+            description="Quando um técnico concluir a execução, a OS aparece aqui."
           />
         ) : (
           <div className="grid gap-3 lg:grid-cols-2">

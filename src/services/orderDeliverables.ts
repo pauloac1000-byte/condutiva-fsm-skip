@@ -286,7 +286,7 @@ export const orderDeliverablesService = {
   /**
    * Devolve um entregável com justificativa (o técnico vê o motivo em
    * vermelho). Alçada do Gestor/Líder Técnico; a OS volta para
-   * "Devolvida para correção" quando estava em conferência.
+   * "Em execução" com a justificativa mantida no item devolvido.
    */
   async returnItem(orderId: string, itemId: string, reason: string): Promise<ServiceOrder> {
     const context = currentAccessContext()
@@ -319,8 +319,9 @@ export const orderDeliverablesService = {
       state.returnReason = trimmed
       state.returnedBy = context.userName
       state.returnedAt = at
-      if (draft.status === 'Em conferência') {
-        draft.status = 'Devolvida para correção'
+      if (draft.status === 'Concluída' && draft.validationPending) {
+        draft.status = 'Em execução'
+        draft.concludedAt = undefined
       }
       appendHistory(draft, `devolveu o entregável "${known.label}": ${trimmed}`, context.userName)
     })
@@ -412,9 +413,11 @@ export const orderDeliverablesService = {
   },
 
   /**
-   * Envia a OS para conferência: exige checklist completo e TODOS os
-   * entregáveis anexados (ou validados). Faltando algo, lança ValidationError
-   * com a lista do que falta — a interface mostra em vermelho.
+   * Envia para conferência: exige checklist completo e TODOS os entregáveis
+   * anexados (ou validados). A OS passa a "Concluída" com validationPending
+   * (selo "Validada" quando o Gestor/Líder termina a conferência). Faltando
+   * algo, lança ValidationError com a lista do que falta — a interface mostra
+   * em vermelho.
    */
   async submitForReview(orderId: string): Promise<ServiceOrder> {
     const context = currentAccessContext()
@@ -428,7 +431,7 @@ export const orderDeliverablesService = {
       )
     }
     return mutateStored(orderId, context, (draft) => {
-      draft.status = 'Em conferência'
+      draft.status = 'Concluída'
       draft.validationPending = true
       appendHistory(
         draft,

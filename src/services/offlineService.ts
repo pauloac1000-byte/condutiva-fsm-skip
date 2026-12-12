@@ -64,8 +64,8 @@ function isOrderOfThisWeek(order: {
       return true
     }
   }
-  // Sem agendamento dentro da semana: considera as já em execução/a caminho.
-  return ['A caminho', 'Em execução'].includes(order.status)
+  // Sem agendamento dentro da semana: considera as já agendadas/em execução.
+  return ['Agendada', 'Em execução'].includes(order.status)
 }
 
 /* ------------------------------------------------------------------ */
