@@ -6,13 +6,22 @@
  * setAssistantOrderContext e TODA mensagem vai com orderId — o servidor
  * completa cliente, ativo, sintoma e histórico. Nada grava na OS sem o
  * clique em "Usar na OS" (que chama orderService.saveRootCauseNotes).
+ *
+ * Atalhos extra:
+ * - "Roteiro do dia" (Técnico/Parceiro): resposta montada LOCALMENTE, sem
+ *   chamada de IA — lista das OS de hoje ordenada por prioridade → prazo de
+ *   SLA → cidade, com link "Abrir rota no Google Maps" (directions).
+ * - "Perguntar sobre os dados" (Gestor/Líder/Comercial): pergunta livre
+ *   respondida pelo SERVIDOR (assistant_data_query.pb.js), que aplica a
+ *   matriz de visibilidade e devolve a resposta + as OS citadas.
  */
 import { useEffect, useRef, useState } from 'react'
-import { Bot, Loader2, MessageCircle, Sparkles, X } from 'lucide-react'
+import { Bot, Loader2, MapPin, MessageCircle, Sparkles, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useToast } from '@/hooks/use-toast'
+import { useProfile } from '@/contexts/ProfileContext'
 import { cn } from '@/lib/utils'
 import { orderService } from '@/services/orderService'
 import {
@@ -23,12 +32,25 @@ import {
   setAssistantOrderContext,
   type AssistantHistoryItem,
 } from '@/services/assistantService'
+import { askAssistantDataQuery } from '@/services/assistantDataQueryService'
+import {
+  GOOGLE_MAX_STOPS,
+  mapsDirectionsUrl,
+  roteiroAddress,
+  roteiroReply,
+  carregarRoteiroDoDia,
+} from '@/components/assistant/roteiroDoDia'
+import type { ServiceOrder } from '@/services/orderService'
 
 interface PanelMessage {
   role: 'user' | 'assistant'
   content: string
   /** Texto de diagnóstico que pode ser gravado na OS com "Usar na OS". */
   diagnosable: boolean
+  /** Link do Google Maps (só na resposta do "Roteiro do dia"). */
+  mapsUrl?: string
+  /** Números das OS citadas (só na resposta de "Perguntar sobre os dados"). */
+  osUsadas?: string[]
 }
 
 const SHORTCUTS: Array<{ label: string; message: string; diagnosable: boolean }> = [
@@ -46,16 +68,29 @@ const SHORTCUTS: Array<{ label: string; message: string; diagnosable: boolean }>
   },
 ]
 
+/** Perfis que podem perguntar sobre os dados (o servidor confirma com 403). */
+const DATA_QUERY_PROFILES: ReadonlySet<string> = new Set(['gestor', 'lider', 'comercial'])
+
 export function AssistenteWidget() {
   const { toast } = useToast()
+  const { profile, user, authenticated } = useProfile()
   const [open, setOpen] = useState(false)
   const [orderId, setOrderId] = useState<string | null>(null)
   const [messages, setMessages] = useState<PanelMessage[]>([])
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [savingMessageIndex, setSavingMessageIndex] = useState<number | null>(null)
+  const [dataQueryOpen, setDataQueryOpen] = useState(false)
+  const [dataQueryDraft, setDataQueryDraft] = useState('')
+  const [roteiroBusy, setRoteiroBusy] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const dataQueryInputRef = useRef<HTMLInputElement>(null)
+
+  const canDataQuery = authenticated && DATA_QUERY_PROFILES.has(profile)
+  // Roteiro do dia: só quem tem "minhas OS" (Técnico e Parceiro têm
+  // technicianId no user). Gestor/Líder/Comercial não têm roteiro próprio.
+  const canRoteiro = authenticated && Boolean(user?.technicianId)
 
   // A OS aberta em tela chega por evento (OrderDetailDialog publica; ao fechar, null).
   useEffect(() => {
@@ -69,8 +104,16 @@ export function AssistenteWidget() {
   }, [open])
 
   useEffect(() => {
+    if (dataQueryOpen) dataQueryInputRef.current?.focus()
+  }, [dataQueryOpen])
+
+  useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight })
   }, [messages, busy])
+
+  function pushAssistant(content: string, extra: Partial<PanelMessage> = {}) {
+    setMessages((prev) => [...prev, { role: 'assistant', content, diagnosable: false, ...extra }])
+  }
 
   async function send(message: string, diagnosable: boolean) {
     const text = message.trim()
@@ -84,23 +127,70 @@ export function AssistenteWidget() {
         content: item.content,
       }))
       const reply = await askAssistant(orderId, text, history)
-      setMessages((prev) => [...prev, { role: 'assistant', content: reply, diagnosable }])
+      pushAssistant(reply, { diagnosable })
     } catch (error) {
-      const description =
-        error instanceof AssistantForbiddenError
+      handleAssistantError(error)
+    } finally {
+      setBusy(false)
+      inputRef.current?.focus()
+    }
+  }
+
+  function handleAssistantError(error: unknown) {
+    const description =
+      error instanceof AssistantForbiddenError
+        ? error.message
+        : error instanceof Error
           ? error.message
-          : error instanceof Error
-            ? error.message
-            : 'Assistente indisponível. Tente novamente.'
-      toast({ title: 'Assistente', description, variant: 'destructive' })
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: 'assistant',
-          content: description,
-          diagnosable: false,
-        },
-      ])
+          : 'Assistente indisponível. Tente novamente.'
+    toast({ title: 'Assistente', description, variant: 'destructive' })
+    pushAssistant(description)
+  }
+
+  /** "Roteiro do dia": montagem local (offline-friendly), sem IA e sem escrita. */
+  async function handleRoteiro() {
+    if (roteiroBusy || busy) return
+    setRoteiroBusy(true)
+    const today = new Intl.DateTimeFormat('pt-BR', {
+      weekday: 'long',
+      day: '2-digit',
+      month: 'long',
+    }).format(new Date())
+    setMessages((prev) => [
+      ...prev,
+      { role: 'user', content: 'Roteiro do dia', diagnosable: false },
+    ])
+    try {
+      const orders: ServiceOrder[] = await carregarRoteiroDoDia(user?.technicianId)
+      const validAddresses = orders.map((order) => roteiroAddress(order)).filter(Boolean)
+      const mapsUrl =
+        validAddresses.length > 1
+          ? mapsDirectionsUrl(validAddresses)
+          : validAddresses.length === 1
+            ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(validAddresses[0])}`
+            : ''
+      pushAssistant(roteiroReply(orders, today), { mapsUrl })
+    } catch (error) {
+      handleAssistantError(error)
+    } finally {
+      setRoteiroBusy(false)
+      inputRef.current?.focus()
+    }
+  }
+
+  /** "Perguntar sobre os dados": pergunta livre respondida pelo SERVIDOR. */
+  async function handleDataQuery() {
+    const question = dataQueryDraft.trim()
+    if (!question || busy) return
+    setDataQueryDraft('')
+    setDataQueryOpen(false)
+    setMessages((prev) => [...prev, { role: 'user', content: question, diagnosable: false }])
+    setBusy(true)
+    try {
+      const result = await askAssistantDataQuery(question)
+      pushAssistant(result.reply, { osUsadas: result.osUsadas })
+    } catch (error) {
+      handleAssistantError(error)
     } finally {
       setBusy(false)
       inputRef.current?.focus()
@@ -210,7 +300,70 @@ export function AssistenteWidget() {
                 {shortcut.label}
               </Button>
             ))}
+            {canRoteiro && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={busy || roteiroBusy}
+                onClick={() => void handleRoteiro()}
+              >
+                {roteiroBusy ? (
+                  <Loader2 className="mr-1.5 size-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <MapPin className="mr-1.5 size-4" aria-hidden="true" />
+                )}
+                Roteiro do dia
+              </Button>
+            )}
+            {canDataQuery && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setDataQueryOpen(true)}
+              >
+                <Sparkles className="mr-1.5 size-4" aria-hidden="true" />
+                Perguntar sobre os dados
+              </Button>
+            )}
           </div>
+        )}
+
+        {dataQueryOpen && (
+          <form
+            className="flex flex-col gap-2 border-b border-border px-4 py-3"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void handleDataQuery()
+            }}
+          >
+            <label htmlFor="assistente-dados" className="text-xs font-medium text-foreground">
+              Sua pergunta sobre os dados
+            </label>
+            <div className="flex items-center gap-2">
+              <Input
+                id="assistente-dados"
+                ref={dataQueryInputRef}
+                value={dataQueryDraft}
+                onChange={(event) => setDataQueryDraft(event.target.value)}
+                placeholder="Ex.: quantas OS abertas por cliente?"
+                autoComplete="off"
+              />
+              <Button type="submit" size="sm" disabled={busy || !dataQueryDraft.trim()}>
+                Perguntar
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setDataQueryOpen(false)}
+              >
+                Cancelar
+              </Button>
+            </div>
+          </form>
         )}
 
         <div
@@ -231,6 +384,34 @@ export function AssistenteWidget() {
               >
                 {message.content}
               </div>
+              {message.mapsUrl && (
+                <a
+                  href={message.mapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1.5 inline-flex items-center gap-1.5 text-sm font-semibold text-[#4D7C0F] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <MapPin className="size-4" aria-hidden="true" />
+                  Abrir rota no Google Maps
+                  {message.content.split('\n').filter((linha) => linha.match(/^\d+\./)).length >
+                  GOOGLE_MAX_STOPS
+                    ? ' (primeiras paradas)'
+                    : ''}
+                </a>
+              )}
+              {message.osUsadas && message.osUsadas.length > 0 && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs text-muted-foreground">OS citadas:</span>
+                  {message.osUsadas.map((numero) => (
+                    <span
+                      key={numero}
+                      className="rounded-full bg-[#4D7C0F]/10 px-2 py-0.5 text-xs font-semibold text-[#3E650B]"
+                    >
+                      {numero}
+                    </span>
+                  ))}
+                </div>
+              )}
               {message.diagnosable && orderId && (
                 <div className="mt-1.5 flex gap-2">
                   <Button
