@@ -9,7 +9,6 @@ import { ProfileProvider, useProfile } from '@/contexts/ProfileContext'
 import { Login } from '@/pages/Login'
 import { ResetPassword } from '@/pages/ResetPassword'
 import { UnlockScreen } from '@/pages/UnlockScreen'
-import { shouldShowUnlockScreen } from '@/services/lockSession'
 import NotFound from '@/pages/NotFound'
 import Index from '@/pages/Index'
 import OrdersPage from '@/pages/Orders'
@@ -167,7 +166,7 @@ function AuthenticatedApp() {
 }
 
 function AppRoutes() {
-  const { authenticated, loading, pinGate } = useProfile()
+  const { authenticated, loading, pinGate, offlineWithoutPin, sessionExpired } = useProfile()
 
   if (loading) {
     return (
@@ -187,22 +186,37 @@ function AppRoutes() {
     )
   }
 
-  if (pinGate || (!authenticated && shouldShowUnlockScreen())) {
-    // Portão de PIN: sessão guardada aberta com dados do aparelho (pinGate) ou
-    // app bloqueado pelo "Sair" — tela "Destravar com PIN", nunca o
-    // e-mail/senha, que não funciona offline.
-    return (
-      <BrowserRouter>
-        <UnlockScreen />
-      </BrowserRouter>
-    )
-  }
-
   if (!authenticated) {
+    if (pinGate) {
+      // Portão de PIN: só existe SEM internet, com sessão guardada válida e PIN
+      // criado — tela "Destravar com PIN", nunca o e-mail/senha, que não
+      // funciona offline. Com internet NUNCA há portão de PIN.
+      return (
+        <BrowserRouter>
+          <UnlockScreen />
+        </BrowserRouter>
+      )
+    }
+    if (offlineWithoutPin) {
+      // Sem internet, com sessão guardada, mas sem PIN criado: o login não
+      // funcionaria offline — mensagem única, sem formulário.
+      return (
+        <div
+          className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[#F5F7EF] px-4 text-center"
+          role="alert"
+        >
+          <p className="text-lg font-semibold text-[#111311]">Conecte-se à internet para entrar</p>
+          <p className="max-w-sm text-sm text-[#6B6B6B]">
+            Este aparelho ainda não tem um PIN de acesso. Com sinal, entre normalmente com e-mail e
+            senha e crie o PIN para usar offline.
+          </p>
+        </div>
+      )
+    }
     return (
       <BrowserRouter>
         <Routes>
-          <Route path="/login" element={<Login />} />
+          <Route path="/login" element={<Login sessionExpired={sessionExpired} />} />
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
       </BrowserRouter>

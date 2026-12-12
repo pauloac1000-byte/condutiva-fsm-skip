@@ -15,6 +15,7 @@ import logo from '@/assets/logo-condutiva-fsm-d909b.png'
 import pb from '@/lib/pocketbase/client'
 import { useProfile } from '@/contexts/ProfileContext'
 import { solicitarAcesso } from '@/services/accessRequestService'
+import { SESSION_EXPIRED_MESSAGE } from '@/services/authService'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -32,7 +33,13 @@ export function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [error, setError] = useState('')
+  // Mensagem inicial: quando o app chegou aqui por 401 (sessão expirada), o
+  // canal de erro da tela mostra "Sua sessão expirou" antes de qualquer digitação.
+  const [error, setError] = useState(() =>
+    (location.state as { sessionExpired?: boolean } | null)?.sessionExpired
+      ? SESSION_EXPIRED_MESSAGE
+      : '',
+  )
   const [busy, setBusy] = useState<'login' | 'reset' | 'solicitar' | null>(null)
   const [resetSent, setResetSent] = useState(false)
   const [mailConfigured, setMailConfigured] = useState<boolean | null>(null)

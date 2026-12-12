@@ -10,6 +10,7 @@
  */
 
 import pb from '@/lib/pocketbase/client'
+import { LEGACY_LOCKED_SESSION_KEY } from './authService'
 
 export const PIN_STORAGE_KEY = 'condutiva-fsm-pin'
 export const PIN_MIN_LENGTH = 4
@@ -50,27 +51,10 @@ function pinKeyFor(userId: string): string {
   return `${PIN_STORAGE_KEY}:${userId}`
 }
 
-/** Chave da sessão validada guardada pelo "Sair" (mesma de lockSession.ts). */
-const LOCKED_SESSION_KEY = 'condutiva-fsm-locked-session'
-
-/**
- * Usuário da sessão atual do aparelho: a sessão do authStore (aberta) ou a
- * sessão travada pelo "Sair". Não importa lockSession.ts para evitar ciclo.
- */
+/** Usuário da sessão atual do aparelho (a sessão do authStore, aberta). */
 function sessionUserId(): string | null {
   const fromAuth = pb.authStore.record?.id
   if (typeof fromAuth === 'string' && fromAuth) return fromAuth
-  if (!canUseStorage()) return null
-  try {
-    const raw = window.localStorage.getItem(LOCKED_SESSION_KEY)
-    if (raw) {
-      const value = JSON.parse(raw) as { record?: { id?: unknown } | null } | null
-      const id = value?.record?.id
-      if (typeof id === 'string' && id) return id
-    }
-  } catch {
-    // Sessão travada ilegível: tenta o papel guardado abaixo.
-  }
   return persistedUserId()
 }
 
@@ -320,6 +304,21 @@ export function clearPin(userId?: string): void {
   writeAttempts(0, owner)
   if (canUseStorage() && window.localStorage.getItem(PIN_OWNER_KEY) === owner) {
     writeOwner(null)
+  }
+}
+
+/**
+ * Limpeza da chave antiga da sessão travada pelo "Sair" (lockSession, removido
+ * na regra única de sessão): quem tinha o app travado volta ao login
+ * normalmente com internet — a chave órfã nunca trava nada.
+ * Idempotente, chamada no boot (ProfileProvider).
+ */
+export function clearLegacyLockedSession(): void {
+  if (!canUseStorage()) return
+  try {
+    window.localStorage.removeItem(LEGACY_LOCKED_SESSION_KEY)
+  } catch {
+    // Sem armazenamento local.
   }
 }
 

@@ -158,21 +158,15 @@ function logAutoLogout(reason: string, error: unknown): void {
   )
 }
 
-/**
- * Janela de carência pós-login: um 401 chegando segundos depois de uma
- * sessão recém-criada (token acabou de ser emitido) é quase sempre espúrio
- * (corrida do servidor, renovação duplicada) — a sessão é mantida e a
- * renovação volta a ser tentada no próximo ciclo, em vez de deslogar.
- */
-const FRESH_SESSION_GRACE_MS = 60_000
-let sessionEstablishedAt = 0
-function freshSession(): boolean {
-  return sessionEstablishedAt > 0 && Date.now() - sessionEstablishedAt < FRESH_SESSION_GRACE_MS
-}
+/** Mensagem exata mostrada no login quando a sessão caiu por 401. */
+export const SESSION_EXPIRED_MESSAGE = 'Sua sessão expirou'
+
+/** Chave antiga da sessão travada pelo "Sair" (lockSession, removido). */
+export const LEGACY_LOCKED_SESSION_KEY = 'condutiva-fsm-locked-session'
 
 /**
- * Encerra a sessão de verdade (só chamado com 401 real, fora da janela de
- * carência): limpa o papel guardado e o authStore, com log do motivo.
+ * Encerra a sessão de verdade (regra única: 401 é 401, sem janela temporal):
+ * limpa o papel guardado e o authStore, com log do motivo.
  */
 function clearSessionRejected(reason: string, error: unknown): never {
   logAutoLogout(reason, error)
@@ -255,6 +249,9 @@ export function reconnectNeeded(): boolean {
 export function clearPersistedAuthProfile(): void {
   try {
     window.localStorage.removeItem(OFFLINE_PROFILE_STORAGE_KEY)
+    // Limpeza da trava antiga do "Sair" (lockSession removido): quem tinha o
+    // app travado volta ao login normalmente com internet.
+    window.localStorage.removeItem(LEGACY_LOCKED_SESSION_KEY)
   } catch {
     // Sem armazenamento local.
   }
@@ -263,7 +260,7 @@ export function clearPersistedAuthProfile(): void {
 /** Sessão rejeitada pelo servidor (401): o token realmente expirou ou foi revogado. */
 export class SessionRejectedError extends Error {
   constructor() {
-    super('Sessão expirada.')
+    super(SESSION_EXPIRED_MESSAGE)
     this.name = 'SessionRejectedError'
   }
 }
@@ -278,13 +275,9 @@ export const authService = {
     await withTimeout(pb.collection('users').authWithPassword(email, password), NETWORK_TIMEOUT_MS)
     const auth = await withTimeout(loadAuthProfile(), NETWORK_TIMEOUT_MS)
     persistAuthProfile(auth)
-    // Marca o instante da sessão nova: protege o primeiro minuto contra
-    // limpeza automática por 401 espúrio (ver FRESH_SESSION_GRACE_MS).
-    sessionEstablishedAt = Date.now()
     const role = effectiveRole(auth)
     return { auth, role }
   },
-
   /**
    * Renova o token e recarrega o papel. A sessão só é classificada como
    * "offline" (portão de PIN) quando o aparelho REALMENTE está sem internet
@@ -307,26 +300,13 @@ export const authService = {
       await withTimeout(pb.collection('users').authRefresh(), NETWORK_TIMEOUT_MS)
       const auth = await withTimeout(loadAuthProfile(), NETWORK_TIMEOUT_MS)
       persistAuthProfile(auth)
-      sessionEstablishedAt = Date.now()
       return { auth, offline: false }
     }
     // Erro do servidor (não-rede, ex. 5xx) com internet: mantém a sessão
     // guardada e segue o carregamento normal — nunca portão de PIN.
     const onlineFallback = (error: unknown): { auth: AuthProfile; offline: boolean } => {
       if (isSessionRejected(error)) {
-        // 401 logo após o login (token recém-emitido): quase sempre espúrio —
-        // sessão mantida com o papel guardado; a renovação é tentada de novo
-        // no próximo ciclo em vez de deslogar o usuário que acabou de entrar.
-        if (freshSession()) {
-          console.warn(
-            `[auth] 401 recebido ${Math.round((Date.now() - sessionEstablishedAt) / 1000)}s após o login (status HTTP: ${
-              statusOf(error) ?? '?'
-            }; endpoint: ${endpointOf(error)}) — janela de carência: sessão mantida, sem logout.`,
-            error,
-          )
-          const persisted = readPersistedAuthProfile()
-          if (persisted) return { auth: persisted, offline: false }
-        }
+        // Regra única: 401 é 401 — sem janela de carência, sem exceção temporal.
         return clearSessionRejected('servidor respondeu 401 (sessão rejeitada)', error)
       }
       // 403 (permissão) e outros erros HTTP com internet: diagnóstico no
