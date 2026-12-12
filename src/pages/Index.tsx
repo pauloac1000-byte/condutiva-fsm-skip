@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Navigate } from 'react-router-dom'
 
 import { CommercialDashboard } from '@/components/dashboard/CommercialDashboard'
 import { DashboardSkeleton } from '@/components/dashboard/DashboardPrimitives'
@@ -127,6 +128,12 @@ export default function Index({ dataVersion, onDataChanged }: IndexProps) {
         toast({ title: 'Não foi possível atualizar o alerta.', variant: 'destructive' })
       }
     },
+  }
+
+  // Técnico e Parceiro entram em "Minhas OS de hoje" (início no celular),
+  // antes do skeleton do Painel — gestor/líder/comercial seguem no Painel.
+  if (profile === 'tecnico' || profile === 'parceiro') {
+    return <Navigate to="/minhas-os-hoje" replace />
   }
 
   if (profileLoading || loading || !data || !user || data.role !== profile)

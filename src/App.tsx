@@ -23,6 +23,7 @@ import { ServiceCatalogPage } from '@/pages/ServiceCatalog'
 import PartnerNetworkPage from '@/pages/PartnerNetworkPage'
 import EquipeAcessosPage from '@/pages/EquipeAcessos'
 import { RequireProfile } from '@/components/RequireProfile'
+import { MyTodayOrders } from '@/pages/MyTodayOrders'
 
 /** Rota /meu-perfil: passa o papel efetivo (demo incluído) à seção de PIN. */
 function MeuPerfilRoute() {
@@ -52,6 +53,17 @@ function AuthenticatedApp() {
             element={
               <RouteErrorBoundary>
                 <Index dataVersion={dataVersion} onDataChanged={onDataChanged} />
+              </RouteErrorBoundary>
+            }
+          />
+          {/* "Minhas OS de hoje": início de Técnico e Parceiro no celular. */}
+          <Route
+            path="/minhas-os-hoje"
+            element={
+              <RouteErrorBoundary>
+                <RequireProfile allowed={['tecnico', 'parceiro']}>
+                  <MyTodayOrders />
+                </RequireProfile>
               </RouteErrorBoundary>
             }
           />
