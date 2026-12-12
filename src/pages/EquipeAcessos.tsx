@@ -261,7 +261,7 @@ export default function EquipeAcessosPage({ onDataChanged }: EquipePageProps) {
                     <div className="flex gap-1.5">
                       <dt className="text-muted-foreground">Perfil:</dt>
                       <dd className="font-medium text-foreground">
-                        {PERFIL_LABEL[membro.perfil] ?? membro.perfil || '—'}
+                        {PERFIL_LABEL[membro.perfil] ?? (membro.perfil || '—')}
                       </dd>
                     </div>
                     <div className="flex gap-1.5">

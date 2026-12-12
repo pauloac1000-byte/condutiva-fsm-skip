@@ -71,18 +71,28 @@ function mapPessoa(record: PbRecord, statusAcesso: string): EquipeMembro {
 
 /** Situação do acesso de cada e-mail, resolvida NO SERVIDOR (user_profiles
  * não é listável pelo Gestor: regra user = @request.auth.id). */
-interface AcessosResponse {
-  ok?: boolean
-  acessos?: Record<string, { status?: string; role?: string }>
+interface AcessoInfo {
+  status: string
+  role: string
 }
 
-async function carregarAcessos(): Promise<Record<string, { status: string; role: string }>> {
+interface AcessosResponse {
+  ok?: boolean
+  acessos?: Record<string, Partial<AcessoInfo>>
+}
+
+async function carregarAcessos(): Promise<Record<string, AcessoInfo>> {
   try {
     const res = (await pb.send('/backend/v1/condutiva/equipe/acessos', {
       method: 'GET',
       body: {},
     })) as AcessosResponse
-    return res?.acessos ?? {}
+    const acessos = res?.acessos ?? {}
+    const normalizados: Record<string, AcessoInfo> = {}
+    for (const [email, info] of Object.entries(acessos)) {
+      normalizados[email] = { status: info?.status ?? '', role: info?.role ?? '' }
+    }
+    return normalizados
   } catch {
     // Falha ao carregar acessos: a lista segue com Inativo como situação.
     return {}

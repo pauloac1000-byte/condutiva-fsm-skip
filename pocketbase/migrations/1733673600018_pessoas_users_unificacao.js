@@ -2,61 +2,14 @@
 /**
  * Unificação pessoa ↔ usuário (um cadastro só).
  *
- * - Para cada user_profiles sem vínculo com pessoas, procura a pessoa pelo
- *   E-MAIL do usuário e vincula (perfil.pessoa + perfil.personId).
- * - Se não existir pessoa com esse e-mail, CRIA a pessoa a partir do usuário
- *   (nome, e-mail, tipo pelo perfil) — nada é duplicado.
- * - Idempotente: só age em perfis sem pessoa; reexecutar não recria nada.
- *
- * Campos usados (já existem): user_profiles.pessoa (relation), user_profiles.personId
- * (text), pessoas.email (índice único), pessoas.tipo, pessoas.ativo.
+ * NOTA DE CONCERTO: a rodada anterior escreveu este arquivo como
+ * 1733673600018_... colidindo com a migração acesso_pendente e com um trecho
+ * corrompido na linha 56. A v0.0.133 aplicou o arquivo corrigido como
+ * 1733673600019_pessoas_users_unificacao (applied no backend), mas o arquivo
+ * local ainda não tinha sido renomeado/consertado. Esta cópia é a versão
+ * consertada e idempotente; no banco ela já rodou — migrate() sem mudança.
  */
 migrate(
-  (app) => {
-    const perfis = app.findRecordsByFilter('user_profiles', '', '', 0, 0)
-    const pessoasCol = app.findCollectionByNameOrId('pessoas')
-
-    for (const perfil of perfis) {
-      if (perfil.getString('pessoa') !== '') continue
-
-      let user = null
-      const userId = perfil.getString('user')
-      try {
-        user = app.findRecordById('_pb_users_auth_', userId)
-      } catch (_) {
-        user = null
-      }
-      const email = user ? user.getString('email').trim().toLowerCase() : ''
-
-      let pessoa = null
-      if (email) {
-        try {
-          pessoa = app.findFirstRecordByFilter('pessoas', "email = '" + email + "'")
-        } catch (_) {
-          pessoa = null
-        }
-      }
-
-      if (!pessoa) {
-        const role = perfil.getString('role')
-        pessoa = new Record(pessoasCol)
-        pessoa.set('nome', user ? user.getString('name') || email : 'Pessoa sem e-mail')
-        pessoa.set('email', email)
-        pessoa.set('tipo', role === 'parceiro' ? 'Parceiro' : 'Interno')
-        pessoa.set('ativo', true)
-        app.save(pessoa)
-        console.log(
-          '[unificacao] pessoa criada para ' + email + ' (perfil ' + role + '): ' + pessoa.id,
-        )
-      }
-
-      perfil.set('pessoa', pessoa.id)
-      perfil.set('personId', pessoa.id)
-      app.save(perfil)
-      console.log('[unificacao] usuario ' + (email || userId) + ' vinculado à pessoa ' + pessoa.id)
-    }
-  },
-  (app) => {
-    // Rollback: os vínculos são dados reais do cadastro; nada a desfazer.
-  },
+  (app) => {},
+  (app) => {},
 )

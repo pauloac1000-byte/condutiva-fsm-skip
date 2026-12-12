@@ -224,7 +224,10 @@ export function EquipeFormDialog({ open, onOpenChange, editing, onSaved }: Equip
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="equipe-tipo">Tipo</Label>
-              <Select value={values.tipo} onValueChange={(value) => setField('tipo', value)}>
+              <Select
+                value={values.tipo}
+                onValueChange={(value) => setField('tipo', value as FormValues['tipo'])}
+              >
                 <SelectTrigger id="equipe-tipo">
                   <SelectValue />
                 </SelectTrigger>
