@@ -12,6 +12,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { ImportacaoDadosSection } from '@/components/settings/ImportacaoDadosSection'
 import { useToast } from '@/hooks/use-toast'
 import {
   configService,
@@ -400,6 +401,9 @@ export default function ConfiguracoesPage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* -------------------- Importação de dados -------------------- */}
+      <ImportacaoDadosSection />
 
       <div className="flex justify-end gap-2 pb-6">
         <Button type="button" variant="outline" onClick={() => void carregar()} disabled={saving}>
