@@ -14,33 +14,34 @@
  * - Escrita SEMPRE por hook com autorização de servidor ($app.save direto);
  *   as regras de API de users/user_profiles continuam fechadas (só o Gestor).
  * - Situação do acesso em user_profiles.status: 'pendente' | 'ativa' |
- *   'desativada' (valor novo, adicionado pela migração 1733673600022) —
+ *   'desativada' (valor novo, adicionado pela migração 1733673600106) —
  *   conta desativada NÃO loga (onRecordAuthRequest recusa) e a lista mostra
  *   "Desativado".
  * - Nunca se devolve senha; o campo só entra quando o Gestor digita um novo.
  *
  * Notas técnicas do JSVM: cada callback é autossuficiente — declarações de
  * TOPO não são visíveis dentro deles (pool de VMs), então TODOS os auxiliares
- * vivem DENTRO de cada callback; Record exige o objeto Collection
- * (app.findCollectionByNameOrId), não o nome em string; e.requestInfo() dá o
- * corpo ($apis.requestInfo não existe na v0.23+); filtro não aceita NOT IN.
+ * (inclusive papelDoRequisitante) vivem DENTRO de cada callback; Record exige
+ * o objeto Collection (app.findCollectionByNameOrId), não o nome em string;
+ * e.requestInfo() dá o corpo ($apis.requestInfo não existe na v0.23+); filtro
+ * não aceita NOT IN.
  */
-
-function papelDoRequisitante(e) {
-  const info = e.requestInfo()
-  try {
-    const uid = info.auth ? info.auth.id : ''
-    if (!uid) return ''
-    const perfil = $app.findFirstRecordByFilter('user_profiles', 'user = {:uid}', { uid: uid })
-    return perfil ? perfil.getString('role') : ''
-  } catch (_) {
-    return ''
-  }
-}
 
 /** Pessoas + login + situação, resolvidos no servidor. */
 routerAdd('GET', '/backend/v1/condutiva/usuarios/lista', (e) => {
-  if (papelDoRequisitante(e) !== 'gestor') {
+  function papelDoRequisitante() {
+    const info = e.requestInfo()
+    try {
+      const uid = info.auth ? info.auth.id : ''
+      if (!uid) return ''
+      const perfil = $app.findFirstRecordByFilter('user_profiles', 'user = {:uid}', { uid: uid })
+      return perfil ? perfil.getString('role') : ''
+    } catch (_) {
+      return ''
+    }
+  }
+
+  if (papelDoRequisitante() !== 'gestor') {
     return e.json(403, { error: 'Apenas o Gestor gerencia os usuários.' })
   }
 
@@ -212,7 +213,19 @@ routerAdd('GET', '/backend/v1/condutiva/usuarios/lista', (e) => {
 routerAdd('POST', '/backend/v1/condutiva/usuarios/criar', (e) => {
   const PAPEIS = { gestor: 1, lider: 1, comercial: 1, tecnico: 1, parceiro: 1 }
 
-  if (papelDoRequisitante(e) !== 'gestor') {
+  function papelDoRequisitante() {
+    const info = e.requestInfo()
+    try {
+      const uid = info.auth ? info.auth.id : ''
+      if (!uid) return ''
+      const perfil = $app.findFirstRecordByFilter('user_profiles', 'user = {:uid}', { uid: uid })
+      return perfil ? perfil.getString('role') : ''
+    } catch (_) {
+      return ''
+    }
+  }
+
+  if (papelDoRequisitante() !== 'gestor') {
     return e.json(403, { error: 'Apenas o Gestor gerencia os usuários.' })
   }
 
@@ -340,9 +353,23 @@ routerAdd('POST', '/backend/v1/condutiva/usuarios/criar', (e) => {
 /**
  * Atualiza nome, e-mail, papel e/ou senha — direto na tela, sem e-mail.
  * body: { pessoaId, nome?, email?, papel?, senha?, tipo?, cidadeBase?, telefone?, nrs? }
+ * Pendentes de solicitar-acesso vêm como pessoaId "perfil:<id>": o Gestor
+ * aprova definindo papel e senha direto na tela (sem e-mail).
  */
 routerAdd('POST', '/backend/v1/condutiva/usuarios/atualizar', (e) => {
-  if (papelDoRequisitante(e) !== 'gestor') {
+  function papelDoRequisitante() {
+    const info = e.requestInfo()
+    try {
+      const uid = info.auth ? info.auth.id : ''
+      if (!uid) return ''
+      const perfil = $app.findFirstRecordByFilter('user_profiles', 'user = {:uid}', { uid: uid })
+      return perfil ? perfil.getString('role') : ''
+    } catch (_) {
+      return ''
+    }
+  }
+
+  if (papelDoRequisitante() !== 'gestor') {
     return e.json(403, { error: 'Apenas o Gestor gerencia os usuários.' })
   }
 
@@ -356,6 +383,54 @@ routerAdd('POST', '/backend/v1/condutiva/usuarios/atualizar', (e) => {
   } catch (_) {
     pessoa = null
   }
+  // Pendente de solicitar-acesso: aprovação define papel + senha e ATIVA —
+  // direto na tela, sem e-mail.
+  if (pessoaId.slice(0, 7) === 'perfil:') {
+    let perfilPendente = null
+    try {
+      perfilPendente = $app.findRecordById('user_profiles', pessoaId.slice(7))
+    } catch (_) {
+      perfilPendente = null
+    }
+    if (!perfilPendente || perfilPendente.getString('status') !== 'pendente') {
+      return e.json(404, { error: 'Pedido pendente não encontrado.' })
+    }
+    if (!novoPapel || !PAPEIS[novoPapel]) return e.json(400, { error: 'Escolha o papel.' })
+    if (!novaSenha || novaSenha.length < 8)
+      return e.json(400, { error: 'A senha precisa ter pelo menos 8 caracteres.' })
+    let userPendente = null
+    try {
+      userPendente = $app.findRecordById('_pb_users_auth_', perfilPendente.getString('user'))
+    } catch (_) {
+      userPendente = null
+    }
+    if (!userPendente) return e.json(404, { error: 'Usuário do pedido não encontrado.' })
+    userPendente.setPassword(novaSenha)
+    userPendente.setVerified(true)
+    try {
+      $app.save(userPendente)
+    } catch (erro) {
+      console.error(
+        '[usuarios] aprovar: senha falhou: ' + String((erro && erro.message) || erro || ''),
+      )
+      return e.json(400, { error: 'Não foi possível definir a senha.' })
+    }
+    perfilPendente.set('role', novoPapel)
+    perfilPendente.set('status', 'ativa')
+    try {
+      $app.save(perfilPendente)
+    } catch (erro) {
+      console.error(
+        '[usuarios] aprovar: perfil falhou: ' + String((erro && erro.message) || erro || ''),
+      )
+      return e.json(400, { error: 'Não foi possível aprovar o pedido.' })
+    }
+    console.log(
+      '[usuarios] pedido aprovado: ' + userPendente.getString('email') + ' como ' + novoPapel,
+    )
+    return e.json(200, { ok: true })
+  }
+
   if (!pessoa) return e.json(404, { error: 'Pessoa não encontrada.' })
 
   // Localiza o login pelo vínculo do perfil (ou pelo e-mail, para vínculos antigos).
@@ -518,7 +593,19 @@ routerAdd('POST', '/backend/v1/condutiva/usuarios/atualizar', (e) => {
  * body: { pessoaId, desativar }
  */
 routerAdd('POST', '/backend/v1/condutiva/usuarios/status', (e) => {
-  if (papelDoRequisitante(e) !== 'gestor') {
+  function papelDoRequisitante() {
+    const info = e.requestInfo()
+    try {
+      const uid = info.auth ? info.auth.id : ''
+      if (!uid) return ''
+      const perfil = $app.findFirstRecordByFilter('user_profiles', 'user = {:uid}', { uid: uid })
+      return perfil ? perfil.getString('role') : ''
+    } catch (_) {
+      return ''
+    }
+  }
+
+  if (papelDoRequisitante() !== 'gestor') {
     return e.json(403, { error: 'Apenas o Gestor gerencia os usuários.' })
   }
 
@@ -572,6 +659,18 @@ routerAdd('POST', '/backend/v1/condutiva/usuarios/status', (e) => {
 
 /** Apaga a pessoa + o acesso — só quando não há OS vinculada (checado aqui). */
 routerAdd('POST', '/backend/v1/condutiva/usuarios/apagar', (e) => {
+  function papelDoRequisitante() {
+    const info = e.requestInfo()
+    try {
+      const uid = info.auth ? info.auth.id : ''
+      if (!uid) return ''
+      const perfil = $app.findFirstRecordByFilter('user_profiles', 'user = {:uid}', { uid: uid })
+      return perfil ? perfil.getString('role') : ''
+    } catch (_) {
+      return ''
+    }
+  }
+
   function possuiOrdens(pessoaId) {
     if (!pessoaId) return false
     try {
@@ -584,7 +683,7 @@ routerAdd('POST', '/backend/v1/condutiva/usuarios/apagar', (e) => {
     }
   }
 
-  if (papelDoRequisitante(e) !== 'gestor') {
+  if (papelDoRequisitante() !== 'gestor') {
     return e.json(403, { error: 'Apenas o Gestor gerencia os usuários.' })
   }
 
@@ -598,6 +697,26 @@ routerAdd('POST', '/backend/v1/condutiva/usuarios/apagar', (e) => {
   } catch (_) {
     pessoa = null
   }
+  // Pendente de solicitar-acesso (id "perfil:<id>"): recusa remove o acesso.
+  if (pessoaId.slice(0, 7) === 'perfil:') {
+    let perfilPendente = null
+    try {
+      perfilPendente = $app.findRecordById('user_profiles', pessoaId.slice(7))
+    } catch (_) {
+      perfilPendente = null
+    }
+    if (!perfilPendente) return e.json(404, { error: 'Pedido pendente não encontrado.' })
+    try {
+      $app.delete(perfilPendente)
+    } catch (erro) {
+      return e.json(500, {
+        error: 'Não foi possível recusar: ' + String((erro && erro.message) || erro || ''),
+      })
+    }
+    console.log('[usuarios] pedido pendente recusado: ' + pessoaId)
+    return e.json(200, { ok: true })
+  }
+
   if (!pessoa) return e.json(404, { error: 'Pessoa não encontrada.' })
 
   if (possuiOrdens(pessoaId)) {

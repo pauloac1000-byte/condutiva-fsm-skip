@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-13T20:30:42.235Z",
+  "generatedAt": "2026-12-13T20:51:45.567Z",
   "collections": [
     {
       "name": "users",
@@ -108,7 +108,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["pendente", "ativa"]
+          "selectValues": ["pendente", "ativa", "desativada"]
         },
         {
           "name": "empresa",
