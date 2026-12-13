@@ -23,6 +23,7 @@ import { ServiceCatalogPage } from '@/pages/ServiceCatalog'
 import PartnerNetworkPage from '@/pages/PartnerNetworkPage'
 import EquipeAcessosPage from '@/pages/EquipeAcessos'
 import ReportsPage from '@/pages/Reports'
+import ConfiguracoesPage from '@/pages/Configuracoes'
 import { RequireProfile } from '@/components/RequireProfile'
 import { MyTodayOrders } from '@/pages/MyTodayOrders'
 
@@ -174,6 +175,17 @@ function AuthenticatedApp() {
               <RouteErrorBoundary>
                 <RequireProfile allowed={['gestor', 'lider', 'comercial']}>
                   <ReportsPage />
+                </RequireProfile>
+              </RouteErrorBoundary>
+            }
+          />
+          {/* Configurações: só o Gestor vê o item e a rota. */}
+          <Route
+            path="/configuracoes"
+            element={
+              <RouteErrorBoundary>
+                <RequireProfile allowed={['gestor']}>
+                  <ConfiguracoesPage />
                 </RequireProfile>
               </RouteErrorBoundary>
             }

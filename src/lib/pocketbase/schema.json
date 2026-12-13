@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-13T02:05:00.868Z",
+  "generatedAt": "2026-12-13T02:32:09.237Z",
   "collections": [
     {
       "name": "users",
@@ -1617,6 +1617,56 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "configuracoes_gerais",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != \"\"",
+        "view": "@request.auth.id != \"\"",
+        "create": "@request.auth.id != \"\" && @request.auth.profile.role = \"gestor\"",
+        "update": "@request.auth.id != \"\" && @request.auth.profile.role = \"gestor\"",
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "nome_empresa",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "logo",
+          "type": "file",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "sla_baixa",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "sla_media",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "sla_alta",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "sla_critica",
+          "type": "number",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": []
