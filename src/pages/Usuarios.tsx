@@ -6,7 +6,6 @@ import {
   KeyRound,
   Loader2,
   Mail,
-  MailWarning,
   Plus,
   ShieldCheck,
   Trash2,
@@ -28,6 +27,10 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useToast } from '@/hooks/use-toast'
 import {
   Dialog,
   DialogContent,
@@ -36,7 +39,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -45,30 +47,27 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Skeleton } from '@/components/ui/skeleton'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { useToast } from '@/hooks/use-toast'
-import { EquipeFormDialog } from '@/pages/EquipeAcessosForms'
+import type { PerfilAcesso } from '@/services/usuarios'
+import { UsuarioFormDialog } from '@/pages/UsuarioFormDialog'
 import {
-  apagarPessoa,
+  alternarAtivoUsuario,
+  apagarUsuario,
   aprovarPendente,
-  desativarPessoa,
-  listarEquipe,
+  listarUsuarios,
   recusarPendente,
-  reenviarLinkSenha,
   PERFIS_ACESSO,
-  type EquipeCertificacao,
-  type EquipeMembro,
-} from '@/services/equipeAcessos'
+  type UsuarioItem,
+} from '@/services/usuarios'
 import { cn } from '@/lib/utils'
 
-const PERFIL_LABEL: Record<string, string> = Object.fromEntries(
+const PAPEL_LABEL: Record<string, string> = Object.fromEntries(
   PERFIS_ACESSO.map((p) => [p.valor, p.rotulo]),
 )
 
-const SITUACAO_STYLE: Record<EquipeMembro['situacao'], string> = {
+const SITUACAO_STYLE: Record<UsuarioItem['situacao'], string> = {
   Pendente: 'border-amber-500/40 bg-amber-500/10 text-amber-700',
   Ativo: 'border-[#B9D232]/40 bg-[#B9D232]/10 text-[#4D7C0F]',
+  Desativado: 'border-destructive/40 bg-destructive/10 text-destructive',
   Inativo: 'border-border bg-muted text-muted-foreground',
 }
 
@@ -103,52 +102,36 @@ function normalizar(texto: string): string {
     .trim()
 }
 
-/** Toast do resultado de e-mail best-effort: sucesso honesto e falha explícita. */
-function toastEmail(
-  toast: ReturnType<typeof useToast>['toast'],
-  resultado: { enviado: boolean; erro: string },
-) {
-  if (resultado.enviado) {
-    toast({ title: 'E-mail enviado para a pessoa.' })
-  } else {
-    toast({
-      title: 'A operação foi concluída, mas o e-mail NÃO partiu.',
-      description: resultado.erro || 'Verifique a configuração do SMTP (mail-status no painel).',
-      variant: 'destructive',
-    })
-  }
-}
-
-interface EquipePageProps {
+interface UsuariosPageProps {
   onDataChanged?: () => void
 }
 
-export default function EquipeAcessosPage({ onDataChanged }: EquipePageProps) {
+export default function UsuariosPage({ onDataChanged }: UsuariosPageProps) {
   const { toast } = useToast()
-  const [membros, setMembros] = useState<EquipeMembro[]>([])
+  const [usuarios, setUsuarios] = useState<UsuarioItem[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [editing, setEditing] = useState<EquipeMembro | null>(null)
+  const [editing, setEditing] = useState<UsuarioItem | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [savingId, setSavingId] = useState<string | null>(null)
-
-  // Aprovar: pedido escolhido + perfil no ato (diálogo).
-  const [aprovando, setAprovando] = useState<EquipeMembro | null>(null)
-  const [perfilAprovacao, setPerfilAprovacao] = useState('')
+  // Aprovar: pedido pendente + papel no ato (diálogo próprio).
+  const [aprovando, setAprovando] = useState<UsuarioItem | null>(null)
+  const [papelAprovacao, setPapelAprovacao] = useState('')
+  const [senhaAprovacao, setSenhaAprovacao] = useState('')
   // Recusar: confirmação antes de remover o pedido.
-  const [recusando, setRecusando] = useState<EquipeMembro | null>(null)
+  const [recusando, setRecusando] = useState<UsuarioItem | null>(null)
   // Apagar: confirmação (só é oferecido a quem não tem OS).
-  const [apagando, setApagando] = useState<EquipeMembro | null>(null)
+  const [apagando, setApagando] = useState<UsuarioItem | null>(null)
 
   const loadData = useCallback(async () => {
     setLoading(true)
     try {
-      const list = await listarEquipe()
-      setMembros(list)
+      const list = await listarUsuarios()
+      setUsuarios(list)
       setError(null)
     } catch {
-      setError('Não foi possível carregar a equipe.')
+      setError('Não foi possível carregar os usuários.')
     } finally {
       setLoading(false)
     }
@@ -160,24 +143,25 @@ export default function EquipeAcessosPage({ onDataChanged }: EquipePageProps) {
 
   const filtered = useMemo(() => {
     const term = normalizar(search)
-    if (!term) return membros
-    return membros.filter((membro) =>
-      [membro.nome, membro.email, membro.cidadeBase, PERFIL_LABEL[membro.perfil] ?? membro.perfil]
+    if (!term) return usuarios
+    return usuarios.filter((usuario) =>
+      [usuario.nome, usuario.email, usuario.cidadeBase, PAPEL_LABEL[usuario.papel] ?? usuario.papel]
         .join(' ')
         .toLowerCase()
         .includes(term),
     )
-  }, [membros, search])
+  }, [usuarios, search])
 
-  const pendentes = useMemo(() => membros.filter((m) => m.situacao === 'Pendente'), [membros])
+  const pendentes = useMemo(() => usuarios.filter((u) => u.situacao === 'Pendente'), [usuarios])
 
   const contagem = useMemo(
     () => ({
-      total: membros.length,
-      ativos: membros.filter((m) => m.situacao === 'Ativo').length,
+      total: usuarios.length,
+      ativos: usuarios.filter((u) => u.situacao === 'Ativo').length,
       pendentes: pendentes.length,
+      desativados: usuarios.filter((u) => u.situacao === 'Desativado').length,
     }),
-    [membros, pendentes],
+    [usuarios, pendentes],
   )
 
   function handleSaved() {
@@ -185,8 +169,8 @@ export default function EquipeAcessosPage({ onDataChanged }: EquipePageProps) {
     onDataChanged?.()
   }
 
-  function handleEdit(membro: EquipeMembro) {
-    setEditing(membro)
+  function handleEdit(usuario: UsuarioItem) {
+    setEditing(usuario)
     setDialogOpen(true)
   }
 
@@ -195,8 +179,8 @@ export default function EquipeAcessosPage({ onDataChanged }: EquipePageProps) {
     setDialogOpen(true)
   }
 
-  async function run(membro: EquipeMembro, action: () => Promise<void>) {
-    setSavingId(membro.id)
+  async function run(usuario: UsuarioItem, action: () => Promise<void>) {
+    setSavingId(usuario.id)
     try {
       await action()
       await loadData()
@@ -211,56 +195,46 @@ export default function EquipeAcessosPage({ onDataChanged }: EquipePageProps) {
     }
   }
 
-  const handleDesativar = (membro: EquipeMembro) =>
-    run(membro, async () => {
-      const email = await desativarPessoa(membro.id, membro.situacao === 'Inativo')
-      toastEmail(toast, email)
+  const handleAlternar = (usuario: UsuarioItem) =>
+    run(usuario, async () => {
+      await alternarAtivoUsuario(usuario.id, usuario.situacao !== 'Desativado')
       toast({
         title:
-          membro.situacao === 'Inativo'
-            ? `${membro.nome} reativado.`
-            : `${membro.nome} desativado.`,
+          usuario.situacao === 'Desativado'
+            ? `${usuario.nome} reativado — já pode entrar com a senha dele.`
+            : `${usuario.nome} desativado — o acesso dele está bloqueado.`,
       })
     })
 
-  const handleApagar = (membro: EquipeMembro) =>
-    run(membro, async () => {
-      await apagarPessoa(membro.id)
+  const handleApagar = (usuario: UsuarioItem) =>
+    run(usuario, async () => {
+      await apagarUsuario(usuario.id)
       setApagando(null)
-      toast({ title: `${membro.nome} apagado.` })
+      toast({ title: `${usuario.nome} apagado.` })
     })
 
-  const handleReenviarSenha = (membro: EquipeMembro) =>
-    run(membro, async () => {
-      const email = await reenviarLinkSenha(membro.id)
-      toastEmail(toast, email)
+  const handleAprovar = async () => {
+    if (!aprovando || !papelAprovacao || savingId) return
+    await run(aprovando, async () => {
+      await aprovarPendente(aprovando.id, papelAprovacao as PerfilAcesso, senhaAprovacao)
+      setAprovando(null)
+      setSenhaAprovacao('')
+      toast({
+        title: `${aprovando.nome} aprovado como ${
+          PAPEL_LABEL[papelAprovacao] ?? papelAprovacao
+        } — acesso ativo, sem e-mail.`,
+      })
     })
-
-  function abrirAprovacao(membro: EquipeMembro) {
-    setAprovando(membro)
-    setPerfilAprovacao(membro.perfil && PERFIL_LABEL[membro.perfil] ? membro.perfil : '')
   }
 
-  const handleAprovar = () =>
-    run(aprovando!, async () => {
-      const email = await aprovarPendente(
-        aprovando!.id,
-        perfilAprovacao as Parameters<typeof aprovarPendente>[1],
-      )
-      setAprovando(null)
-      toast({
-        title: `${aprovando!.nome} agora é ${PERFIL_LABEL[perfilAprovacao] ?? perfilAprovacao} — acesso ativo.`,
-      })
-      toastEmail(toast, email)
-    })
-
-  const handleRecusar = () =>
-    run(recusando!, async () => {
-      const email = await recusarPendente(recusando!.id)
+  const handleRecusar = async () => {
+    if (!recusando || savingId) return
+    await run(recusando, async () => {
+      await recusarPendente(recusando.id)
       setRecusando(null)
-      toast({ title: `Pedido de ${recusando!.nome} recusado.` })
-      toastEmail(toast, email)
+      toast({ title: `Pedido de ${recusando.nome} recusado.` })
     })
+  }
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 md:px-6">
@@ -273,16 +247,16 @@ export default function EquipeAcessosPage({ onDataChanged }: EquipePageProps) {
             </Link>
           </Button>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground md:text-3xl">
-            Equipe e Acessos
+            Usuários
           </h1>
           <p className="text-sm text-muted-foreground">
-            Cadastro unificado de pessoa e usuário: quem faz parte da equipe e como cada um acessa o
-            sistema.
+            Quem faz parte da equipe e como cada um acessa o sistema. Nada é enviado por e-mail: a
+            senha de cada usuário é definida aqui, por você.
           </p>
         </div>
         <Button onClick={handleNew}>
           <Plus className="size-4" aria-hidden="true" />
-          Nova pessoa
+          Novo usuário
         </Button>
       </div>
 
@@ -294,6 +268,11 @@ export default function EquipeAcessosPage({ onDataChanged }: EquipePageProps) {
         <Badge variant="outline" className="border-[#B9D232]/40 text-[#4D7C0F]">
           {contagem.ativos} ativos
         </Badge>
+        {contagem.desativados > 0 && (
+          <Badge variant="outline" className="border-destructive/40 text-destructive">
+            {contagem.desativados} desativados
+          </Badge>
+        )}
         {contagem.pendentes > 0 && (
           <Badge variant="outline" className="border-amber-500/40 text-amber-700">
             {contagem.pendentes} pendentes
@@ -301,9 +280,9 @@ export default function EquipeAcessosPage({ onDataChanged }: EquipePageProps) {
         )}
       </div>
 
-      <Tabs defaultValue="equipe">
+      <Tabs defaultValue="usuarios">
         <TabsList>
-          <TabsTrigger value="equipe">Equipe</TabsTrigger>
+          <TabsTrigger value="usuarios">Usuários</TabsTrigger>
           <TabsTrigger value="pendentes">
             Pendentes
             {contagem.pendentes > 0 && (
@@ -317,16 +296,16 @@ export default function EquipeAcessosPage({ onDataChanged }: EquipePageProps) {
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="equipe" className="mt-4 space-y-4">
+        <TabsContent value="usuarios" className="mt-4 space-y-4">
           <div className="max-w-md">
-            <label htmlFor="equipe-search" className="sr-only">
-              Buscar pessoa por nome, e-mail, perfil ou cidade-base
+            <label htmlFor="usuarios-search" className="sr-only">
+              Buscar usuário por nome, e-mail, papel ou cidade-base
             </label>
             <Input
-              id="equipe-search"
+              id="usuarios-search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por nome, e-mail, perfil ou cidade…"
+              placeholder="Buscar por nome, e-mail, papel ou cidade…"
               type="search"
             />
           </div>
@@ -336,7 +315,7 @@ export default function EquipeAcessosPage({ onDataChanged }: EquipePageProps) {
               className="flex flex-wrap items-center gap-3 rounded-md bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive"
               role="alert"
             >
-              <span>Erro ao carregar a equipe. Verifique a conexão e tente novamente.</span>
+              <span>Erro ao carregar os usuários. Verifique a conexão e tente novamente.</span>
               <Button size="sm" variant="outline" onClick={loadData}>
                 Tentar novamente
               </Button>
@@ -364,51 +343,51 @@ export default function EquipeAcessosPage({ onDataChanged }: EquipePageProps) {
                 <Users className="size-10 text-muted-foreground" aria-hidden="true" />
                 <p className="font-medium text-foreground">
                   {search
-                    ? 'Nenhuma pessoa encontrada para a busca.'
-                    : 'Nenhuma pessoa cadastrada.'}
+                    ? 'Nenhum usuário encontrado para a busca.'
+                    : 'Nenhum usuário cadastrado.'}
                 </p>
                 {!search && (
                   <Button onClick={handleNew}>
                     <Plus className="size-4" aria-hidden="true" />
-                    Nova pessoa
+                    Novo usuário
                   </Button>
                 )}
               </CardContent>
             </Card>
           ) : (
             <div className="space-y-3">
-              {filtered.map((membro) => (
-                <Card key={membro.id}>
+              {filtered.map((usuario) => (
+                <Card key={usuario.id}>
                   <CardContent className="flex flex-col gap-4 p-4 md:flex-row md:items-start md:justify-between">
                     <div className="min-w-0 flex-1 space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <CardTitle className="text-base leading-snug">{membro.nome}</CardTitle>
+                        <CardTitle className="text-base leading-snug">{usuario.nome}</CardTitle>
                         <Badge
                           variant="outline"
-                          className={cn('shrink-0', SITUACAO_STYLE[membro.situacao])}
+                          className={cn('shrink-0', SITUACAO_STYLE[usuario.situacao])}
                         >
-                          {membro.situacao}
+                          {usuario.situacao}
                         </Badge>
                       </div>
                       <p className="flex items-center gap-1.5 truncate text-sm text-muted-foreground">
                         <Mail className="size-3.5 shrink-0" aria-hidden="true" />
-                        <span className="truncate">{membro.email || '—'}</span>
+                        <span className="truncate">{usuario.email || '—'}</span>
                       </p>
                       <dl className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
                         <div className="flex gap-1.5">
-                          <dt className="text-muted-foreground">Perfil:</dt>
+                          <dt className="text-muted-foreground">Papel:</dt>
                           <dd className="font-medium text-foreground">
-                            {PERFIL_LABEL[membro.perfil] ?? (membro.perfil || '—')}
+                            {PAPEL_LABEL[usuario.papel] ?? (usuario.papel || '—')}
                           </dd>
                         </div>
                         <div className="flex gap-1.5">
                           <dt className="text-muted-foreground">Tipo:</dt>
-                          <dd className="font-medium text-foreground">{membro.tipo}</dd>
+                          <dd className="font-medium text-foreground">{usuario.tipo}</dd>
                         </div>
                         <div className="flex gap-1.5">
                           <dt className="text-muted-foreground">Cidade-base:</dt>
                           <dd className="font-medium text-foreground">
-                            {membro.cidadeBase || '—'}
+                            {usuario.cidadeBase || '—'}
                           </dd>
                         </div>
                       </dl>
@@ -416,11 +395,11 @@ export default function EquipeAcessosPage({ onDataChanged }: EquipePageProps) {
                         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                           NRs / certificações
                         </p>
-                        {membro.nrs.length === 0 ? (
+                        {usuario.certificacoes.length === 0 ? (
                           <p className="text-sm text-muted-foreground">Nenhuma NR registrada.</p>
                         ) : (
                           <ul className="flex flex-wrap gap-1.5">
-                            {membro.nrs.map((cert, index) => (
+                            {usuario.certificacoes.map((cert, index) => (
                               <li key={`${cert.nr}-${index}`}>
                                 <Badge
                                   variant="outline"
@@ -446,48 +425,37 @@ export default function EquipeAcessosPage({ onDataChanged }: EquipePageProps) {
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => handleEdit(membro)}
-                        disabled={savingId === membro.id}
+                        onClick={() => handleEdit(usuario)}
+                        disabled={savingId === usuario.id}
                       >
                         Editar
                       </Button>
                       <Button
                         size="sm"
-                        variant="outline"
-                        onClick={() => handleReenviarSenha(membro)}
-                        disabled={savingId === membro.id || !membro.email}
-                      >
-                        {savingId === membro.id ? (
-                          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                        ) : (
-                          <KeyRound className="size-4" aria-hidden="true" />
-                        )}
-                        Reenviar link de senha
-                      </Button>
-                      <Button
-                        size="sm"
                         variant="ghost"
-                        onClick={() => handleDesativar(membro)}
-                        disabled={savingId === membro.id}
+                        onClick={() => handleAlternar(usuario)}
+                        disabled={savingId === usuario.id || usuario.situacao === 'Pendente'}
                       >
                         <UserRoundX className="size-4" aria-hidden="true" />
-                        {membro.situacao === 'Inativo' ? 'Reativar' : 'Desativar'}
+                        {usuario.situacao === 'Desativado' || usuario.situacao === 'Inativo'
+                          ? 'Reativar'
+                          : 'Desativar'}
                       </Button>
                       <Button
                         size="sm"
                         variant="ghost"
                         className="text-destructive hover:text-destructive"
-                        onClick={() => setApagando(membro)}
-                        disabled={savingId === membro.id || membro.possuiOs}
+                        onClick={() => setApagando(usuario)}
+                        disabled={savingId === usuario.id || usuario.possuiOs}
                         aria-label={
-                          membro.possuiOs
-                            ? `${membro.nome} tem OS vinculada — só pode ser desativado`
-                            : `Apagar ${membro.nome}`
+                          usuario.possuiOs
+                            ? `${usuario.nome} tem OS vinculada — só pode ser desativado`
+                            : `Apagar ${usuario.nome}`
                         }
                         title={
-                          membro.possuiOs
+                          usuario.possuiOs
                             ? 'Tem OS vinculada: use Desativar.'
-                            : 'Apaga pessoa e acesso (sem volta).'
+                            : 'Apaga o cadastro e o acesso (sem volta).'
                         }
                       >
                         <Trash2 className="size-4" aria-hidden="true" />
@@ -508,36 +476,38 @@ export default function EquipeAcessosPage({ onDataChanged }: EquipePageProps) {
                 <ShieldCheck className="size-10 text-muted-foreground" aria-hidden="true" />
                 <p className="font-medium text-foreground">Nenhum pedido de acesso pendente.</p>
                 <p className="text-sm text-muted-foreground">
-                  Pedidos feitos pelo link "Solicitar acesso" na tela de login aparecem aqui.
+                  Pedidos feitos pelo link "Solicitar acesso" na tela de login aparecem aqui. A
+                  aprovação define o papel e a senha direto aqui, sem e-mail.
                 </p>
               </CardContent>
             </Card>
           ) : (
-            pendentes.map((membro) => (
-              <Card key={membro.id}>
+            pendentes.map((usuario) => (
+              <Card key={usuario.id}>
                 <CardContent className="flex flex-col gap-4 p-4 md:flex-row md:items-center md:justify-between">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <CardTitle className="text-base leading-snug">{membro.nome}</CardTitle>
-                      <Badge variant="outline" className={cn(SITUACAO_STYLE[membro.situacao])}>
+                      <CardTitle className="text-base leading-snug">{usuario.nome}</CardTitle>
+                      <Badge variant="outline" className={cn(SITUACAO_STYLE[usuario.situacao])}>
                         Pendente
                       </Badge>
                     </div>
                     <p className="flex items-center gap-1.5 truncate text-sm text-muted-foreground">
                       <Mail className="size-3.5 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{membro.email || '—'}</span>
+                      <span className="truncate">{usuario.email || '—'}</span>
                     </p>
-                    {membro.cidadeBase && (
-                      <p className="text-sm text-muted-foreground">
-                        Cidade-base: {membro.cidadeBase}
-                      </p>
-                    )}
                   </div>
                   <div className="flex shrink-0 gap-2">
                     <Button
                       size="sm"
-                      onClick={() => abrirAprovacao(membro)}
-                      disabled={savingId === membro.id}
+                      onClick={() => {
+                        setAprovando(usuario)
+                        setPapelAprovacao(
+                          usuario.papel && PAPEL_LABEL[usuario.papel] ? usuario.papel : '',
+                        )
+                        setSenhaAprovacao('')
+                      }}
+                      disabled={savingId === usuario.id}
                     >
                       <Check className="size-4" aria-hidden="true" />
                       Aprovar
@@ -546,8 +516,8 @@ export default function EquipeAcessosPage({ onDataChanged }: EquipePageProps) {
                       size="sm"
                       variant="outline"
                       className="text-destructive hover:text-destructive"
-                      onClick={() => setRecusando(membro)}
-                      disabled={savingId === membro.id}
+                      onClick={() => setRecusando(usuario)}
+                      disabled={savingId === usuario.id}
                     >
                       <X className="size-4" aria-hidden="true" />
                       Recusar
@@ -568,7 +538,7 @@ export default function EquipeAcessosPage({ onDataChanged }: EquipePageProps) {
         </TabsContent>
       </Tabs>
 
-      {/* Aprovar: escolhe o perfil no ato. */}
+      {/* Aprovar pedido pendente: papel + senha definidos na tela, sem e-mail. */}
       <Dialog
         open={Boolean(aprovando)}
         onOpenChange={(open) => {
@@ -579,24 +549,42 @@ export default function EquipeAcessosPage({ onDataChanged }: EquipePageProps) {
           <DialogHeader>
             <DialogTitle>Aprovar acesso de {aprovando?.nome ?? ''}</DialogTitle>
             <DialogDescription>
-              Escolha o perfil que a pessoa passa a ter. Um e-mail com o link para definir a senha é
-              enviado a ela em seguida.
+              Escolha o papel e defina a senha de acesso (mínimo 8 caracteres). Nenhum e-mail é
+              enviado: passe a senha ao usuário por outro meio.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-1.5">
-            <Label htmlFor="aprovacao-perfil">Perfil *</Label>
-            <Select value={perfilAprovacao} onValueChange={setPerfilAprovacao}>
-              <SelectTrigger id="aprovacao-perfil">
-                <SelectValue placeholder="Selecione…" />
-              </SelectTrigger>
-              <SelectContent>
-                {PERFIS_ACESSO.map((option) => (
-                  <SelectItem key={option.valor} value={option.valor}>
-                    {option.rotulo}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="aprovacao-papel">Papel *</Label>
+              <Select value={papelAprovacao} onValueChange={setPapelAprovacao}>
+                <SelectTrigger id="aprovacao-papel">
+                  <SelectValue placeholder="Selecione…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {PERFIS_ACESSO.map((option) => (
+                    <SelectItem key={option.valor} value={option.valor}>
+                      {option.rotulo}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="aprovacao-senha">Senha *</Label>
+              <Input
+                id="aprovacao-senha"
+                type="password"
+                value={senhaAprovacao}
+                onChange={(e) => setSenhaAprovacao(e.target.value)}
+                autoComplete="new-password"
+                minLength={8}
+              />
+              {senhaAprovacao.length > 0 && senhaAprovacao.length < 8 && (
+                <p className="text-sm text-destructive" role="alert">
+                  A senha precisa ter pelo menos 8 caracteres.
+                </p>
+              )}
+            </div>
           </div>
           <DialogFooter className="gap-2">
             <Button type="button" variant="outline" onClick={() => setAprovando(null)}>
@@ -605,7 +593,7 @@ export default function EquipeAcessosPage({ onDataChanged }: EquipePageProps) {
             <Button
               type="button"
               onClick={handleAprovar}
-              disabled={!perfilAprovacao || savingId === aprovando?.id}
+              disabled={!papelAprovacao || senhaAprovacao.length < 8 || savingId === aprovando?.id}
             >
               {savingId === aprovando?.id && (
                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />
@@ -627,7 +615,7 @@ export default function EquipeAcessosPage({ onDataChanged }: EquipePageProps) {
           <AlertDialogHeader>
             <AlertDialogTitle>Recusar o pedido de {recusando?.nome ?? ''}?</AlertDialogTitle>
             <AlertDialogDescription>
-              O acesso pendente é removido e a pessoa recebe um e-mail avisando da recusa. Ela pode
+              O acesso pendente é removido e a pessoa não conseguirá entrar no sistema. Ela pode
               solicitar acesso novamente depois.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -676,7 +664,7 @@ export default function EquipeAcessosPage({ onDataChanged }: EquipePageProps) {
         </AlertDialogContent>
       </AlertDialog>
 
-      <EquipeFormDialog
+      <UsuarioFormDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         editing={editing}
@@ -685,5 +673,3 @@ export default function EquipeAcessosPage({ onDataChanged }: EquipePageProps) {
     </div>
   )
 }
-
-export type { EquipeCertificacao }

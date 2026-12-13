@@ -80,9 +80,9 @@ export const navItems: NavItem[] = [
     profiles: ['gestor', 'lider', 'comercial'],
   },
   {
-    label: 'Equipe e Acessos',
+    label: 'Usuários',
     icon: Users,
-    href: '/equipe-acessos',
+    href: '/usuarios',
     profiles: ['gestor'],
   },
   {

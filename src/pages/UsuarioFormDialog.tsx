@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Loader2, Plus, ShieldCheck, Trash2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Eye, EyeOff, Loader2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -19,71 +19,77 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { cn } from '@/lib/utils'
-import {
-  atualizarPessoa,
-  criarPessoa,
-  type EquipeCertificacao,
-  type EquipeMembro,
-} from '@/services/equipeAcessos'
+import { Plus, Trash2 } from 'lucide-react'
 
-const PERFIL_OPTIONS: { value: string; label: string }[] = [
-  { value: 'gestor', label: 'Gestor' },
-  { value: 'lider', label: 'Líder Técnico' },
-  { value: 'comercial', label: 'Comercial' },
-  { value: 'tecnico', label: 'Técnico' },
-  { value: 'parceiro', label: 'Parceiro' },
-]
+import {
+  atualizarUsuario,
+  criarUsuario,
+  PERFIS_ACESSO,
+  type UsuarioItem,
+} from '@/services/usuarios'
 
 const TIPO_OPTIONS = ['Interno', 'Parceiro'] as const
+
+const SENHA_MIN = 8
 
 interface FormValues {
   nome: string
   email: string
-  perfil: string
+  papel: string
+  senha: string
   tipo: (typeof TIPO_OPTIONS)[number]
   cidadeBase: string
   telefone: string
-  nrs: EquipeCertificacao[]
+  nrs: { nr: string; validade: string }[]
 }
 
 const EMPTY: FormValues = {
   nome: '',
   email: '',
-  perfil: '',
+  papel: '',
+  senha: '',
   tipo: 'Interno',
   cidadeBase: '',
   telefone: '',
   nrs: [],
 }
 
-interface EquipeFormDialogProps {
+interface UsuarioFormDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Pessoa em edição; null = criação. */
-  editing: EquipeMembro | null
-  onSaved: (resultado?: { emailEnviado?: boolean }) => void
+  /** Usuário em edição; null = criação. */
+  editing: UsuarioItem | null
+  onSaved: () => void
 }
 
-export function EquipeFormDialog({ open, onOpenChange, editing, onSaved }: EquipeFormDialogProps) {
+export function UsuarioFormDialog({
+  open,
+  onOpenChange,
+  editing,
+  onSaved,
+}: UsuarioFormDialogProps) {
   const [values, setValues] = useState<FormValues>(EMPTY)
   const [errors, setErrors] = useState<Partial<Record<keyof FormValues, string>>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [senhaVisivel, setSenhaVisivel] = useState(false)
 
   useEffect(() => {
     if (!open) return
     setErrors({})
     setFormError(null)
+    setSenhaVisivel(false)
+    // A senha nunca é exibida: começa vazia na criação e na edição.
     if (editing) {
       setValues({
         nome: editing.nome,
         email: editing.email,
-        perfil: editing.perfil,
-        tipo: editing.tipo,
+        papel: editing.papel,
+        senha: '',
+        tipo: editing.tipo === 'Parceiro' ? 'Parceiro' : 'Interno',
         cidadeBase: editing.cidadeBase,
         telefone: editing.telefone,
-        nrs: editing.nrs.map((cert) => ({ ...cert })),
+        nrs: editing.certificacoes.map((cert) => ({ ...cert })),
       })
     } else {
       setValues(EMPTY)
@@ -97,7 +103,7 @@ export function EquipeFormDialog({ open, onOpenChange, editing, onSaved }: Equip
     setErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev))
   }
 
-  function setNr(index: number, patch: Partial<EquipeCertificacao>) {
+  function setNr(index: number, patch: Partial<{ nr: string; validade: string }>) {
     setValues((prev) => ({
       ...prev,
       nrs: prev.nrs.map((cert, i) => (i === index ? { ...cert, ...patch } : cert)),
@@ -108,17 +114,17 @@ export function EquipeFormDialog({ open, onOpenChange, editing, onSaved }: Equip
     setValues((prev) => ({ ...prev, nrs: prev.nrs.filter((_, i) => i !== index) }))
   }
 
-  const emailValido = useMemo(
-    () => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim()),
-    [values.email],
-  )
-
   function validate(): boolean {
     const next: Partial<Record<keyof FormValues, string>> = {}
     if (!values.nome.trim()) next.nome = 'Informe o nome.'
     if (!values.email.trim()) next.email = 'Informe o e-mail.'
-    else if (!emailValido) next.email = 'Informe um e-mail válido.'
-    if (!values.perfil) next.perfil = 'Selecione o perfil.'
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim()))
+      next.email = 'Informe um e-mail válido.'
+    if (!values.papel) next.papel = 'Selecione o papel.'
+    if (!isEditing && values.senha.length < SENHA_MIN)
+      next.senha = `A senha precisa ter pelo menos ${SENHA_MIN} caracteres.`
+    if (isEditing && values.senha.length > 0 && values.senha.length < SENHA_MIN)
+      next.senha = `A nova senha precisa ter pelo menos ${SENHA_MIN} caracteres.`
     setErrors(next)
     return Object.keys(next).length === 0
   }
@@ -130,26 +136,30 @@ export function EquipeFormDialog({ open, onOpenChange, editing, onSaved }: Equip
     setFormError(null)
     try {
       if (editing) {
-        await atualizarPessoa(editing.id, {
-          nome: values.nome,
-          tipo: values.tipo,
-          cidadeBase: values.cidadeBase,
-          telefone: values.telefone,
-          nrs: values.nrs,
-        })
-        onSaved()
-      } else {
-        const result = await criarPessoa({
+        await atualizarUsuario(editing.id, {
           nome: values.nome,
           email: values.email,
-          perfil: values.perfil,
+          papel: values.papel,
+          // Em branco = não altera a senha atual.
+          ...(values.senha ? { senha: values.senha } : {}),
           tipo: values.tipo,
           cidadeBase: values.cidadeBase,
           telefone: values.telefone,
-          nrs: values.nrs,
+          certificacoes: values.nrs,
         })
-        onSaved({ emailEnviado: result.emailEnviado })
+      } else {
+        await criarUsuario({
+          nome: values.nome,
+          email: values.email,
+          papel: values.papel,
+          senha: values.senha,
+          tipo: values.tipo,
+          cidadeBase: values.cidadeBase,
+          telefone: values.telefone,
+          certificacoes: values.nrs,
+        })
       }
+      onSaved()
       onOpenChange(false)
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Não foi possível salvar.')
@@ -162,73 +172,79 @@ export function EquipeFormDialog({ open, onOpenChange, editing, onSaved }: Equip
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{editing ? 'Editar pessoa' : 'Nova pessoa'}</DialogTitle>
+          <DialogTitle>{editing ? `Editar ${editing.nome}` : 'Novo usuário'}</DialogTitle>
           <DialogDescription>
             {editing
-              ? 'Altera o cadastro unificado da pessoa. O e-mail de acesso não muda por aqui.'
-              : 'Cria a pessoa e o acesso dela. Um e-mail com link para definir a própria senha é enviado ao final.'}
+              ? 'Altera os dados e o papel. A senha só muda se você digitar uma nova (mínimo 8 caracteres).'
+              : 'Cria o cadastro e o acesso. Defina a senha aqui (mínimo 8 caracteres) e informe-a ao usuário — nenhum e-mail é enviado.'}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <div className="space-y-1.5">
-            <Label htmlFor="equipe-nome">Nome *</Label>
+            <Label htmlFor="usuario-nome">
+              Nome <span aria-hidden="true">*</span>
+            </Label>
             <Input
-              id="equipe-nome"
+              id="usuario-nome"
               value={values.nome}
               onChange={(e) => setField('nome', e.target.value)}
               autoComplete="off"
+              required
               aria-invalid={Boolean(errors.nome)}
             />
             {errors.nome && <p className="text-sm text-destructive">{errors.nome}</p>}
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="equipe-email">E-mail *</Label>
+            <Label htmlFor="usuario-email">
+              E-mail de acesso <span aria-hidden="true">*</span>
+            </Label>
             <Input
-              id="equipe-email"
+              id="usuario-email"
               type="email"
               value={values.email}
               onChange={(e) => setField('email', e.target.value)}
               autoComplete="off"
-              disabled={isEditing}
+              spellCheck={false}
+              required
               aria-invalid={Boolean(errors.email)}
             />
-            {isEditing && (
-              <p className="text-xs text-muted-foreground">
-                O e-mail é o vínculo com o acesso — não é editável depois de criado.
-              </p>
-            )}
+            <p className="text-xs text-muted-foreground">
+              É com este e-mail que a pessoa entra no sistema.
+            </p>
             {errors.email && <p className="text-sm text-destructive">{errors.email}</p>}
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="equipe-perfil">Perfil *</Label>
-              <Select
-                value={values.perfil}
-                onValueChange={(value) => setField('perfil', value)}
-                disabled={isEditing}
-              >
-                <SelectTrigger id="equipe-perfil" aria-invalid={Boolean(errors.perfil)}>
+              <Label htmlFor="usuario-papel">
+                Papel <span aria-hidden="true">*</span>
+              </Label>
+              <Select value={values.papel} onValueChange={(value) => setField('papel', value)}>
+                <SelectTrigger
+                  id="usuario-papel"
+                  ref={undefined}
+                  aria-invalid={Boolean(errors.papel)}
+                >
                   <SelectValue placeholder="Selecione…" />
                 </SelectTrigger>
                 <SelectContent>
-                  {PERFIL_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
+                  {PERFIS_ACESSO.map((option) => (
+                    <SelectItem key={option.valor} value={option.valor}>
+                      {option.rotulo}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              {errors.perfil && <p className="text-sm text-destructive">{errors.perfil}</p>}
+              {errors.papel && <p className="text-sm text-destructive">{errors.papel}</p>}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="equipe-tipo">Tipo</Label>
+              <Label htmlFor="usuario-tipo">Tipo</Label>
               <Select
                 value={values.tipo}
                 onValueChange={(value) => setField('tipo', value as FormValues['tipo'])}
               >
-                <SelectTrigger id="equipe-tipo">
+                <SelectTrigger id="usuario-tipo">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -242,20 +258,62 @@ export function EquipeFormDialog({ open, onOpenChange, editing, onSaved }: Equip
             </div>
           </div>
 
+          <div className="space-y-1.5">
+            <Label htmlFor="usuario-senha">
+              {isEditing ? (
+                'Nova senha (opcional)'
+              ) : (
+                <>
+                  Senha <span aria-hidden="true">*</span>
+                </>
+              )}
+            </Label>
+            <div className="relative">
+              <Input
+                id="usuario-senha"
+                type={senhaVisivel ? 'text' : 'password'}
+                value={values.senha}
+                onChange={(e) => setField('senha', e.target.value)}
+                autoComplete="new-password"
+                required={!isEditing}
+                aria-invalid={Boolean(errors.senha)}
+                className="pr-10"
+                placeholder={isEditing ? 'Deixe em branco para manter a senha atual' : ''}
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="absolute right-0 top-0"
+                aria-label={senhaVisivel ? 'Ocultar senha' : 'Mostrar senha'}
+                aria-pressed={senhaVisivel}
+                onClick={() => setSenhaVisivel((v) => !v)}
+              >
+                {senhaVisivel ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {isEditing
+                ? 'Em branco mantém a senha atual. Nenhuma senha salva é exibida na tela.'
+                : 'Mínimo de 8 caracteres. Definida por você — nenhum e-mail é enviado.'}
+            </p>
+            {errors.senha && <p className="text-sm text-destructive">{errors.senha}</p>}
+          </div>
+
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="equipe-cidade">Cidade-base</Label>
+              <Label htmlFor="usuario-cidade">Cidade-base</Label>
               <Input
-                id="equipe-cidade"
+                id="usuario-cidade"
                 value={values.cidadeBase}
                 onChange={(e) => setField('cidadeBase', e.target.value)}
                 autoComplete="off"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="equipe-telefone">Telefone</Label>
+              <Label htmlFor="usuario-telefone">Telefone</Label>
               <Input
-                id="equipe-telefone"
+                id="usuario-telefone"
                 type="tel"
                 value={values.telefone}
                 onChange={(e) => setField('telefone', e.target.value)}
@@ -272,11 +330,11 @@ export function EquipeFormDialog({ open, onOpenChange, editing, onSaved }: Equip
             {values.nrs.map((cert, index) => (
               <div key={index} className="flex items-end gap-2">
                 <div className="w-32 space-y-1">
-                  <Label htmlFor={`nr-tipo-${index}`} className="text-xs text-muted-foreground">
+                  <Label htmlFor={`usuario-nr-${index}`} className="text-xs text-muted-foreground">
                     NR
                   </Label>
                   <Input
-                    id={`nr-tipo-${index}`}
+                    id={`usuario-nr-${index}`}
                     value={cert.nr}
                     onChange={(e) => setNr(index, { nr: e.target.value })}
                     placeholder="NR-12"
@@ -284,11 +342,14 @@ export function EquipeFormDialog({ open, onOpenChange, editing, onSaved }: Equip
                   />
                 </div>
                 <div className="flex-1 space-y-1">
-                  <Label htmlFor={`nr-validade-${index}`} className="text-xs text-muted-foreground">
+                  <Label
+                    htmlFor={`usuario-nr-validade-${index}`}
+                    className="text-xs text-muted-foreground"
+                  >
                     Validade
                   </Label>
                   <Input
-                    id={`nr-validade-${index}`}
+                    id={`usuario-nr-validade-${index}`}
                     type="date"
                     value={cert.validade}
                     onChange={(e) => setNr(index, { validade: e.target.value })}
@@ -328,7 +389,7 @@ export function EquipeFormDialog({ open, onOpenChange, editing, onSaved }: Equip
             </Button>
             <Button type="submit" disabled={saving}>
               {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-              {editing ? 'Salvar' : 'Criar e enviar e-mail'}
+              {isEditing ? 'Salvar' : 'Criar usuário'}
             </Button>
           </DialogFooter>
         </form>

@@ -21,7 +21,7 @@ import { InventoryPage } from '@/pages/Inventory'
 import AgendaPage from '@/pages/AgendaBoard'
 import { ServiceCatalogPage } from '@/pages/ServiceCatalog'
 import PartnerNetworkPage from '@/pages/PartnerNetworkPage'
-import EquipeAcessosPage from '@/pages/EquipeAcessos'
+import UsuariosPage from '@/pages/Usuarios'
 import ReportsPage from '@/pages/Reports'
 import ConfiguracoesPage from '@/pages/Configuracoes'
 import { RequireProfile } from '@/components/RequireProfile'
@@ -190,12 +190,16 @@ function AuthenticatedApp() {
               </RouteErrorBoundary>
             }
           />
+          {/* Usuários: cadastro e gestão de acessos direto na tela, sem e-mail —
+              só o Gestor vê o item e a rota. Links antigos de /equipe-acessos
+              caem aqui. */}
+          <Route path="/equipe-acessos" element={<Navigate to="/usuarios" replace />} />
           <Route
-            path="/equipe-acessos"
+            path="/usuarios"
             element={
               <RouteErrorBoundary>
                 <RequireProfile allowed={['gestor']}>
-                  <EquipeAcessosPage onDataChanged={onDataChanged} />
+                  <UsuariosPage onDataChanged={onDataChanged} />
                 </RequireProfile>
               </RouteErrorBoundary>
             }
