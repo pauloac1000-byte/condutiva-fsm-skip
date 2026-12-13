@@ -271,8 +271,11 @@ routerAdd('POST', '/backend/v1/condutiva/config/test-sla', (e) => {
     criada.set('modalidade', 'Serviços Extras')
     criada.set('status', 'Cancelada')
     criada.set('prioridade', prioridade)
-    criada.set('abertura', new Date().toISOString().slice(0, 10))
-    criada.set('prazo', prazo)
+    // Campos `date` do PocketBase: gravar sempre em datetime ISO (UTC) —
+    // "YYYY-MM-DD" puro é rejeitado/ambíguo. O campo real é `aberta_em`
+    // (não "abertura", que não existe na coleção).
+    criada.set('aberta_em', new Date().toISOString())
+    criada.set('prazo', new Date(prazo + 'T12:00:00.000Z').toISOString())
     criada.set('valor', 0)
     criada.set('local', 'Teste interno')
     criada.set('descricao', 'OS de teste do SLA — criada e apagada na sequência.')

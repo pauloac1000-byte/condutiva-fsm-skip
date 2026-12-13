@@ -43,6 +43,7 @@ export interface TestResult {
 
 const CONFIG_ENDPOINT = '/backend/v1/condutiva/config'
 const SLA_TEST_ENDPOINT = '/backend/v1/condutiva/config/test-sla'
+const MAIL_TEST_ENDPOINT = '/backend/v1/condutiva/mail-test'
 
 interface ApiConfig {
   nome_empresa?: unknown
@@ -128,7 +129,7 @@ export const configService = {
         method: 'POST',
         body: { orderId: '', message: 'ping', history: [] },
         requestKey: null,
-      })) as { reply?: unknown } | null
+      })) as { reply?: unknown; erro?: unknown } | null
       const reply = typeof raw?.reply === 'string' && raw.reply.trim() ? raw.reply.trim() : ''
       if (!reply) {
         return { ok: false, mensagem: 'O agente respondeu vazio — verifique a configuração da IA.' }
@@ -146,6 +147,38 @@ export const configService = {
         return { ok: false, mensagem: 'IA indisponível no momento (serviço sem resposta).' }
       }
       return { ok: false, mensagem: 'Falha ao chamar a IA. Verifique a conexão.' }
+    }
+  },
+
+  /**
+   * Teste de e-mail: chama a rota GET de teste do servidor (mesma configuração
+   * SMTP do painel) e devolve o resultado HONESTO — ok=true confirma o envio;
+   * ok=false traz o resumo do erro do SMTP (a tela nunca mostra host/usuário/
+   * senha — o resumo é higienizado antes de exibir).
+   */
+  async testarEmail(): Promise<TestResult> {
+    try {
+      const raw = (await pb.send(MAIL_TEST_ENDPOINT, { requestKey: null })) as {
+        ok?: unknown
+        erro?: unknown
+      } | null
+      if (raw && raw.ok === true) {
+        return {
+          ok: true,
+          mensagem: `E-mail de teste enviado (${new Date().toLocaleTimeString('pt-BR')}).`,
+        }
+      }
+      const erro = raw && typeof raw.erro === 'string' ? raw.erro.trim() : ''
+      return {
+        ok: false,
+        mensagem: erro ? `Falha no envio: ${erro}.` : 'Falha no envio do e-mail de teste.',
+      }
+    } catch (error) {
+      const status = (error as { status?: number } | null)?.status
+      if (status === 400 || status === 401 || status === 403) {
+        return { ok: false, mensagem: 'Sessão expirada ou sem permissão para testar o e-mail.' }
+      }
+      return { ok: false, mensagem: 'Falha ao chamar o teste de e-mail. Verifique a conexão.' }
     }
   },
 

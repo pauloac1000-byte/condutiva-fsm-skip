@@ -36,6 +36,7 @@ import { hydrateOrderClientData } from '@/services/orderClientHydrator'
 import { contractService, type Contract } from '@/services/contractService'
 import { openAcceptanceBlocks } from '@/services/acceptanceRules'
 import { stripFinancial } from '@/services/accessControl'
+import { configService, type SlaPrazos } from '@/services/configService'
 
 export type {
   AdditionalItem,
@@ -263,6 +264,31 @@ function deadlineFrom(base: string, days: number): string {
     String(date.getMonth() + 1).padStart(2, '0'),
     String(date.getDate()).padStart(2, '0'),
   ].join('-')
+}
+
+/** Fallback fixo usado quando a configuração (tela Configurações) não carrega. */
+const SLA_PADRAO_DIAS = 15
+
+/**
+ * Tabela de SLA salva na tela Configurações (coleção configuracoes_gerais,
+ * hook /backend/v1/condutiva/config). Devolve null quando a configuração
+ * não carrega — o chamador mantém o fallback atual.
+ */
+export async function slaConfigurado(): Promise<SlaPrazos | null> {
+  try {
+    const config = await configService.load()
+    return config.sla
+  } catch {
+    return null
+  }
+}
+
+/** Dias de prazo pela prioridade; null quando a config não está disponível. */
+async function slaDias(prioridade: Priority): Promise<number | null> {
+  const sla = await slaConfigurado()
+  if (!sla) return null
+  const dias = sla[prioridade]
+  return Number.isFinite(dias) && dias >= 0 ? dias : null
 }
 
 /**
@@ -547,7 +573,10 @@ export const orderService = {
     } else if (input.proposalDeadline) {
       deadlineKey = input.proposalDeadline
     } else {
-      deadlineKey = deadlineFrom(today, 15)
+      // Sem modalidade com prazo próprio: SLA por prioridade da configuração
+      // (tela Configurações); fallback de 15 dias quando a config não carrega.
+      const dias = (await slaDias(input.priority ?? 'Média')) ?? SLA_PADRAO_DIAS
+      deadlineKey = deadlineFrom(today, dias)
     }
 
     const orders = await loadStoredOrders()
@@ -614,7 +643,10 @@ export const orderService = {
     }
     const client = clientService.findById(proposal.clientId)
     const today = todayKey()
-    const deadline = deadlineFrom(today, 15)
+    // SLA por prioridade da configuração (tela Configurações); fallback de
+    // 15 dias quando a config não carrega.
+    const diasSla = (await slaDias('Média')) ?? SLA_PADRAO_DIAS
+    const deadline = deadlineFrom(today, diasSla)
     const orders = await loadStoredOrders()
     const orderId = nextOrderNumber(orders).id
     const stored: StoredOrder = {
