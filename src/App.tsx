@@ -22,6 +22,7 @@ import AgendaPage from '@/pages/AgendaBoard'
 import { ServiceCatalogPage } from '@/pages/ServiceCatalog'
 import PartnerNetworkPage from '@/pages/PartnerNetworkPage'
 import EquipeAcessosPage from '@/pages/EquipeAcessos'
+import ReportsPage from '@/pages/Reports'
 import { RequireProfile } from '@/components/RequireProfile'
 import { MyTodayOrders } from '@/pages/MyTodayOrders'
 
@@ -162,6 +163,17 @@ function AuthenticatedApp() {
               <RouteErrorBoundary>
                 <RequireProfile allowed={['tecnico', 'parceiro']}>
                   <MeuPerfilRoute />
+                </RequireProfile>
+              </RouteErrorBoundary>
+            }
+          />
+          {/* Relatórios: Gestor, Líder e Comercial; Técnico/Parceiro não veem. */}
+          <Route
+            path="/relatorios"
+            element={
+              <RouteErrorBoundary>
+                <RequireProfile allowed={['gestor', 'lider', 'comercial']}>
+                  <ReportsPage />
                 </RequireProfile>
               </RouteErrorBoundary>
             }

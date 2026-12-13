@@ -2,6 +2,7 @@ import {
   Boxes,
   CalendarDays,
   ClipboardList,
+  FileBarChart2,
   FileCheck2,
   Handshake,
   LayoutDashboard,
@@ -70,6 +71,12 @@ export const navItems: NavItem[] = [
     label: 'Rede de Parceiros',
     icon: Handshake,
     href: '/rede-parceiros',
+    profiles: ['gestor', 'lider', 'comercial'],
+  },
+  {
+    label: 'Relatórios',
+    icon: FileBarChart2,
+    href: '/relatorios',
     profiles: ['gestor', 'lider', 'comercial'],
   },
   {
