@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppHeader } from '@/components/AppHeader'
 import { Sidebar } from '@/components/Sidebar'
 import { AssistenteWidget } from '@/components/assistant/AssistentePanel'
+import { InstallPromptBanner } from '@/components/InstallPromptBanner'
 import { Toaster } from '@/components/ui/toaster'
 
 interface LayoutProps {
@@ -51,6 +52,7 @@ export default function Layout({ children, alertsVersion, onAlertsChanged }: Lay
         </div>
       </div>
       <AssistenteWidget />
+      <InstallPromptBanner />
       <Toaster />
     </div>
   )

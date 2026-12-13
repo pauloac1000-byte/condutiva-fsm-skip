@@ -148,7 +148,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
                     ? 'Última consulta ao banco falhou — tente recarregar'
                     : 'Aguardando a primeira consulta ao banco'}
               </p>
-              <p className="mt-2 text-[0.6875rem] text-[#6B6B6B]">Condutiva FSM v0.1</p>
+              <p className="mt-2 text-[0.6875rem] text-[#6B6B6B]">Condutiva FSM v1.0</p>
             </div>
           )}
           {!mobile && (
