@@ -6,6 +6,7 @@ import {
   Loader2,
   LogIn,
   Mail,
+  MailQuestion,
   TriangleAlert,
   UserPlus,
   type LucideIcon,
@@ -23,11 +24,17 @@ import { Label } from '@/components/ui/label'
 /**
  * Tela de login do Condutiva FSM (Skip Cloud, e-mail + senha).
  * Entrar destrava o app inteiro — nada de seletor de perfil simulado.
+ *
+ * Três passos na mesma tela: login, "Solicitar acesso" e "Recuperar senha"
+ * (este último pede o e-mail em campo próprio e confirma de forma genérica —
+ * nunca revela se o e-mail existe ou não).
  */
 interface LoginProps {
   /** Sessão derrubada por 401: a mensagem inicial é "Sua sessão expirou". */
   sessionExpired?: boolean
 }
+
+type Modo = 'login' | 'solicitar' | 'recuperar'
 
 export function Login({ sessionExpired = false }: LoginProps) {
   const { login, requestPasswordReset } = useProfile()
@@ -47,11 +54,9 @@ export function Login({ sessionExpired = false }: LoginProps) {
     if (sessionExpired) setError(SESSION_EXPIRED_MESSAGE)
   }, [sessionExpired])
   const [busy, setBusy] = useState<'login' | 'reset' | 'solicitar' | null>(null)
-  const [resetSent, setResetSent] = useState(false)
-  const [mailConfigured, setMailConfigured] = useState<boolean | null>(null)
 
   // Estado do formulário "Solicitar acesso" (conta nasce Pendente).
-  const [modo, setModo] = useState<'login' | 'solicitar'>('login')
+  const [modo, setModo] = useState<Modo>('login')
   const [solicitacaoEnviada, setSolicitacaoEnviada] = useState(false)
   const [nome, setNome] = useState('')
   const [emailSolicitacao, setEmailSolicitacao] = useState('')
@@ -59,9 +64,15 @@ export function Login({ sessionExpired = false }: LoginProps) {
   const [senhaSolicitacao, setSenhaSolicitacao] = useState('')
   const [mostrarSenhaSolicitacao, setMostrarSenhaSolicitacao] = useState(false)
 
+  // Estado do formulário "Recuperar senha": campo de e-mail PRÓPRIO do passo,
+  // com confirmação genérica na tela (não revela se o e-mail existe).
+  const [emailRecuperacao, setEmailRecuperacao] = useState('')
+  const [recuperacaoEnviada, setRecuperacaoEnviada] = useState(false)
+
   // Estado do envio de e-mail no servidor (hook mail_status.pb.js): enquanto
   // não sabemos, a mensagem de redefinição fica neutra; sem SMTP, ela é
   // honesta — não dizemos que um e-mail foi enviado quando não sai.
+  const [mailConfigured, setMailConfigured] = useState<boolean | null>(null)
   useEffect(() => {
     let active = true
     pb.send<{ emailConfigured?: boolean }>('/backend/v1/condutiva/mail-status', {})
@@ -122,22 +133,46 @@ export function Login({ sessionExpired = false }: LoginProps) {
     }
   }
 
-  async function handleReset() {
-    if (!email.trim()) {
+  async function handleReset(event: FormEvent) {
+    event.preventDefault()
+    setError('')
+    if (!emailRecuperacao.trim()) {
       setError('Informe seu e-mail para receber as instruções.')
       return
     }
-    setError('')
     setBusy('reset')
     try {
-      await requestPasswordReset(email.trim())
-      setResetSent(true)
+      // O PocketBase responde sucesso mesmo sem SMTP configurado — por isso a
+      // confirmação na tela é genérica e o estado do SMTP é consultado à parte.
+      await requestPasswordReset(emailRecuperacao.trim())
+      setRecuperacaoEnviada(true)
     } catch (err) {
+      // Falha genérica também aqui: o texto do servidor não vaza para a tela.
       setError(err instanceof Error ? err.message : 'Não foi possível enviar o e-mail.')
     } finally {
       setBusy(null)
     }
   }
+
+  function trocarModo(proximo: Modo) {
+    setModo(proximo)
+    setError('')
+    setSolicitacaoEnviada(false)
+    setRecuperacaoEnviada(false)
+  }
+
+  const titulo =
+    modo === 'solicitar'
+      ? 'Solicitar acesso'
+      : modo === 'recuperar'
+        ? 'Recuperar senha'
+        : 'Acesse sua conta'
+  const subtitulo =
+    modo === 'solicitar'
+      ? 'Preencha seus dados e aguarde a aprovação do Gestor.'
+      : modo === 'recuperar'
+        ? 'Informe seu e-mail para receber o link de redefinição.'
+        : 'Entre com o e-mail e a senha do Condutiva FSM.'
 
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center bg-[#F5F7EF] px-4 py-10">
@@ -151,22 +186,16 @@ export function Login({ sessionExpired = false }: LoginProps) {
             className="h-auto w-auto max-h-28 object-contain"
             fetchPriority="high"
           />
-          <h1 className="mt-6 text-xl font-semibold text-[#111311]">
-            {modo === 'solicitar' ? 'Solicitar acesso' : 'Acesse sua conta'}
-          </h1>
-          <p className="mt-1 text-sm text-[#6B6B6B]">
-            {modo === 'solicitar'
-              ? 'Preencha seus dados e aguarde a aprovação do Gestor.'
-              : 'Entre com o e-mail e a senha do Condutiva FSM.'}
-          </p>
+          <h1 className="mt-6 text-xl font-semibold text-[#111311]">{titulo}</h1>
+          <p className="mt-1 text-sm text-[#6B6B6B]">{subtitulo}</p>
         </div>
 
-        <form
-          onSubmit={modo === 'solicitar' ? handleSolicitar : handleSubmit}
-          className="rounded-2xl border border-[#DFE3D4] bg-white p-6 shadow-sm"
-          noValidate
-        >
-          {modo === 'solicitar' ? (
+        {modo === 'solicitar' ? (
+          <form
+            onSubmit={handleSolicitar}
+            className="rounded-2xl border border-[#DFE3D4] bg-white p-6 shadow-sm"
+            noValidate
+          >
             <SolicitarAcessoFields
               busy={busy === 'solicitar'}
               sent={solicitacaoEnviada}
@@ -181,54 +210,31 @@ export function Login({ sessionExpired = false }: LoginProps) {
               setSenhaSolicitacao={setSenhaSolicitacao}
               mostrarSenhaSolicitacao={mostrarSenhaSolicitacao}
               setMostrarSenhaSolicitacao={setMostrarSenhaSolicitacao}
-              onVoltar={() => {
-                setModo('login')
-                setError('')
-                setSolicitacaoEnviada(false)
-              }}
+              onVoltar={() => trocarModo('login')}
             />
-          ) : resetSent ? (
-            <div className="space-y-4 text-center" role="status">
-              {mailConfigured ? (
-                <>
-                  <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-[#B9D232]/15">
-                    <Mail className="size-6 text-[#4D7C0F]" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <p className="font-semibold text-[#111311]">Verifique seu e-mail</p>
-                    <p className="mt-1 text-sm text-[#6B6B6B]">
-                      Se <span className="font-medium text-[#111311]">{email.trim()}</span> estiver
-                      cadastrado, as instruções de redefinição chegam em instantes.
-                    </p>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-amber-100">
-                    <TriangleAlert className="size-6 text-amber-600" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <p className="font-semibold text-[#111311]">
-                      Pedido registrado, e-mail não enviado
-                    </p>
-                    <p className="mt-1 text-sm text-[#6B6B6B]">
-                      O servidor do Condutiva FSM ainda não tem envio de e-mail (SMTP) configurado,
-                      então as instruções de redefinição <strong>não chegam por e-mail</strong>.
-                      Solicite a redefinição ao administrador do sistema (Gestor).
-                    </p>
-                  </div>
-                </>
-              )}
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full"
-                onClick={() => setResetSent(false)}
-              >
-                Voltar ao login
-              </Button>
-            </div>
-          ) : (
+          </form>
+        ) : modo === 'recuperar' ? (
+          <form
+            onSubmit={handleReset}
+            className="rounded-2xl border border-[#DFE3D4] bg-white p-6 shadow-sm"
+            noValidate
+          >
+            <RecuperarSenhaFields
+              busy={busy === 'reset'}
+              sent={recuperacaoEnviada}
+              error={error}
+              email={emailRecuperacao}
+              setEmail={setEmailRecuperacao}
+              mailConfigured={mailConfigured}
+              onVoltar={() => trocarModo('login')}
+            />
+          </form>
+        ) : (
+          <form
+            onSubmit={handleSubmit}
+            className="rounded-2xl border border-[#DFE3D4] bg-white p-6 shadow-sm"
+            noValidate
+          >
             <div className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="login-email">E-mail</Label>
@@ -248,8 +254,7 @@ export function Login({ sessionExpired = false }: LoginProps) {
                   <Label htmlFor="login-password">Senha</Label>
                   <button
                     type="button"
-                    onClick={handleReset}
-                    disabled={busy !== null}
+                    onClick={() => trocarModo('recuperar')}
                     className="text-xs font-medium text-[#4D7C0F] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4D7C0F] focus-visible:ring-offset-2 focus-visible:ring-offset-white rounded"
                   >
                     Esqueci minha senha
@@ -305,18 +310,15 @@ export function Login({ sessionExpired = false }: LoginProps) {
                 Não tem conta?{' '}
                 <button
                   type="button"
-                  onClick={() => {
-                    setModo('solicitar')
-                    setError('')
-                  }}
+                  onClick={() => trocarModo('solicitar')}
                   className="font-medium text-[#4D7C0F] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4D7C0F] focus-visible:ring-offset-2 focus-visible:ring-offset-white rounded"
                 >
                   Solicitar acesso
                 </button>
               </p>
             </div>
-          )}
-        </form>
+          </form>
+        )}
       </div>
     </div>
   )
@@ -457,6 +459,112 @@ function SolicitarAcessoFields(props: SolicitarAcessoProps) {
 
       <p className="text-center text-sm text-[#6B6B6B]">
         Já tem conta?{' '}
+        <button
+          type="button"
+          onClick={props.onVoltar}
+          className="font-medium text-[#4D7C0F] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4D7C0F] focus-visible:ring-offset-2 focus-visible:ring-offset-white rounded"
+        >
+          Voltar ao login
+        </button>
+      </p>
+    </div>
+  )
+}
+
+interface RecuperarSenhaProps {
+  busy: boolean
+  sent: boolean
+  error: string
+  email: string
+  setEmail: (v: string) => void
+  /** Estado do SMTP no servidor (null = ainda consultando). */
+  mailConfigured: boolean | null
+  onVoltar: () => void
+}
+
+/**
+ * Passo "Recuperar senha": campo de e-mail próprio + confirmação GENÉRICA na
+ * tela — nunca diz se o e-mail existe ou não. Sem SMTP configurado (estado
+ * consultado no hook /backend/v1/condutiva/mail-status), o aviso é honesto:
+ * não fingimos que um e-mail foi enviado quando ele não sai.
+ */
+function RecuperarSenhaFields(props: RecuperarSenhaProps) {
+  if (props.sent) {
+    return (
+      <div className="space-y-4 text-center" role="status">
+        {props.mailConfigured === false ? (
+          <>
+            <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-amber-100">
+              <TriangleAlert className="size-6 text-amber-600" aria-hidden="true" />
+            </div>
+            <div>
+              <p className="font-semibold text-[#111311]">Pedido registrado, e-mail não enviado</p>
+              <p className="mt-1 text-sm text-[#6B6B6B]">
+                O servidor ainda não tem envio de e-mail (SMTP) funcionando, então as instruções{' '}
+                <strong>não chegam por e-mail</strong>. Solicite a redefinição ao administrador do
+                sistema (Gestor).
+              </p>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-[#B9D232]/15">
+              <Mail className="size-6 text-[#4D7C0F]" aria-hidden="true" />
+            </div>
+            <div>
+              <p className="font-semibold text-[#111311]">Verifique seu e-mail</p>
+              <p className="mt-1 text-sm text-[#6B6B6B]">
+                Se o e-mail informado estiver cadastrado, você receberá um link para criar uma nova
+                senha em instantes.
+              </p>
+            </div>
+          </>
+        )}
+        <Button type="button" variant="outline" className="w-full" onClick={props.onVoltar}>
+          Voltar ao login
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <Label htmlFor="recuperar-email">E-mail</Label>
+        <Input
+          id="recuperar-email"
+          type="email"
+          autoComplete="email"
+          inputMode="email"
+          placeholder="voce@empresa.com.br"
+          value={props.email}
+          onChange={(e) => props.setEmail(e.target.value)}
+          required
+        />
+      </div>
+
+      {props.error ? (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          {props.error}
+        </p>
+      ) : null}
+
+      <Button type="submit" disabled={props.busy} className="w-full gap-2">
+        {props.busy ? (
+          <>
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            Enviando…
+          </>
+        ) : (
+          <>
+            <MailQuestion className="size-4" aria-hidden="true" />
+            Enviar link de redefinição
+          </>
+        )}
+      </Button>
+
+      <p className="text-center text-sm text-[#6B6B6B]">
+        Lembrou a senha?{' '}
         <button
           type="button"
           onClick={props.onVoltar}
