@@ -33,14 +33,18 @@ migrate(
     // 1. EMAIL DO USUÁRIO MANTIDO (Gestor real da operação)
     const EMAIL_MANTIDO = 'paulo@condutiva.com.br'
 
-    // 2. Descobre o user de Paulo (case-insensitive por email) e os profiles
+    // 2. Descobre o user de Paulo e os profiles.
+    //    NOTA (rodada 2026-12-13): findFirstRecordByFilter com 'email ~' NÃO
+    //    bate neste JSVM (nem com o valor exato em minúsculas — validado por
+    //    db_query); por isso a busca é por varredura com comparação em
+    //    minúsculas no próprio JS.
     let pauloUser = null
-    try {
-      pauloUser = $app.findFirstRecordByFilter('users', 'email ~ {:email}', {
-        email: EMAIL_MANTIDO,
-      })
-    } catch (_) {
-      pauloUser = null
+    const todosUsers = app.findRecordsByFilter('users', '', '', 0, 0) || []
+    for (const u of todosUsers) {
+      if ((u.getString('email') || '').toLowerCase() === EMAIL_MANTIDO.toLowerCase()) {
+        pauloUser = u
+        break
+      }
     }
     if (!pauloUser) {
       // Sem o Gestor mantido, aborta a limpeza inteira (nada é apagado).
@@ -51,7 +55,7 @@ migrate(
     const pauloId = pauloUser.id
 
     const profileIds = {}
-    const profilesMantidos = $app.findRecordsByFilter('user_profiles', '', '', 0, 0) || []
+    const profilesMantidos = app.findRecordsByFilter('user_profiles', '', '', 0, 0) || []
     for (const p of profilesMantidos) {
       profileIds[p.getString('user')] = p.id
     }
@@ -136,30 +140,13 @@ migrate(
     // Executa na ordem; para 'pessoas' aplica a exceção da cadeia user→pessoa
     for (const etapa of ordem) {
       if (etapa.colecao === 'pessoas') {
-        // Preserva a pessoa do Paulo (e de qualquer profile mantido)
-        const manterIds = Array.from(pessoasMantidas)
-        if (manterIds.length > 0) {
-          const placeholders = manterIds.map((_, i) => '{:p' + i + '}').join(', ')
-          const filtros = {}
-          manterIds.forEach((id, i) => {
-            filtros['p' + i] = id
-          })
-          const paraApagar =
-            $app.findRecordsByFilter(
-              'pessoas',
-              'id NOT IN (' + placeholders + ')',
-              '',
-              0,
-              0,
-              filtros,
-            ) || []
-          for (const r of paraApagar) {
-            $app.delete(r)
-          }
-        } else {
-          const todas = $app.findRecordsByFilter('pessoas', '', '', 0, 0) || []
-          for (const r of todas) {
-            $app.delete(r)
+        // Preserva a pessoa do Paulo (e de qualquer profile mantido).
+        // NOTA (rodada 2026-12-13): o parser de filtro do JSVM não aceita
+        // "id NOT IN (...)" — a exclusão é por varredura JS com o Set.
+        const todasPessoas = app.findRecordsByFilter('pessoas', '', '', 0, 0) || []
+        for (const r of todasPessoas) {
+          if (!pessoasMantidas.has(r.id)) {
+            app.delete(r)
           }
         }
         continue
@@ -168,12 +155,12 @@ migrate(
       const filtro = etapa.filtro
       let registros = []
       try {
-        registros = $app.findRecordsByFilter(etapa.colecao, filtro, '', 0, 0) || []
+        registros = app.findRecordsByFilter(etapa.colecao, filtro, '', 0, 0) || []
       } catch (erro) {
         throw new Error('Falha ao consultar ' + etapa.colecao + ': ' + erro)
       }
       for (const r of registros) {
-        $app.delete(r)
+        app.delete(r)
       }
     }
 
