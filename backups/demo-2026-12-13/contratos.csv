@@ -1,0 +1,7 @@
+#=4
+id;numero;cliente;status;data_assinatura;data_vigencia;modalidade;valor_mensal;horas_mensais;observacoes;created;updated
+8xkf48flxyqe9yt;CTR-2024-011;59lsxue6f1lnkcm;Ativo;"2024-02-01 12:00:00.000Z";"2026-01-31 12:00:00.000Z";Contrato de Serviço;18500;20;"Cobertura de sensores de umidade e painéis elétricos com SLA de 48h para prioridade Alta.";"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+zptuipt14kqgnsv;CTR-2024-023;tbldrhziujm6j1g;Ativo;"2024-04-15 12:00:00.000Z";"2026-04-14 12:00:00.000Z";Contrato de Serviço;24000;32;"Inclui preventivas semestrais de painéis elétricos e calibração anual de sensores.";"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+fmc2po5isrj1u5x;CTR-2024-037;rjvfovhfcs8rd4q;Ativo;"2024-06-01 12:00:00.000Z";"2026-05-31 12:00:00.000Z";Contrato de Serviço;31000;40;"Cobertura ampliada com comissionamento de automação e horas de deslocamento inclusas.";"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+i3mvxgjyl2m2yop;CTR-2024-052;8oj1748vl17oyq4;Ativo;"2024-09-01 12:00:00.000Z";"2026-08-31 12:00:00.000Z";Contrato de Serviço;9800;12;"Contrato para usina de concreto com foco em calibração de sensores de umidade.";"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+# Fonte: dump /backend/v1/condutiva/backup-csv?t=limpeza-demo-2026-12-13-xk92&colecao=contratos (2026-12-13)

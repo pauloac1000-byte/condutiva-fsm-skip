@@ -1,0 +1,10 @@
+#=6
+id;email;name;avatar;emailVisibility;verified;profile;created;updated
+ctd8uc8t6zx99ph;paulo@condutiva.com.br;Paulo;;false;true;9y235s9zae8dpvb;"2026-12-11 14:17:02.360Z";"2026-12-11 14:28:52.803Z"
+8afz76kfo9s8zmf;bruno@eletropar.com.br;Bruno Rocha;;false;true;jpr1obwmrswvd8t;"2026-12-08 20:55:54.908Z";"2026-12-11 14:28:52.736Z"
+p2qlm8q8obas68o;carlos@condutiva.com.br;Carlos Mendes;;false;true;ik0xu0nexwm6scm;"2026-12-08 20:55:54.805Z";"2026-12-11 14:28:52.603Z"
+i2nvskzy8jtg063;comercial@condutiva.com.br;Camila Ferraz;;false;true;xh55erxuc78wtv9;"2026-12-08 20:55:54.726Z";"2026-12-11 14:28:52.470Z"
+m43ncgdlgc9lqux;lider@condutiva.com.br;Marina Costa;;false;true;2o74e6vr3h5hq65;"2026-12-08 20:55:54.652Z";"2026-12-11 14:16:01.063Z"
+gu0m4l721xfslet;gestor@condutiva.com.br;Rafael Duarte;;false;true;mfmgxtpmjivnsgz;"2026-12-08 20:55:54.574Z";"2026-12-11 14:15:47.763Z"
+# Fonte: extraído via db_query em 2026-12-13 (fetch_url esgotado nesta rodada)
+# Nota: passwordHash/tokenKey não são exportáveis via db_query — vazio aqui; dados do user idênticos ao dump bruto da rota backup-csv

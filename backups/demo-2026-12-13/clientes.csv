@@ -1,0 +1,11 @@
+#=8
+id;razao_social;cnpj;codigo_erp;segmento;cidade;uf;contato_nome;contato_telefone;status;seed_ref;created;updated
+59lsxue6f1lnkcm;AgroVale Sementes S.A.;12.345.678/0001-90;M8-0121;Agro;Rio Verde;GO;Luciana Prado;(64) 99231-4012;Ativo;cli-01;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+rjvfovhfcs8rd4q;NutriFoods Brasil Ltda.;23.456.789/0001-01;M8-1042;Ração;Campinas;SP;Eduardo Lima;(19) 99876-2101;Ativo;cli-02;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+z2djqu3pv2du4bc;Pedra Forte Mineração Ltda.;34.567.890/0001-23;M8-2087;Mineração;Sorocaba;SP;Marta Dias;(15) 99123-8877;Ativo;cli-03;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+eu1lqicd4545hv5;Águas do Cerrado Tratamento Químico Ltda.;45.678.901/0001-34;M8-3110;Química;Uberlândia;MG;Felipe Teles;(34) 99655-2040;Ativo;cli-04;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+hzzahgm2kqioivl;Cooperativa Agroindustrial Horizonte;56.789.012/0001-45;M8-4125;Agro;Cascavel;PR;Sérgio Mota;(45) 99841-7733;Ativo;cli-05;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+mra2swscuvq4skp;Doce Serra Alimentos e Nutrição Animal Ltda.;67.890.123/0001-56;M8-5133;Ração;Jundiaí;SP;Bianca Luz;(11) 98123-4500;Prospect;cli-06;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+tbldrhziujm6j1g;Cimento Vale do Sul S.A.;78.901.234/0001-67;M8-6148;Cimento;Joinville;SC;Roberto Sá;(47) 99612-3388;Ativo;cli-07;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+8oj1748vl17oyq4;Pré-Moldados Cerrado Concreto Ltda.;89.012.345/0001-78;M8-7156;Concreto;Londrina;PR;Cíntia Ramos;(43) 99674-1122;Prospect;cli-08;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+# Fonte: dump /backend/v1/condutiva/backup-csv?t=limpeza-demo-2026-12-13-xk92&colecao=clientes (2026-12-13)

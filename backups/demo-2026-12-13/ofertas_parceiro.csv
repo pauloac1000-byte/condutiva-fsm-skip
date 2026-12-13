@@ -1,0 +1,5 @@
+#=2
+id;ordem;parceiro;parceiro_nome;status;valor;oferecida_por;oferecida_em;decidida_em;expira_em;motivo_recusa;seed_ref;created;updated
+tqu1fwd978d85at;hs106yzx2js08m5;098gzf0lgg5d5x1;Bruno Rocha;Aceita;7600;Marina Costa;"2026-12-08 10:00:00.000Z";"2026-12-08 11:00:00.000Z";"2026-12-08 12:00:00.000Z";;oferta-OS-2024-050-tec-06;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+akdqbr8pk3iq2wi;afggf0rkb5lycst;098gzf0lgg5d5x1;Bruno Rocha;Aceita;6700;Marina Costa;"2026-12-04 10:00:00.000Z";"2026-12-04 11:00:00.000Z";"2026-12-04 12:00:00.000Z";;oferta-OS-2024-052-tec-06;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+# Fonte: extraído via db_query em 2026-12-13 (fetch_url esgotado nesta rodada)

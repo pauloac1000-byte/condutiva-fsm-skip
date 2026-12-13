@@ -1,0 +1,12 @@
+#=9
+id;tipo;peca;quantidade;local_origem;local_destino;ordem;autor;data;observacao;seed_ref;created;updated
+rl6yxf3zd2a9d97;entrada;30tmdph39o16rqa;12;;almox-paulinia;;Renato Alves;"2026-12-09 18:41:16.000Z";"Saldo inicial de demonstração";mov-seed-peca-001@almox-paulinia;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+0ng9oc8m0976lwl;entrada;30tmdph39o16rqa;3;almox-paulinia;veic-tec-01;;Renato Alves;"2026-12-09 18:41:16.000Z";"Saldo inicial de demonstração";mov-seed-peca-001@veic-tec-01;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+ywv7dka1noedgys;entrada;w2lolb3qe7enz2r;4;;almox-paulinia;;Renato Alves;"2026-12-09 18:41:16.000Z";"Saldo inicial de demonstração";mov-seed-peca-002@almox-paulinia;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+zbz9eb2htln6xlp;entrada;ml1ymd8qt15nw5k;18;;almox-paulinia;;Renato Alves;"2026-12-09 18:41:16.000Z";"Saldo inicial de demonstração";mov-seed-peca-003@almox-paulinia;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+7iuq7d6th7w7s1z;entrada;ml1ymd8qt15nw5k;4;almox-paulinia;veic-tec-01;;Renato Alves;"2026-12-09 18:41:16.000Z";"Saldo inicial de demonstração";mov-seed-peca-003@veic-tec-01;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+i6oepy0bvhz3tz4;entrada;33x76ope1qj641u;2;;almox-paulinia;;Renato Alves;"2026-12-09 18:41:16.000Z";"Saldo inicial de demonstração";mov-seed-peca-004@almox-paulinia;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+9e1p9e80vffoy8n;entrada;2izv43kr76jam83;30;;almox-paulinia;;Renato Alves;"2026-12-09 18:41:16.000Z";"Saldo inicial de demonstração";mov-seed-peca-005@almox-paulinia;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+zu96zfbcse9bb4b;entrada;2izv43kr76jam83;8;almox-paulinia;veic-tec-01;;Renato Alves;"2026-12-09 18:41:16.000Z";"Saldo inicial de demonstração";mov-seed-peca-005@veic-tec-01;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+ydal8bv9cajczwr;transferencia;33x76ope1qj641u;1;almox-paulinia;veic-rdx4kmdjtbotjbg;;Paulo;;;"";"2026-12-11 14:58:37.904Z";"2026-12-11 14:58:37.904Z"
+# Fonte: extraído via db_query em 2026-12-13 (fetch_url esgotado nesta rodada)

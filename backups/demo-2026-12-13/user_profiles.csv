@@ -1,0 +1,9 @@
+#=6
+id;user;role;personId;pessoa;status;empresa;created;updated
+mfmgxtpmjivnsgz;gu0m4l721xfslet;gestor;ngwv09hs39ttg8b;ngwv09hs39ttg8b;ativa;;"2026-12-08 20:55:54.575Z";"2026-12-12 09:26:31.072Z"
+2o74e6vr3h5hq65;m43ncgdlgc9lqux;lider;tec-08;rdx4kmdjtbotjbg;ativa;;"2026-12-08 20:55:54.654Z";"2026-12-10 08:34:41.158Z"
+xh55erxuc78wtv9;i2nvskzy8jtg063;comercial;m27ddlyr5a8vgw3;m27ddlyr5a8vgw3;ativa;;"2026-12-08 20:55:54.728Z";"2026-12-12 09:26:31.072Z"
+ik0xu0nexwm6scm;p2qlm8q8obas68o;tecnico;tec-01;ygnvyvklozctkhb;ativa;;"2026-12-08 20:55:54.807Z";"2026-12-10 08:34:41.158Z"
+jpr1obwmrswvd8t;8afz76kfo9s8zmf;parceiro;tec-06;098gzf0lgg5d5x1;ativa;;"2026-12-08 20:55:54.912Z";"2026-12-10 08:34:41.158Z"
+9y235s9zae8dpvb;ctd8uc8t6zx99ph;gestor;ue53vfwp0n7c6ce;ue53vfwp0n7c6ce;ativa;;"2026-12-11 14:28:52.803Z";"2026-12-12 09:26:31.072Z"
+# Fonte: extraído via db_query em 2026-12-13 (fetch_url esgotado nesta rodada)

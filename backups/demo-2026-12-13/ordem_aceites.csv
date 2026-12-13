@@ -1,0 +1,10 @@
+#=7
+id;ordem;tipo;status;documento;assinado_por;cargo_assinante;assinatura;email_destinatario;capturado_em;expira_em;latitude;longitude;motivo;seed_ref;created;updated
+seq3cj8l70ap722;qycjmpgj79i9yhs;assinatura;Aceito;"Relatório de serviço OS-2024-045";Sérgio Mota;Coordenador de Manutenção;;;"";"2026-12-06 16:00:00.000Z";-24.9555;-53.4552;;aceite-OS-2024-045;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+i256buv0egsa76x;crlbzixf92u7ptg;assinatura;Aceito;"Relatório de serviço OS-2024-046";Roberto Sá;Gerente de Planta;;;"";"2026-11-29 17:00:00.000Z";-26.3045;-48.8487;;aceite-OS-2024-046;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+fqangmo8moknv60;ljb8rz3q1c85j8e;assinatura;Aceito;"Relatório de serviço OS-2024-047";Eduardo Lima;Supervisor de Manutenção;;;"";"2026-11-14 14:00:00.000Z";-22.9211;-47.0539;;aceite-OS-2024-047;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+dfgukg5txvqq7q9;afggf0rkb5lycst;pendente;Pendente;"Relatório de serviço OS-2024-052";;;;;;"";0;0;"Execução do parceiro aguardando validação técnica do Líder.";aceite-OS-2024-052;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+n7vf32461hhslx3;dg4h2r9e67khtqu;assinatura;Aceito;"Relatório de serviço OS-2024-053";Felipe Teles;Engenheiro de Automação;;;"";"2026-10-25 17:00:00.000Z";-18.9186;-48.2831;;aceite-OS-2024-053;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+6y6yumk4n76n4j9;dr3i8reks1pa7iv;assinatura;Aceito;"Relatório de serviço OS-2024-054";Marta Dias;Gerente de Manutenção;;;"";"2026-09-30 15:00:00.000Z";-23.5475;-47.3972;;aceite-OS-2024-054;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+bgud4r4ydu6t4rb;amlpv2w903d4fia;assinatura;Aceito;"Relatório de serviço OS-2024-057";Cíntia Ramos;Coordenadora de Obras;;;"";"2026-12-03 16:00:00.000Z";-23.3045;-51.1696;;aceite-OS-2024-057;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+# Fonte: dump /backend/v1/condutiva/backup-csv?t=limpeza-demo-2026-12-13-xk92&colecao=ordem_aceites (2026-12-13)
