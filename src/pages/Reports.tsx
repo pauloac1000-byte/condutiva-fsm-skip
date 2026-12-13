@@ -22,8 +22,11 @@ import {
 } from '@/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { EmptyState, SectionCard, formatCurrency } from '@/components/dashboard/DashboardPrimitives'
+import { StatusDonut, TeamChart, RevenueChart } from '@/components/reports/DashboardCharts'
 import { useProfile } from '@/contexts/ProfileContext'
 import { buildCsv, downloadCsv, type CsvValue } from '@/lib/csv'
+import type { DashboardData } from '@/services/dashboardService'
+import type { OrderStatus } from '@/services/domainTypes'
 import {
   reportsService,
   type OperationRow,
@@ -153,9 +156,25 @@ function OperationReport({
     for (const row of rows) counts.set(row.status, (counts.get(row.status) ?? 0) + 1)
     return [...counts.entries()].sort((a, b) => b[1] - a[1])
   }, [rows])
+  // Rosca de status reaproveitada do Painel: mesma cor por status (orderLifecycle).
+  const statusChart = useMemo(
+    () =>
+      Object.entries(
+        rows.reduce<Record<string, number>>((acc, row) => {
+          acc[row.status] = (acc[row.status] ?? 0) + 1
+          return acc
+        }, {}),
+      ).map(([label, value]) => ({ label: label as OrderStatus, value })),
+    [rows],
+  )
 
   return (
     <div className="space-y-4">
+      <StatusDonut
+        data={statusChart}
+        title="OS por Status"
+        description={`Distribuição das ${rows.length} OS no período (${periodLabelText(period)}).`}
+      />
       <SectionCard
         title="Operação"
         description={`Ordens no período (${periodLabelText(period)}), por cliente e técnico selecionados.`}
@@ -215,10 +234,12 @@ function TeamReport({
   data,
   period,
   onExport,
+  teamChart,
 }: {
   data: ReportsData
   period: number
   onExport: () => void
+  teamChart: DashboardData['charts']['team']
 }) {
   const rows = data.teamRows
   return (
@@ -246,6 +267,9 @@ function TeamReport({
             {data.rework.previous} no mês anterior
           </p>
         </div>
+      </div>
+      <div className="mb-4">
+        <TeamChart data={teamChart} />
       </div>
       {rows.length === 0 ? (
         <EmptyState
@@ -290,10 +314,12 @@ function RevenueReport({
   data,
   period,
   onExport,
+  revenueChart,
 }: {
   data: ReportsData
   period: number
   onExport: () => void
+  revenueChart: DashboardData['charts']['revenue']
 }) {
   const rows = data.revenueRows
   const total = rows.reduce((sum, row) => sum + parseMoney(row.valor), 0)
@@ -308,6 +334,9 @@ function RevenueReport({
           ? 'Nenhuma OS faturável no período.'
           : `${rows.length} OS no período · Total: ${formatCurrency(total)}`}
       </p>
+      <div className="mb-4">
+        <RevenueChart data={revenueChart} />
+      </div>
       {rows.length === 0 ? (
         <EmptyState
           title="Sem faturamento no período"
@@ -389,6 +418,31 @@ export default function ReportsPage() {
 
   const clientOptions = data?.clientOptions ?? []
   const technicianOptions = data?.technicianOptions ?? []
+
+  // Gráficos reaproveitados do Painel (src/components/reports/), alimentados
+  // pelas mesmas linhas já filtradas dos relatórios — nenhum dado novo buscado.
+  const teamChart = useMemo<DashboardData['charts']['team']>(
+    () =>
+      (data?.teamRows ?? []).map((row) => ({
+        label: row.tecnico,
+        concluded: row.concluidas,
+        utilization: row.slaPct,
+      })),
+    [data?.teamRows],
+  )
+  const revenueChart = useMemo<DashboardData['charts']['revenue']>(() => {
+    const rows = data?.revenueRows ?? []
+    const buckets = new Map<string, number>()
+    for (const row of rows) {
+      if (row.conclusao === '—') continue
+      const [, , year] = row.conclusao.split('/')
+      const label = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(
+        new Date(Number(year), 0, 1),
+      )
+      buckets.set(label, (buckets.get(label) ?? 0) + parseMoney(row.valor))
+    }
+    return [...buckets.entries()].map(([label, value]) => ({ label, value }))
+  }, [data?.revenueRows])
 
   const exportCsv = (name: string, header: string[], rows: CsvValue[][]) => {
     downloadCsv(name, buildCsv(header, rows))
@@ -507,10 +561,20 @@ export default function ReportsPage() {
             <OperationReport data={data} period={filters.period} onExport={exportOperation} />
           )}
           {tab === 'equipe' && (
-            <TeamReport data={data} period={filters.period} onExport={exportTeam} />
+            <TeamReport
+              data={data}
+              period={filters.period}
+              onExport={exportTeam}
+              teamChart={teamChart}
+            />
           )}
           {tab === 'faturamento' && canSeeRevenue && (
-            <RevenueReport data={data} period={filters.period} onExport={exportRevenue} />
+            <RevenueReport
+              data={data}
+              period={filters.period}
+              onExport={exportRevenue}
+              revenueChart={revenueChart}
+            />
           )}
         </>
       )}
