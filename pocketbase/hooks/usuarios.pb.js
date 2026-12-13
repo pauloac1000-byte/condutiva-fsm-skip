@@ -175,9 +175,19 @@ routerAdd('GET', '/backend/v1/condutiva/usuarios/lista', (e) => {
     for (const m of membros) {
       vinculados[m.perfilId] = true
     }
+    // Perfil sem pessoa vinculada NÃO some da lista: aparece com o status que
+    // tem (pendente/ativa/desativada) — cadastro "pela metade" fica visível
+    // ao Gestor em vez de sumir ou quebrar a listagem.
     for (const perfil of perfis) {
       if (vinculados[perfil.id]) continue
-      if (perfil.getString('status') !== 'pendente') continue
+      const statusDoPerfil = perfil.getString('status')
+      if (
+        statusDoPerfil !== 'pendente' &&
+        statusDoPerfil !== 'ativa' &&
+        statusDoPerfil !== 'desativada'
+      ) {
+        continue
+      }
       let userDoPerfil = null
       try {
         userDoPerfil = $app.findRecordById('_pb_users_auth_', perfil.getString('user'))
@@ -194,7 +204,7 @@ routerAdd('GET', '/backend/v1/condutiva/usuarios/lista', (e) => {
         cidadeBase: '',
         telefone: '',
         ativo: true,
-        statusAcesso: 'pendente',
+        statusAcesso: statusDoPerfil,
         temAcesso: true,
         possuiOs: false,
         userId: userDoPerfil.id,
@@ -248,104 +258,204 @@ routerAdd('POST', '/backend/v1/condutiva/usuarios/criar', (e) => {
   if (senha.length < 8)
     return e.json(400, { error: 'A senha precisa ter pelo menos 8 caracteres.' })
 
-  // E-mail já usado? Recusa antes de criar qualquer registro.
-  try {
-    $app.findAuthRecordByEmail('_pb_users_auth_', email)
-    return e.json(409, { error: 'Já existe um usuário com este e-mail.' })
-  } catch (_) {
-    // não existe — segue o fluxo
+  // Auxiliares locais (JSVM: nada de topo é visível dentro do callback).
+  function obterOuCriarPessoa(dados) {
+    let existente = null
+    if (dados.email) {
+      try {
+        existente = $app.findFirstRecordByFilter('pessoas', 'email = {:email}', {
+          email: dados.email,
+        })
+      } catch (_) {
+        existente = null
+      }
+    }
+    if (existente) return { registro: existente, criado: false }
+    const colecaoPessoas = $app.findCollectionByNameOrId('pessoas')
+    const registro = new Record(colecaoPessoas)
+    registro.set('nome', dados.nome)
+    registro.set('email', dados.email)
+    registro.set('tipo', dados.tipo === 'Parceiro' ? 'Parceiro' : 'Interno')
+    registro.set('cidade_base', dados.cidadeBase)
+    registro.set('telefone', dados.telefone)
+    registro.set('ativo', true)
+    if (dados.papel === 'tecnico' || dados.papel === 'parceiro') {
+      registro.set('perfil_login', dados.papel)
+    }
+    const certificacoes = []
+    for (const cert of dados.nrs) {
+      const nr = String((cert && (cert.nr || cert.tipo)) || '').trim()
+      if (!nr) continue
+      certificacoes.push({
+        id: 'cert-' + certificacoes.length,
+        type: nr,
+        expiresAt: String((cert && (cert.validade || '')) || ''),
+      })
+    }
+    if (certificacoes.length > 0) {
+      registro.set('certificacoes', JSON.stringify(certificacoes))
+    }
+    $app.save(registro)
+    return { registro: registro, criado: true }
   }
 
-  // 1) Pessoa (cadastro unificado).
-  const colecaoPessoas = $app.findCollectionByNameOrId('pessoas')
-  const pessoa = new Record(colecaoPessoas)
-  pessoa.set('nome', nome)
-  pessoa.set('email', email)
-  pessoa.set('tipo', tipo === 'Parceiro' ? 'Parceiro' : 'Interno')
-  pessoa.set('cidade_base', cidadeBase)
-  pessoa.set('telefone', telefone)
-  pessoa.set('ativo', true)
-  if (papel === 'tecnico' || papel === 'parceiro') {
-    pessoa.set('perfil_login', papel)
+  function criarPerfilProprio(userAlvo, papelAlvo, pessoa) {
+    // Perfil SEMPRE do próprio usuário: user, personId e pessoa DELE.
+    const colecaoPerfis = $app.findCollectionByNameOrId('user_profiles')
+    const registro = new Record(colecaoPerfis)
+    registro.set('user', userAlvo.id)
+    registro.set('role', papelAlvo)
+    registro.set('status', 'ativa')
+    registro.set('personId', pessoa.id)
+    registro.set('pessoa', pessoa.id)
+    $app.save(registro)
+    return registro
   }
-  const certificacoes = []
-  for (const cert of nrs) {
-    const nr = String((cert && (cert.nr || cert.tipo)) || '').trim()
-    if (!nr) continue
-    certificacoes.push({
-      id: 'cert-' + certificacoes.length,
-      type: nr,
-      expiresAt: String((cert && (cert.validade || '')) || ''),
+
+  function vincularProfile(userAlvo, perfilId) {
+    // users.profile aponta para o perfil DELE, com conferência do que
+    // realmente foi gravado — nunca o perfil de outra pessoa.
+    try {
+      if (userAlvo.getString('profile') !== perfilId) {
+        userAlvo.set('profile', perfilId)
+        $app.save(userAlvo)
+      }
+      const gravado = $app.findRecordById('_pb_users_auth_', userAlvo.id).getString('profile')
+      if (gravado !== perfilId) {
+        return 'Não foi possível vincular o perfil ao login do usuário.'
+      }
+    } catch (erro) {
+      console.error(
+        '[usuarios] criar: vínculo profile falhou: ' + String((erro && erro.message) || erro || ''),
+      )
+      return 'Não foi possível vincular o perfil ao login do usuário.'
+    }
+    return ''
+  }
+
+  let user = null
+  try {
+    user = $app.findAuthRecordByEmail('_pb_users_auth_', email)
+  } catch (_) {
+    user = null
+  }
+  if (user) {
+    // E-mail já usado: recusa (409) só quando o cadastro existente está
+    // ÍNTEGRO. Cadastro "pela metade" é COMPLETADO em vez de dar 409.
+    let perfilExistente = null
+    try {
+      perfilExistente = $app.findFirstRecordByFilter('user_profiles', 'user = {:uid}', {
+        uid: user.id,
+      })
+    } catch (_) {
+      perfilExistente = null
+    }
+    const cadastroIntegro =
+      perfilExistente &&
+      perfilExistente.getString('user') === user.id &&
+      (perfilExistente.getString('personId') || perfilExistente.getString('pessoa')) &&
+      perfilExistente.getString('status') !== '' &&
+      user.getString('profile') === perfilExistente.id
+    if (cadastroIntegro) {
+      return e.json(409, { error: 'Já existe um usuário com este e-mail.' })
+    }
+    // Completa: pessoa + perfil PRÓPRIOS deste usuário e vínculo users.profile.
+    const pessoaRes = obterOuCriarPessoa({ nome, email, papel, tipo, cidadeBase, telefone, nrs })
+    const pessoaAlvo = pessoaRes.registro
+    let perfilAlvo = perfilExistente
+    try {
+      if (perfilAlvo) {
+        // Reusa o perfil existente (índice único por user) e o completa.
+        perfilAlvo.set('role', papel)
+        perfilAlvo.set('status', 'ativa')
+        perfilAlvo.set('personId', pessoaAlvo.id)
+        perfilAlvo.set('pessoa', pessoaAlvo.id)
+        $app.save(perfilAlvo)
+      } else {
+        perfilAlvo = criarPerfilProprio(user, papel, pessoaAlvo)
+      }
+    } catch (erro) {
+      if (pessoaRes.criado) {
+        try {
+          $app.delete(pessoaAlvo)
+        } catch (_) {}
+      }
+      console.error(
+        '[usuarios] completar: perfil falhou: ' + String((erro && erro.message) || erro || ''),
+      )
+      return e.json(400, { error: 'Não foi possível completar o perfil do usuário.' })
+    }
+    if (senha && senha.length >= 8) {
+      user.setPassword(senha)
+      user.setVerified(true)
+      try {
+        $app.save(user)
+      } catch (_) {}
+    }
+    const erroVinculo = vincularProfile(user, perfilAlvo.id)
+    if (erroVinculo) return e.json(500, { error: erroVinculo })
+    console.log('[usuarios] cadastro completado: ' + email + ' como ' + papel)
+    return e.json(200, {
+      ok: true,
+      pessoaId: pessoaAlvo.id,
+      userId: user.id,
+      perfilId: perfilAlvo.id,
     })
   }
-  if (certificacoes.length > 0) {
-    pessoa.set('certificacoes', JSON.stringify(certificacoes))
-  }
-  try {
-    $app.save(pessoa)
-  } catch (erro) {
-    console.error(
-      '[usuarios] criar: pessoa falhou: ' + String((erro && erro.message) || erro || ''),
-    )
-    return e.json(400, { error: 'Não foi possível criar o cadastro. Verifique os dados.' })
-  }
+
+  // 1) Pessoa (cadastro unificado) — reusa a existente pelo e-mail.
+  const pessoaRes = obterOuCriarPessoa({ nome, email, papel, tipo, cidadeBase, telefone, nrs })
+  const pessoa = pessoaRes.registro
 
   // 2) Usuário de login, com a senha que o Gestor definiu na tela.
   const colecaoUsers = $app.findCollectionByNameOrId('_pb_users_auth_')
-  const user = new Record(colecaoUsers)
-  user.setEmail(email)
-  user.setPassword(senha)
-  user.setVerified(true)
-  user.set('name', nome)
+  const novoUser = new Record(colecaoUsers)
+  novoUser.setEmail(email)
+  novoUser.setPassword(senha)
+  novoUser.setVerified(true)
+  novoUser.set('name', nome)
   try {
-    $app.save(user)
+    $app.save(novoUser)
   } catch (erro) {
-    try {
-      $app.delete(pessoa)
-    } catch (_) {}
+    if (pessoaRes.criado) {
+      try {
+        $app.delete(pessoa)
+      } catch (_) {}
+    }
     console.error('[usuarios] criar: user falhou: ' + String((erro && erro.message) || erro || ''))
     return e.json(400, { error: 'Não foi possível criar o acesso. Verifique os dados.' })
   }
 
-  // 3) Perfil, já ATIVO (sem pendência, sem e-mail de confirmação).
-  const colecaoPerfis = $app.findCollectionByNameOrId('user_profiles')
-  const perfil = new Record(colecaoPerfis)
-  perfil.set('user', user.id)
-  perfil.set('role', papel)
-  perfil.set('status', 'ativa')
-  perfil.set('personId', pessoa.id)
-  perfil.set('pessoa', pessoa.id)
+  // 3) Perfil PRÓPRIO deste usuário (nunca de outra pessoa), já ATIVO
+  //    (sem pendência, sem e-mail de confirmação).
+  let perfil = null
   try {
-    $app.save(perfil)
+    perfil = criarPerfilProprio(novoUser, papel, pessoa)
   } catch (erro) {
     try {
-      $app.delete(user)
+      $app.delete(novoUser)
     } catch (_) {}
-    try {
-      $app.delete(pessoa)
-    } catch (_) {}
+    if (pessoaRes.criado) {
+      try {
+        $app.delete(pessoa)
+      } catch (_) {}
+    }
     console.error(
       '[usuarios] criar: perfil falhou: ' + String((erro && erro.message) || erro || ''),
     )
     return e.json(400, { error: 'Não foi possível criar o perfil do usuário.' })
   }
 
-  // 4) Vínculo user.profile (mesma convenção dos usuários existentes).
-  try {
-    user.set('profile', perfil.id)
-    $app.save(user)
-  } catch (erro) {
-    console.error(
-      '[usuarios] criar: vínculo profile falhou (perfil ativo segue de pé): ' +
-        String((erro && erro.message) || erro || ''),
-    )
-  }
+  // 4) Vínculo users.profile → perfil DELE, com conferência pós-gravação:
+  //    se o vínculo não pegou, o cadastro NÃO fica pela metade em silêncio.
+  const erroVinculo = vincularProfile(novoUser, perfil.id)
+  if (erroVinculo) return e.json(500, { error: erroVinculo })
 
   console.log('[usuarios] criado: ' + email + ' como ' + papel)
   return e.json(200, {
     ok: true,
     pessoaId: pessoa.id,
-    userId: user.id,
+    userId: novoUser.id,
     perfilId: perfil.id,
   })
 })
@@ -395,6 +505,11 @@ routerAdd('POST', '/backend/v1/condutiva/usuarios/atualizar', (e) => {
     if (!perfilPendente || perfilPendente.getString('status') !== 'pendente') {
       return e.json(404, { error: 'Pedido pendente não encontrado.' })
     }
+    // Declarações AQUI, antes do uso: ficavam mais abaixo no mesmo callback
+    // (TDZ) e a aprovação derrubava com 500.
+    const novoPapel = String(corpo.papel || '').trim()
+    const PAPEIS = { gestor: 1, lider: 1, comercial: 1, tecnico: 1, parceiro: 1 }
+    const novaSenha = String(corpo.senha || '')
     if (!novoPapel || !PAPEIS[novoPapel]) return e.json(400, { error: 'Escolha o papel.' })
     if (!novaSenha || novaSenha.length < 8)
       return e.json(400, { error: 'A senha precisa ter pelo menos 8 caracteres.' })
@@ -415,6 +530,44 @@ routerAdd('POST', '/backend/v1/condutiva/usuarios/atualizar', (e) => {
       )
       return e.json(400, { error: 'Não foi possível definir a senha.' })
     }
+    // Cadastro em pessoas PRÓPRIO do aprovado (cria se não existir), com
+    // vínculo personId/pessoa no perfil — aprovar não pode sair pela metade.
+    let pessoaDoPedido = null
+    const emailPedido = String(userPendente.getString('email') || '')
+      .trim()
+      .toLowerCase()
+    if (emailPedido) {
+      try {
+        pessoaDoPedido = $app.findFirstRecordByFilter('pessoas', 'email = {:email}', {
+          email: emailPedido,
+        })
+      } catch (_) {
+        pessoaDoPedido = null
+      }
+    }
+    if (!pessoaDoPedido) {
+      try {
+        const colecaoPessoas = $app.findCollectionByNameOrId('pessoas')
+        pessoaDoPedido = new Record(colecaoPessoas)
+        pessoaDoPedido.set('nome', userPendente.getString('name') || emailPedido)
+        pessoaDoPedido.set('email', emailPedido)
+        pessoaDoPedido.set('tipo', novoPapel === 'parceiro' ? 'Parceiro' : 'Interno')
+        pessoaDoPedido.set('ativo', true)
+        if (novoPapel === 'tecnico' || novoPapel === 'parceiro') {
+          pessoaDoPedido.set('perfil_login', novoPapel)
+        }
+        $app.save(pessoaDoPedido)
+      } catch (erro) {
+        pessoaDoPedido = null
+        console.error(
+          '[usuarios] aprovar: pessoa falhou: ' + String((erro && erro.message) || erro || ''),
+        )
+      }
+    }
+    if (pessoaDoPedido) {
+      perfilPendente.set('personId', pessoaDoPedido.id)
+      perfilPendente.set('pessoa', pessoaDoPedido.id)
+    }
     perfilPendente.set('role', novoPapel)
     perfilPendente.set('status', 'ativa')
     try {
@@ -424,6 +577,18 @@ routerAdd('POST', '/backend/v1/condutiva/usuarios/atualizar', (e) => {
         '[usuarios] aprovar: perfil falhou: ' + String((erro && erro.message) || erro || ''),
       )
       return e.json(400, { error: 'Não foi possível aprovar o pedido.' })
+    }
+    // users.profile aponta para o perfil DELE, nunca para o de outra pessoa.
+    try {
+      if (userPendente.getString('profile') !== perfilPendente.id) {
+        userPendente.set('profile', perfilPendente.id)
+        $app.save(userPendente)
+      }
+    } catch (erro) {
+      console.error(
+        '[usuarios] aprovar: vínculo profile falhou: ' +
+          String((erro && erro.message) || erro || ''),
+      )
     }
     console.log(
       '[usuarios] pedido aprovado: ' + userPendente.getString('email') + ' como ' + novoPapel,
@@ -478,12 +643,14 @@ routerAdd('POST', '/backend/v1/condutiva/usuarios/atualizar', (e) => {
   if (novoEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(novoEmail)) {
     return e.json(400, { error: 'Informe um e-mail válido.' })
   }
+  // Fluxo principal: mesmas validações do ramo "perfil:" (declarações locais —
+  // o ramo "perfil:" tem as dele dentro do próprio bloco).
   const novoPapel = String(corpo.papel || '').trim()
   const PAPEIS = { gestor: 1, lider: 1, comercial: 1, tecnico: 1, parceiro: 1 }
+  const novaSenha = String(corpo.senha || '')
   if (novoPapel && !PAPEIS[novoPapel]) {
     return e.json(400, { error: 'Papel inválido.' })
   }
-  const novaSenha = String(corpo.senha || '')
   if (novaSenha && novaSenha.length < 8) {
     return e.json(400, { error: 'A senha precisa ter pelo menos 8 caracteres.' })
   }
@@ -800,6 +967,15 @@ onRecordAuthRequest((e) => {
       if (status === 'desativada') {
         throw new BadRequestError('Conta desativada pelo Gestor.')
       }
+    }
+    // users.profile tem que apontar para um perfil DELE. Apontando para o
+    // perfil de OUTRA pessoa (cadastro pela metade), bloqueia o login: sem
+    // isso o usuário herdaria o papel e as permissões alheias.
+    const profileVinculado = e.record.getString('profile')
+    if (profileVinculado && (perfis.length === 0 || perfis[0].id !== profileVinculado)) {
+      throw new BadRequestError(
+        'Cadastro incompleto: peça ao Gestor para concluir o seu acesso na tela de Usuários.',
+      )
     }
   }
   e.next()
