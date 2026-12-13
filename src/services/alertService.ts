@@ -8,7 +8,7 @@ import { currentAccessContext } from '@/services/accessControl'
 import { cloneValue, simulateLatency } from '@/services/serviceUtils'
 import { certificationAlertDrafts, certificationAlertText } from '@/services/teamService'
 import { SYNC_KIND_LABELS } from '@/services/offlineDb'
-import { ensureDemoPartnerNetwork, partnerNetworkService } from '@/services/partnerNetworkService'
+import { partnerNetworkService } from '@/services/partnerNetworkService'
 import {
   derivedAlertsSnapshot,
   derivedReadAlertIds,
@@ -52,7 +52,6 @@ function certificationAlerts(): OperationalAlert[] {
  * Gestor e Líder Técnico (Equipe sem teamProfile não passa no filtro).
  */
 function partnerNetworkAlerts(): OperationalAlert[] {
-  ensureDemoPartnerNetwork()
   const today = new Date(new Date().toDateString()).getTime()
   return partnerNetworkService.expiryWarnings().map((warning) => {
     const days = Math.round(

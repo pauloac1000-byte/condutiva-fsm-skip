@@ -1,4 +1,3 @@
-import { exampleData } from '@/data/demoData'
 import { cloneValue, simulateLatency, todayKey } from '@/services/serviceUtils'
 import {
   APPROVAL_WARNING,
@@ -307,7 +306,6 @@ function dateOffset(days: number): string {
   return date.toISOString().slice(0, 10)
 }
 
-let demoSeeded = false
 let seedSeq = 0
 
 function seedHistory(stage: PartnerStage): PartnerHistoryEntry[] {
@@ -327,16 +325,7 @@ function seedHistory(stage: PartnerStage): PartnerHistoryEntry[] {
   return entries.reverse()
 }
 
-/**
- * Semeia a rede de demonstração (idempotente — só roda com a rede vazia):
- * 6 parceiros em etapas diferentes do funil, cobrindo MT, RS, PR, SP (além de
- * GO/RO/MS/SC); as demais UFs ficam vazias para o mapa de cobertura mostrar
- * lacunas. Documentos/certificações em estados variados: válidos, vencendo
- * (≤ 30 dias) e vencidos — alimenta os alertas do sino.
- */
-export function ensureDemoPartnerNetwork(): void {
-  if (demoSeeded || partners.length > 0) return
-  demoSeeded = true
+function demoPartnerSeeds(): Partner[] {
   const doc = (kind: string, number: string, expiresAt: string): PartnerDocument => ({
     id: `pn-doc-${(seedSeq += 1)}`,
     kind,
@@ -477,18 +466,14 @@ export function ensureDemoPartnerNetwork(): void {
       },
     },
   ]
-  for (const seed of seeds) {
-    const partner: Partner = {
-      ...cloneValue(seed.input),
-      id: nextId(),
-      stage: seed.stage,
-      trail: trailFor(seed.trailDone),
-      history: seedHistory(seed.stage),
-      createdAt: seed.createdAt,
-    }
-    partners.push(partner)
-  }
-  persist(partners)
+  return seeds.map((seed) => ({
+    ...cloneValue(seed.input),
+    id: nextId(),
+    stage: seed.stage,
+    trail: trailFor(seed.trailDone),
+    history: seedHistory(seed.stage),
+    createdAt: seed.createdAt,
+  }))
 }
 
 export const partnerNetworkService = {

@@ -129,61 +129,6 @@ function tryAutoClose(order: ServiceOrder, context: AccessContext): boolean {
   return true
 }
 
-/**
- * Dados de exemplo para a fila: garante ao menos uma OS "Concluída" com
- * validação pendente, entregáveis anexados e um aceite por e-mail pendente
- * (risco maior destacado). Idempotente: só semeia quando nenhuma OS está na
- * fila de conferência.
- */
-let demoSeeded = false
-export function ensureDemoReviewOrders(): void {
-  if (demoSeeded) return
-  demoSeeded = true
-  const orders = exampleData.orders
-  if (orders.some((order) => order.status === 'Concluída' && order.validationPending)) return
-  const candidate =
-    orders.find(
-      (order) =>
-        !(order.status === 'Concluída' && !order.validationPending) && Boolean(order.technicianId),
-    ) ?? orders.find((order) => order.status !== 'Concluída' || order.validationPending)
-  if (!candidate) return
-  const author = exampleData.users.tecnico.name
-  const nowIso = new Date().toISOString()
-  const stored = (candidate.deliverableItems ??= {})
-  for (const item of deliverableItemsFor(candidate)) {
-    if (item.status === 'Pendente') {
-      stored[item.id] = { status: 'Anexado', attachedBy: author, attachedAt: nowIso }
-    }
-  }
-  candidate.status = 'Concluída'
-  candidate.validationPending = true
-  const plant = exampleData.plants.find((item) => item.id === candidate.plantId)
-  const recipientEmail = plant?.contactEmail?.trim() || 'contato.planta@exemplo.com.br'
-  const history = (candidate.acceptanceHistory ??= [])
-  if (!history.some((item) => item.method === 'email')) {
-    const record: AcceptanceRecord = {
-      id: `ace-${candidate.id.toLowerCase()}-demo`,
-      method: 'email',
-      collectedBy: author,
-      collectedAt: nowIso,
-      timestamp: nowIso,
-      locationText: 'Localização não disponível',
-      emailReason: 'Responsável ausente no atendimento; aceite solicitado por e-mail.',
-      recipientEmail,
-      emailToken: `aceite-${candidate.id.toLowerCase()}-demo`,
-      documents: ['Relatório de serviço'],
-      documentsHash: 'demo-v1',
-      emailApproval: 'pendente',
-    }
-    history.push(record)
-  }
-  appendHistory(
-    candidate,
-    'enviou a OS para conferência: checklist completo e entregáveis anexados',
-    author,
-  )
-}
-
 export const reviewService = {
   /**
    * Fila de conferência do Líder Técnico/Gestor: OS "Concluída" com validação
@@ -191,7 +136,6 @@ export const reviewService = {
    */
   async queue(): Promise<ReviewQueueItem[]> {
     await simulateLatency()
-    ensureDemoReviewOrders()
     const context = currentAccessContext()
     requireReviewer(context)
     return cloneValue(

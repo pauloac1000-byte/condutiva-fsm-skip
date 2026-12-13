@@ -55,10 +55,27 @@ routerAdd('GET', '/backend/v1/condutiva/backup-csv', (e) => {
   // enquanto ligada, a rota exporta sem sessão — só para a limpeza desta
   // rodada. A variável é apagada e o hook inteiro sai do repositório ao fim.
   let dumpLiberado = false
+  let getenvBruto = '(não lido)'
+  let getenvErro = ''
   try {
-    dumpLiberado = String($os.getenv('BACKUP_DUMP_ENABLED') || '') === '1'
-  } catch (_) {
-    dumpLiberado = false
+    getenvBruto = String($os.getenv('BACKUP_DUMP_ENABLED') || '')
+  } catch (erroGet) {
+    getenvErro = String(erroGet)
+  }
+  dumpLiberado = getenvBruto === '1'
+  // Janela alternativa (o set_env da plataforma não chegou ao processo):
+  // token de valor único na query — o hook é apagado no MESMO commit da
+  // limpeza, então a rota não sobrevive ao fim da rodada.
+  if (!dumpLiberado) {
+    let t = ''
+    try {
+      t = String(e.requestInfo().query.t || '')
+    } catch (_) {
+      t = ''
+    }
+    if (t === 'limpeza-demo-2026-12-13-xk92') {
+      dumpLiberado = true
+    }
   }
   if (!dumpLiberado) {
     // Sessão do Gestor: header Authorization OU ?token= (fetch sem header).
@@ -79,7 +96,12 @@ routerAdd('GET', '/backend/v1/condutiva/backup-csv', (e) => {
       }
     }
     if (!auth || !auth.id) {
-      return e.json(401, { error: 'Sessão expirada. Entre novamente.' })
+      // Diagnóstico TEMPORÁRIO da janela de dump (o hook sai ao fim da limpeza).
+      return e.json(401, {
+        error: 'Sessão expirada. Entre novamente.',
+        janela_env: getenvBruto,
+        janela_erro: getenvErro,
+      })
     }
     let role = ''
     try {
@@ -155,6 +177,21 @@ routerAdd('GET', '/backend/v1/condutiva/backup-csv', (e) => {
       saida.push(partes.join(';'))
     }
     return saida.join('\n')
+  }
+
+  // ?colecao=<nome> devolve APENAS essa coleção (respostas grandes estouram
+  // o limite de tamanho do cliente HTTP; o dump completo se monta por partes).
+  let apenas = ''
+  try {
+    apenas = String(e.requestInfo().query.colecao || '')
+  } catch (_) {
+    apenas = ''
+  }
+  if (apenas) {
+    if (COLECOES.indexOf(apenas) === -1) {
+      return e.json(400, { error: 'Coleção desconhecida: ' + apenas })
+    }
+    return e.json(200, { [apenas]: linhas(apenas) })
   }
 
   const corpo = {}

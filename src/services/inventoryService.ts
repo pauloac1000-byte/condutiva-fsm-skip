@@ -33,7 +33,7 @@ import {
   deleteSaldosOfPeca,
   isPocketBaseId,
 } from './inventoryRemote'
-import { seedParts } from './inventorySeed'
+
 import { registerDerivedAlert, removeDerivedAlert } from './alertsStore'
 
 export type { Part, PartInput, PartMovement, PartStock, PartView }
@@ -102,41 +102,6 @@ export function clearInventoryLoadError(): void {
 /** Verdadeiro quando já houve pelo menos uma leitura bem-sucedida do banco. */
 export function inventoryReady(): boolean {
   return hydrated
-}
-
-/**
- * Importa a semente de peças de exemplo no banco quando a coleção está vazia
- * (idempotente: um segundo carregamento não duplica — código único).
- */
-export async function ensureInventorySeed(): Promise<void> {
-  await ensureInventoryLoaded()
-  if (inventoryStore.parts.length > 0) return
-  for (const entry of seedParts()) {
-    const created = await createPecaRecord({
-      ...entry.part,
-      id: '',
-      code: entry.part.code,
-    })
-    for (const [local, quantidade] of Object.entries(entry.stock)) {
-      await upsertSaldoRecord(created.id, local, quantidade)
-      await createMovimentoRecord(
-        {
-          id: '',
-          partId: created.id,
-          kind: 'entrada',
-          quantity: quantidade,
-          toLocationId: local,
-          author: 'Semente',
-          date: new Date().toISOString(),
-          note: 'Saldo inicial de demonstração',
-        },
-        created.id,
-      )
-    }
-  }
-  hydration = null
-  hydrated = false
-  await ensureInventoryLoaded()
 }
 
 /* ------------------------------------------------------------------ */
