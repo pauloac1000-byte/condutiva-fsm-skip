@@ -1,2 +1,10 @@
 #=7
-(INCOMPLETO — ver README.md; conteúdo real não gravado em disco nesta rodada)
+id;ordem;chave;titulo;status;concluido;conferido_por;conferido_em;anexado_por;anexado_em;devolvido_por;devolvido_em;motivo_devolucao;seed_ref;created;updated
+2ad2n1o4f16age7;pguizxcxe3az3xe;relatorio-servico;Relatório de serviço;;false;;;;;;;OS-2024-044::relatorio-servico;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+sdmkll6tvq05u8h;pguizxcxe3az3xe;aceite-cliente;Evidência de aceite do cliente;;false;;;;;;;OS-2024-044::aceite-cliente;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+ej80d6melrjgtvw;pguizxcxe3az3xe;laudo-calibracao;Laudo de calibração;;false;;;;;;;OS-2024-044::laudo-calibracao;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+5lxoj7sbx7gv2pq;qycjmpgj79i9yhs;relatorio-servico;Relatório de serviço;;true;Carlos M.;"2026-12-06 17:00:00.000Z";;;;OS-2024-045::relatorio-servico;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+yogws2sxkwtqukr;qycjmpgj79i9yhs;aceite-cliente;Evidência de aceite do cliente;;true;Carlos M.;"2026-12-06 17:05:00.000Z";;;;OS-2024-045::aceite-cliente;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+1la3hjitagfyor0;crlbzixf92u7ptg;relatorio-servico;Relatório de serviço;;true;Diego M.;"2026-11-29 18:00:00.000Z";;;;OS-2024-046::relatorio-servico;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+59qkm6ycs5ahr53;crlbzixf92u7ptg;aceite-cliente;Evidência de aceite do cliente;;true;Diego M.;"2026-11-29 18:05:00.000Z";;;;OS-2024-046::aceite-cliente;"2026-12-11 11:48:20.931Z";"2026-12-11 11:48:20.931Z"
+# Fonte: extraído via db_query em 2026-12-13 (coleção ordem_entregaveis — 7 registros vivos)

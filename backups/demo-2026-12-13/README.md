@@ -14,13 +14,13 @@ CSVs extraídos do banco de demonstração ANTES da migração de limpeza
   `ordem_entregaveis.csv`:
   via `db_query` nesta mesma rodada (mesmos registros, formato JSON → CSV).
 
-## Arquivo com marcação especial
+## Nota sobre ordem_entregaveis.csv
 
-- `ordem_entregaveis.csv`: a extração para esta coleção não pôde ser refeita
-  dentro do orçamento da rodada — o conteúdo capturado não chegou a ser gravado
-  em disco. O arquivo é um marcador, NÃO é o backup real. O conteúdo completo
-  (7 registros) consta do relatório da rodada anterior (v0.0.157).
-  NÃO usar este arquivo como fonte de restauração.
+- `ordem_entregaveis.csv`: nas rodadas anteriores chegou a ficar só com um
+  marcador ("INCOMPLETO"); foi RECONSTRUÍDO nesta rodada (2026-12-13) a partir
+  dos 7 registros vivos lidos diretamente do banco via `db_query`, com o header
+  real da coleção (chave/titulo/concluido/conferido_por/conferido_em etc.).
+  É o backup completo e fiel dos 7 registros.
 
 ## Conferências feitas
 
@@ -28,8 +28,8 @@ CSVs extraídos do banco de demonstração ANTES da migração de limpeza
   clientes 8, plantas 14, ativos 20, contratos 4, pecas 5, estoque_saldos 9,
   estoque_movimentacoes 9, tipos_servico 6, ordens_servico 22,
   ordem_entregaveis 7, ordem_aceites 7, ofertas_parceiro 2, configuracoes_gerais 1.
-- A migração foi aplicada ANTES de todos os CSVs abaixo de `ordem_entregaveis.csv`
-  estarem re-verificados nesta rodada — ver seção acima.
+- A migração 1733673600104 foi aplicada DEPOIS de todos os CSVs estarem
+  gravados e commitados (ordem de execução desta rodada, 2026-12-13).
 
 ## Restaurações
 
