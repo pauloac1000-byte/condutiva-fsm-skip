@@ -137,7 +137,6 @@ export async function listarUsuarios(): Promise<UsuarioItem[]> {
   try {
     const res = (await pb.send('/backend/v1/condutiva/usuarios/lista', {
       method: 'GET',
-      body: {},
     })) as MembrosResponse
     return (Array.isArray(res?.membros) ? res.membros : []).map(mapUsuario).filter((m) => m.id)
   } catch (error) {
