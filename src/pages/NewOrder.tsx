@@ -1,11 +1,22 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowLeft, FilePlus2, Loader2 } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, FilePlus2, Loader2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { clientService } from '@/services/clientService'
 import { OrderClientAutocomplete, type SuggestedClientData } from '@/pages/OrderClientAutocomplete'
 import { SuggestedRegistrationPanel } from '@/pages/OrderSuggestedRegistration'
@@ -51,6 +62,8 @@ export default function NewOrder() {
   const [warrantyDeadline, setWarrantyDeadline] = useState('')
   const [description, setDescription] = useState('')
   const [value, setValue] = useState('')
+  const [orderNumber, setOrderNumber] = useState('')
+  const [confirmOpen, setConfirmOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [errors, setErrors] = useState(EMPTY_ERRORS)
   const [pendingRegistration, setPendingRegistration] =
@@ -74,6 +87,7 @@ export default function NewOrder() {
     if (draft.priority) setPriority(draft.priority)
     if (draft.activities.length > 0) setActivities(draft.activities)
     if (draft.deadline) setProposalDeadline(draft.deadline)
+    if (draft.orderNumber) setOrderNumber(draft.orderNumber)
     navigate('/ordens/nova', { replace: true })
   }, [location.state, navigate])
 
@@ -196,6 +210,7 @@ export default function NewOrder() {
         }
       }
       const order = await orderService.createManual({
+        orderNumber: orderNumber.trim() || undefined,
         type: type as ServiceType,
         description: description.trim(),
         value: Number.isFinite(numericValue) ? numericValue : undefined,
@@ -337,17 +352,87 @@ export default function NewOrder() {
           </p>
         </div>
 
+        <div className="space-y-1.5">
+          <Label htmlFor="order-number">Número da OS</Label>
+          <Input
+            id="order-number"
+            value={orderNumber}
+            onChange={(e) => setOrderNumber(e.target.value)}
+            placeholder="OS 3060"
+          />
+          <p className="text-xs text-muted-foreground">
+            Preenchido automaticamente pelo PDF importado, no formato “OS xxxx”. Editável — corrija
+            se a extração falhar ou vier errada.
+          </p>
+        </div>
+
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Button type="button" variant="outline" onClick={() => navigate(-1)}>
             Cancelar
           </Button>
-          <Button type="submit" disabled={!canSubmit || saving}>
-            {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-            <FilePlus2 className="size-4" aria-hidden="true" />
-            Abrir OS com dados aprovados
+          <Button
+            type="button"
+            disabled={!canSubmit || saving}
+            onClick={() => setConfirmOpen(true)}
+          >
+            <CheckCircle2 className="size-4" aria-hidden="true" />
+            Conferir e aprovar
           </Button>
         </div>
       </form>
+
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Aprovar a criação da OS?</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2">
+                <p>
+                  Revise os dados abaixo. Nada é gravado até você clicar em{' '}
+                  <strong>Aprovar e criar OS</strong>.
+                </p>
+                <ul className="list-disc space-y-1 pl-5 text-sm">
+                  <li>
+                    Número: <strong>{orderNumber.trim() || '—'}</strong>
+                  </li>
+                  <li>
+                    Cliente:{' '}
+                    <strong>
+                      {applied?.clientName || pendingRegistration?.client.name || '—'}
+                    </strong>
+                  </li>
+                  <li>
+                    Planta:{' '}
+                    <strong>{applied?.plantName || pendingRegistration?.plant.name || '—'}</strong>
+                  </li>
+                  <li>
+                    Tipo: <strong>{type || '—'}</strong> · Modalidade:{' '}
+                    <strong>{modality || '—'}</strong>
+                  </li>
+                  <li>
+                    Atividades: <strong>{activities.join(', ') || '—'}</strong>
+                  </li>
+                </ul>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Voltar e revisar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={saving}
+              onClick={(event) => {
+                event.preventDefault()
+                void handleSubmit(
+                  new Event('submit', { cancelable: true }) as unknown as React.FormEvent,
+                )
+              }}
+            >
+              {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+              Aprovar e criar OS
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

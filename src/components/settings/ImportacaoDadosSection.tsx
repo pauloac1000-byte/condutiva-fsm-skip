@@ -29,6 +29,7 @@ type CampoExtraido = {
 }
 
 const CAMPOS_OS: CampoExtraido[] = [
+  { key: 'numero', rotulo: 'Número da OS (ex.: OS 3060)' },
   { key: 'fantasia', rotulo: 'Nome de fantasia' },
   { key: 'nome', rotulo: 'Razão social' },
   { key: 'endereco', rotulo: 'Endereço' },

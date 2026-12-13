@@ -7,9 +7,12 @@
  */
 
 import { extractPdfText } from '@/services/pdfTextExtractor'
+import { extractOrderNumber } from '@/services/orderImportParser'
 
 /** Campos extraídos do PDF de uma OS (só exibição — nada é gravado). */
 export interface OsExtraida {
+  /** Número da OS extraído do PDF, no formato "OS xxxx" (ex.: "OS 3060"). */
+  numero: string
   /** Razão social (campo "Nome:" do bloco de identificação). */
   nome: string
   /** Nome de fantasia (campo "Fantasia:"). */
@@ -167,6 +170,7 @@ export function extrairCamposOs(texto: string): OsExtraida {
   }
 
   return {
+    numero: extractOrderNumber(texto) ?? '',
     nome,
     fantasia,
     endereco,

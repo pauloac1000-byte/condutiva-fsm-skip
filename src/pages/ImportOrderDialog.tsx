@@ -24,6 +24,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import {
@@ -31,7 +32,7 @@ import {
   matchParsedOrder,
   type ImportedOrderDraft,
 } from '@/services/orderImportService'
-import { parseOrderText } from '@/services/orderImportParser'
+import { extractOrderNumber, parseOrderText } from '@/services/orderImportParser'
 
 interface ImportOrderDialogProps {
   open: boolean
@@ -46,6 +47,11 @@ export function ImportOrderDialog({ open, onOpenChange, onApprove }: ImportOrder
   const [fileName, setFileName] = useState('')
   const [extracting, setExtracting] = useState(false)
   const [extractionNotice, setExtractionNotice] = useState('')
+  /**
+   * Número da OS no formato "OS xxxx" (ex.: "OS 3060"): pré-preenchido
+   * automaticamente com o que o PDF traz e SEMPRE editável pelo operador.
+   */
+  const [orderNumber, setOrderNumber] = useState('')
   /** Cadastro do cliente (e planta) APROVADO no painel de revisão. */
   const [approvedClient, setApprovedClient] = useState<SuggestedClientData | undefined>(undefined)
   /** Sugestão de cadastro descartada: segue sem gravar cliente novo. */
@@ -71,6 +77,7 @@ export function ImportOrderDialog({ open, onOpenChange, onApprove }: ImportOrder
     setAnalyzed(false)
     setFileName('')
     setExtractionNotice('')
+    setOrderNumber('')
     setApprovedClient(undefined)
     setRegistrationDiscarded(false)
   }
@@ -95,6 +102,9 @@ export function ImportOrderDialog({ open, onOpenChange, onApprove }: ImportOrder
       }
       setRawText(extraction.text)
       setAnalyzed(false)
+      // Número da OS: extraído automaticamente do texto do PDF, no formato
+      // "OS xxxx"; se falhar, o campo fica vazio para o operador digitar.
+      setOrderNumber(extractOrderNumber(extraction.text) ?? '')
       setExtractionNotice(
         `Texto extraído de "${file.name}" (${extraction.charCount} caracteres). ` +
           'Confira os dados sugeridos antes de aprovar.',
@@ -111,6 +121,8 @@ export function ImportOrderDialog({ open, onOpenChange, onApprove }: ImportOrder
     // há gravação de cliente/planta em nenhum outro ponto do fluxo.
     onApprove({
       ...analysis.draft,
+      // O número revisado/editado pelo operador prevalece sobre a extração.
+      orderNumber: orderNumber.trim() || analysis.draft.orderNumber,
       appliedClient: approvedClient ?? analysis.draft.appliedClient,
       suggestedRegistration: approvedClient ? undefined : analysis.draft.suggestedRegistration,
     })
@@ -140,6 +152,22 @@ export function ImportOrderDialog({ open, onOpenChange, onApprove }: ImportOrder
         </DialogHeader>
 
         <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="import-order-number">Número da OS</Label>
+            <Input
+              id="import-order-number"
+              value={orderNumber}
+              onChange={(event) => setOrderNumber(event.target.value)}
+              placeholder="OS 3060"
+              autoComplete="off"
+            />
+            <p className="text-xs text-muted-foreground">
+              {orderNumber
+                ? 'Preenchido automaticamente pelo PDF — corrija aqui se veio errado.'
+                : 'Digite o número da OS quando o PDF não o trouxer (formato OS xxxx).'}
+            </p>
+          </div>
+
           <div className="space-y-1.5">
             <Label htmlFor="import-order-file">Upload do PDF da OS</Label>
             <input

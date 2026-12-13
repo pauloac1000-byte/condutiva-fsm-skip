@@ -10,7 +10,9 @@ import type { Priority } from '@/data/exampleData'
 
 /** Resultado do parsing do texto colado. */
 export interface ParsedOrder {
-  /** Número da OS no modelo (ex.: "3.060"). */
+  /** Número da OS no formato "OS xxxx" (ex.: "OS 3060"). */
+  orderNumber?: string
+  /** Número bruto do relatório (ex.: "3.060"), mantido para avisos. */
   reportNumber?: string
   /** Razão social do solicitante (cliente). */
   clientName?: string
@@ -180,6 +182,22 @@ function inferPriority(text: string): Priority | undefined {
   return undefined
 }
 
+/**
+ * Número da OS no texto do PDF, no formato usado pela Condutiva: "OS 3060",
+ * "OS Nº 3060", "OS N° 3.060" ou o Nº do título "RELATÓRIO DE SERVIÇO - Nº 3.060".
+ * Devolve SEMPRE "OS xxxx" (ex.: "OS 3060"); indefinido quando nada casa.
+ */
+export function extractOrderNumber(rawText: string): string | undefined {
+  const text = rawText ?? ''
+  // 1) "OS" seguido de número (com ou sem Nº/pontos) — caso principal.
+  const osMatch = text.match(/\bOS\s*(?:n?[ºo°]\s*)?(\d{1,3}(?:\.\d{3})+|\d{2,7})\b/i)
+  if (osMatch) return `OS ${osMatch[1].replace(/\./g, '')}`
+  // 2) Fallback: Nº do título do relatório.
+  const numeroMatch = text.match(/N[ºo°]\s*(\d{1,3}(?:\.\d{3})+|\d{2,7})\b/i)
+  if (numeroMatch) return `OS ${numeroMatch[1].replace(/\./g, '')}`
+  return undefined
+}
+
 /** Equipamentos citados no texto (padrões Condutiva e instrumentos). */
 function findEquipmentMentions(text: string): string[] {
   const patterns = [
@@ -214,7 +232,10 @@ export function parseOrderText(rawText: string): ParsedOrder {
     return parsed
   }
 
-  // Número do relatório: "RELATÓRIO DE SERVIÇO - Nº 3.060" ou "OS 1234".
+  // Número da OS: "OS 3060", "OS Nº 3060" ou "RELATÓRIO DE SERVIÇO - Nº 3.060".
+  // Devolvemos sempre no formato "OS xxxx"; o número bruto fica nos avisos.
+  const orderNumber = extractOrderNumber(text)
+  if (orderNumber) parsed.orderNumber = orderNumber
   const numberMatch = text.match(/N[ºo°]\s*([\d.]+)/i)
   const osMatch = text.match(/\bOS\s*n?[ºo°]?\s*(\d{2,7})\b/i)
   if (numberMatch) parsed.reportNumber = numberMatch[1].replace(/\./g, '')

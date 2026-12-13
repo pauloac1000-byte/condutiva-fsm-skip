@@ -52,6 +52,9 @@ export interface ImportedOrderDraft {
   deadline?: string
   activities: ReportActivityType[]
   equipmentMentions: string[]
+  /** Número da OS extraído do PDF, no formato "OS xxxx" (ex.: "OS 3060"). */
+  orderNumber?: string
+  /** Número bruto do relatório (ex.: "3.060"), mantido para compatibilidade. */
   reportNumber?: string
 }
 
@@ -242,6 +245,7 @@ export function draftFromImport(parsed: ParsedOrder, match: ImportMatch): Import
     deadline: parsed.deliveryDate,
     activities: inferActivities(sectionsForActivities),
     equipmentMentions: parsed.equipmentMentions,
+    orderNumber: parsed.orderNumber,
     reportNumber: parsed.reportNumber,
   }
 }

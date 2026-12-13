@@ -115,6 +115,12 @@ export function deliverablesComplete(order: ServiceOrder): boolean {
 
 /** Entrada da abertura manual de OS com os dados do cliente JÁ APROVADOS. */
 export interface CreateManualOrderInput {
+  /**
+   * Número da OS escolhido/editado pelo operador no formato "OS xxxx"
+   * (ex.: "OS 3060", extraído do PDF importado). Quando vazio, a numeração
+   * automática OS-AAAA-0001 entra no lugar.
+   */
+  orderNumber?: string
   type: ServiceType
   description: string
   value?: number
@@ -520,6 +526,11 @@ export const orderService = {
     if (input.activities?.includes('calibração') && !input.product?.trim()) {
       throw new ValidationError('Informe o produto calibrado quando alguma atividade é calibração.')
     }
+    if (input.orderNumber && !/^OS\s*\d{1,6}$/i.test(input.orderNumber.trim())) {
+      throw new ValidationError(
+        'O número da OS deve seguir o formato "OS xxxx" (ex.: OS 3060). Ajuste o campo antes de gravar.',
+      )
+    }
 
     // Regras por modalidade: garantia exige ativo, avulsa exige prazo na
     // proposta e contrato exige vínculo com um contrato ativo.
@@ -581,9 +592,10 @@ export const orderService = {
 
     const orders = await loadStoredOrders()
     const orderId = nextOrderNumber(orders).id
+    const manualNumber = input.orderNumber?.trim()
     const stored: StoredOrder = {
       pbId: '',
-      id: orderId,
+      id: manualNumber || orderId,
       clientId: client?.id ?? '',
       type: input.type,
       status: 'Aberta',
