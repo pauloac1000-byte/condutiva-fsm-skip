@@ -1,0 +1,687 @@
+/// <reference path="../pb_data/types.d.ts" />
+/**
+ * Usuários — cadastro e gestão de acessos direto na tela (só Gestor, resolvido
+ * no servidor). NENHUM e-mail é enviado em nenhuma operação.
+ *
+ * Rotas (namespace /backend/v1/, não /api/):
+ * - GET  /backend/v1/condutiva/usuarios/lista      — pessoas + login + situação
+ * - POST /backend/v1/condutiva/usuarios/criar      — cria pessoa + user + perfil (senha definida pelo Gestor)
+ * - POST /backend/v1/condutiva/usuarios/atualizar  — nome, e-mail, papel e/ou senha
+ * - POST /backend/v1/condutiva/usuarios/status     — ativar/desativar o acesso
+ * - POST /backend/v1/condutiva/usuarios/apagar     — só sem OS vinculada
+ *
+ * Regras:
+ * - Escrita SEMPRE por hook com autorização de servidor ($app.save direto);
+ *   as regras de API de users/user_profiles continuam fechadas (só o Gestor).
+ * - Situação do acesso em user_profiles.status: 'pendente' | 'ativa' |
+ *   'desativada' (valor novo, adicionado pela migração 1733673600022) —
+ *   conta desativada NÃO loga (onRecordAuthRequest recusa) e a lista mostra
+ *   "Desativado".
+ * - Nunca se devolve senha; o campo só entra quando o Gestor digita um novo.
+ *
+ * Notas técnicas do JSVM: cada callback é autossuficiente — declarações de
+ * TOPO não são visíveis dentro deles (pool de VMs), então TODOS os auxiliares
+ * vivem DENTRO de cada callback; Record exige o objeto Collection
+ * (app.findCollectionByNameOrId), não o nome em string; e.requestInfo() dá o
+ * corpo ($apis.requestInfo não existe na v0.23+); filtro não aceita NOT IN.
+ */
+
+function papelDoRequisitante(e) {
+  const info = e.requestInfo()
+  try {
+    const uid = info.auth ? info.auth.id : ''
+    if (!uid) return ''
+    const perfil = $app.findFirstRecordByFilter('user_profiles', 'user = {:uid}', { uid: uid })
+    return perfil ? perfil.getString('role') : ''
+  } catch (_) {
+    return ''
+  }
+}
+
+/** Pessoas + login + situação, resolvidos no servidor. */
+routerAdd('GET', '/backend/v1/condutiva/usuarios/lista', (e) => {
+  if (papelDoRequisitante(e) !== 'gestor') {
+    return e.json(403, { error: 'Apenas o Gestor gerencia os usuários.' })
+  }
+
+  function possuiOrdens(pessoaId) {
+    if (!pessoaId) return false
+    try {
+      const encontradas = $app.findRecordsByFilter('ordens_servico', 'tecnico = {:pid}', '', 1, 0, {
+        pid: pessoaId,
+      })
+      return encontradas && encontradas.length > 0
+    } catch (_) {
+      return false
+    }
+  }
+
+  function certificacoes(pessoa) {
+    const lista = []
+    let bruto = null
+    try {
+      bruto = pessoa.get('certificacoes')
+    } catch (_) {
+      bruto = null
+    }
+    if (!bruto) return lista
+    let itens = []
+    try {
+      itens = JSON.parse(bruto)
+    } catch (_) {
+      itens = bruto
+    }
+    if (!Array.isArray(itens)) return lista
+    for (const item of itens) {
+      if (!item) continue
+      const tipo =
+        typeof item === 'object' ? String(item.type || item.tipo || '') : String(item || '')
+      if (!tipo) continue
+      const vence = typeof item === 'object' ? String(item.expiresAt || item.validade || '') : ''
+      lista.push({ tipo: tipo, validade: vence })
+    }
+    return lista
+  }
+
+  try {
+    const pessoas = $app.findRecordsByFilter('pessoas', '', 'nome', 0, 0) || []
+    const perfis = $app.findRecordsByFilter('user_profiles', '', '', 0, 0) || []
+
+    const perfisPorPessoa = {}
+    for (const perfil of perfis) {
+      const chave = perfil.getString('personId') || perfil.getString('pessoa')
+      if (!chave) continue
+      perfisPorPessoa[chave] = perfil
+    }
+
+    const membros = []
+    for (const pessoa of pessoas) {
+      let perfil = perfisPorPessoa[pessoa.id] || null
+      if (!perfil) {
+        // Vínculos antigos ficam só em user_profiles.pessoa: procura pelo e-mail.
+        const emailPessoa = pessoa.getString('email').trim().toLowerCase()
+        if (emailPessoa) {
+          for (const candidato of perfis) {
+            const userIdCand = candidato.getString('user')
+            if (!userIdCand) continue
+            let userDoPerfil = null
+            try {
+              userDoPerfil = $app.findRecordById('_pb_users_auth_', userIdCand)
+            } catch (_) {
+              userDoPerfil = null
+            }
+            if (
+              userDoPerfil &&
+              userDoPerfil.getString('email').trim().toLowerCase() === emailPessoa
+            ) {
+              perfil = candidato
+              break
+            }
+          }
+        }
+      }
+
+      let email = pessoa.getString('email')
+      let userId = ''
+      if (perfil) {
+        const uid2 = perfil.getString('user')
+        if (uid2) {
+          try {
+            const userDoPerfil = $app.findRecordById('_pb_users_auth_', uid2)
+            if (userDoPerfil) {
+              userId = userDoPerfil.id
+              if (!email) email = userDoPerfil.getString('email')
+            }
+          } catch (_) {
+            userId = ''
+          }
+        }
+      }
+
+      const status = perfil ? perfil.getString('status') : ''
+      const statusNormalizado =
+        status === 'pendente'
+          ? 'pendente'
+          : status === 'ativa'
+            ? 'ativa'
+            : status === 'desativada'
+              ? 'desativada'
+              : ''
+      membros.push({
+        id: pessoa.id,
+        nome: pessoa.getString('nome'),
+        email: email || '',
+        papel: pessoa.getString('perfil_login') || (perfil ? perfil.getString('role') : ''),
+        tipo: pessoa.getString('tipo'),
+        cidadeBase: pessoa.getString('cidade_base'),
+        telefone: pessoa.getString('telefone'),
+        ativo: pessoa.getBool('ativo'),
+        statusAcesso: statusNormalizado,
+        temAcesso:
+          !!perfil &&
+          (status === 'pendente' || status === 'ativa' || status === 'desativada') &&
+          userId !== '',
+        possuiOs: possuiOrdens(pessoa.id),
+        userId: userId,
+        perfilId: perfil ? perfil.id : '',
+        certificacoes: certificacoes(pessoa),
+      })
+    }
+    // Pedidos de acesso feitos pela própria pessoa (solicitar-acesso): perfil
+    // pendente SEM cadastro em pessoas — entra na lista como pendente, com id
+    // "perfil:<id>" para as rotas de aprovar/recusar.
+    const vinculados = {}
+    for (const m of membros) {
+      vinculados[m.perfilId] = true
+    }
+    for (const perfil of perfis) {
+      if (vinculados[perfil.id]) continue
+      if (perfil.getString('status') !== 'pendente') continue
+      let userDoPerfil = null
+      try {
+        userDoPerfil = $app.findRecordById('_pb_users_auth_', perfil.getString('user'))
+      } catch (_) {
+        userDoPerfil = null
+      }
+      if (!userDoPerfil) continue
+      membros.push({
+        id: 'perfil:' + perfil.id,
+        nome: userDoPerfil.getString('name'),
+        email: userDoPerfil.getString('email'),
+        papel: perfil.getString('role'),
+        tipo: '',
+        cidadeBase: '',
+        telefone: '',
+        ativo: true,
+        statusAcesso: 'pendente',
+        temAcesso: true,
+        possuiOs: false,
+        userId: userDoPerfil.id,
+        perfilId: perfil.id,
+        certificacoes: [],
+      })
+    }
+    return e.json(200, { membros: membros })
+  } catch (erro) {
+    console.error('[usuarios] lista: ' + String((erro && erro.message) || erro || ''))
+    return e.json(500, { error: 'Falha ao listar os usuários.' })
+  }
+})
+
+/** Cria pessoa + user + user_profile com a senha definida pelo Gestor. Sem e-mail. */
+routerAdd('POST', '/backend/v1/condutiva/usuarios/criar', (e) => {
+  const PAPEIS = { gestor: 1, lider: 1, comercial: 1, tecnico: 1, parceiro: 1 }
+
+  if (papelDoRequisitante(e) !== 'gestor') {
+    return e.json(403, { error: 'Apenas o Gestor gerencia os usuários.' })
+  }
+
+  const corpo = e.requestInfo().body || {}
+  const nome = String(corpo.nome || '').trim()
+  const email = String(corpo.email || '')
+    .trim()
+    .toLowerCase()
+  const papel = String(corpo.papel || '').trim()
+  const senha = String(corpo.senha || '')
+  const tipo = String(corpo.tipo || 'Interno').trim() || 'Interno'
+  const cidadeBase = String(corpo.cidadeBase || '').trim()
+  const telefone = String(corpo.telefone || '').trim()
+  const nrs = Array.isArray(corpo.nrs) ? corpo.nrs : []
+
+  if (!nome) return e.json(400, { error: 'Informe o nome.' })
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    return e.json(400, { error: 'Informe um e-mail válido.' })
+  if (!PAPEIS[papel]) return e.json(400, { error: 'Escolha o papel do usuário.' })
+  if (senha.length < 8)
+    return e.json(400, { error: 'A senha precisa ter pelo menos 8 caracteres.' })
+
+  // E-mail já usado? Recusa antes de criar qualquer registro.
+  try {
+    $app.findAuthRecordByEmail('_pb_users_auth_', email)
+    return e.json(409, { error: 'Já existe um usuário com este e-mail.' })
+  } catch (_) {
+    // não existe — segue o fluxo
+  }
+
+  // 1) Pessoa (cadastro unificado).
+  const colecaoPessoas = $app.findCollectionByNameOrId('pessoas')
+  const pessoa = new Record(colecaoPessoas)
+  pessoa.set('nome', nome)
+  pessoa.set('email', email)
+  pessoa.set('tipo', tipo === 'Parceiro' ? 'Parceiro' : 'Interno')
+  pessoa.set('cidade_base', cidadeBase)
+  pessoa.set('telefone', telefone)
+  pessoa.set('ativo', true)
+  if (papel === 'tecnico' || papel === 'parceiro') {
+    pessoa.set('perfil_login', papel)
+  }
+  const certificacoes = []
+  for (const cert of nrs) {
+    const nr = String((cert && (cert.nr || cert.tipo)) || '').trim()
+    if (!nr) continue
+    certificacoes.push({
+      id: 'cert-' + certificacoes.length,
+      type: nr,
+      expiresAt: String((cert && (cert.validade || '')) || ''),
+    })
+  }
+  if (certificacoes.length > 0) {
+    pessoa.set('certificacoes', JSON.stringify(certificacoes))
+  }
+  try {
+    $app.save(pessoa)
+  } catch (erro) {
+    console.error(
+      '[usuarios] criar: pessoa falhou: ' + String((erro && erro.message) || erro || ''),
+    )
+    return e.json(400, { error: 'Não foi possível criar o cadastro. Verifique os dados.' })
+  }
+
+  // 2) Usuário de login, com a senha que o Gestor definiu na tela.
+  const colecaoUsers = $app.findCollectionByNameOrId('_pb_users_auth_')
+  const user = new Record(colecaoUsers)
+  user.setEmail(email)
+  user.setPassword(senha)
+  user.setVerified(true)
+  user.set('name', nome)
+  try {
+    $app.save(user)
+  } catch (erro) {
+    try {
+      $app.delete(pessoa)
+    } catch (_) {}
+    console.error('[usuarios] criar: user falhou: ' + String((erro && erro.message) || erro || ''))
+    return e.json(400, { error: 'Não foi possível criar o acesso. Verifique os dados.' })
+  }
+
+  // 3) Perfil, já ATIVO (sem pendência, sem e-mail de confirmação).
+  const colecaoPerfis = $app.findCollectionByNameOrId('user_profiles')
+  const perfil = new Record(colecaoPerfis)
+  perfil.set('user', user.id)
+  perfil.set('role', papel)
+  perfil.set('status', 'ativa')
+  perfil.set('personId', pessoa.id)
+  perfil.set('pessoa', pessoa.id)
+  try {
+    $app.save(perfil)
+  } catch (erro) {
+    try {
+      $app.delete(user)
+    } catch (_) {}
+    try {
+      $app.delete(pessoa)
+    } catch (_) {}
+    console.error(
+      '[usuarios] criar: perfil falhou: ' + String((erro && erro.message) || erro || ''),
+    )
+    return e.json(400, { error: 'Não foi possível criar o perfil do usuário.' })
+  }
+
+  // 4) Vínculo user.profile (mesma convenção dos usuários existentes).
+  try {
+    user.set('profile', perfil.id)
+    $app.save(user)
+  } catch (erro) {
+    console.error(
+      '[usuarios] criar: vínculo profile falhou (perfil ativo segue de pé): ' +
+        String((erro && erro.message) || erro || ''),
+    )
+  }
+
+  console.log('[usuarios] criado: ' + email + ' como ' + papel)
+  return e.json(200, {
+    ok: true,
+    pessoaId: pessoa.id,
+    userId: user.id,
+    perfilId: perfil.id,
+  })
+})
+
+/**
+ * Atualiza nome, e-mail, papel e/ou senha — direto na tela, sem e-mail.
+ * body: { pessoaId, nome?, email?, papel?, senha?, tipo?, cidadeBase?, telefone?, nrs? }
+ */
+routerAdd('POST', '/backend/v1/condutiva/usuarios/atualizar', (e) => {
+  if (papelDoRequisitante(e) !== 'gestor') {
+    return e.json(403, { error: 'Apenas o Gestor gerencia os usuários.' })
+  }
+
+  const corpo = e.requestInfo().body || {}
+  const pessoaId = String(corpo.pessoaId || '').trim()
+  if (!pessoaId) return e.json(400, { error: 'Pessoa não informada.' })
+
+  let pessoa = null
+  try {
+    pessoa = $app.findRecordById('pessoas', pessoaId)
+  } catch (_) {
+    pessoa = null
+  }
+  if (!pessoa) return e.json(404, { error: 'Pessoa não encontrada.' })
+
+  // Localiza o login pelo vínculo do perfil (ou pelo e-mail, para vínculos antigos).
+  let perfil = null
+  try {
+    perfil = $app.findFirstRecordByFilter(
+      'user_profiles',
+      '(personId = {:pid} || pessoa = {:pid})',
+      {
+        pid: pessoaId,
+      },
+    )
+  } catch (_) {
+    perfil = null
+  }
+  let user = null
+  if (perfil) {
+    try {
+      user = $app.findRecordById('_pb_users_auth_', perfil.getString('user'))
+    } catch (_) {
+      user = null
+    }
+  }
+  if (!user) {
+    const emailAtual = pessoa.getString('email').trim().toLowerCase()
+    if (emailAtual) {
+      try {
+        user = $app.findFirstRecordByFilter('users', 'email = {:email}', { email: emailAtual })
+      } catch (_) {
+        user = null
+      }
+      if (user) {
+        try {
+          perfil = $app.findFirstRecordByFilter('user_profiles', 'user = {:uid}', { uid: user.id })
+        } catch (_) {
+          perfil = null
+        }
+      }
+    }
+  }
+
+  const novoEmail = String(corpo.email || '')
+    .trim()
+    .toLowerCase()
+  if (novoEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(novoEmail)) {
+    return e.json(400, { error: 'Informe um e-mail válido.' })
+  }
+  const novoPapel = String(corpo.papel || '').trim()
+  const PAPEIS = { gestor: 1, lider: 1, comercial: 1, tecnico: 1, parceiro: 1 }
+  if (novoPapel && !PAPEIS[novoPapel]) {
+    return e.json(400, { error: 'Papel inválido.' })
+  }
+  const novaSenha = String(corpo.senha || '')
+  if (novaSenha && novaSenha.length < 8) {
+    return e.json(400, { error: 'A senha precisa ter pelo menos 8 caracteres.' })
+  }
+  const novoNome = String(corpo.nome || '').trim()
+
+  // Impede deixar o sistema sem nenhum gestor ativo.
+  if (novoPapel && novoPapel !== 'gestor' && perfil && perfil.getString('role') === 'gestor') {
+    let outrosGestores = 0
+    try {
+      outrosGestores =
+        $app.countRecords('user_profiles', "role = 'gestor' && status != 'desativada'") - 1
+    } catch (_) {
+      outrosGestores = 1 // em caso de falha na contagem, não bloqueia
+    }
+    if (outrosGestores < 1) {
+      return e.json(409, { error: 'O sistema precisa de pelo menos um Gestor ativo.' })
+    }
+  }
+
+  // 1) Pessoa: nome, e-mail, tipo, cidade, telefone e NRs.
+  if (novoNome) pessoa.set('nome', novoNome)
+  if (novoEmail) pessoa.set('email', novoEmail)
+  const tipo = String(corpo.tipo || '').trim()
+  if (tipo) pessoa.set('tipo', tipo === 'Parceiro' ? 'Parceiro' : 'Interno')
+  if (corpo.cidadeBase !== undefined)
+    pessoa.set('cidade_base', String(corpo.cidadeBase || '').trim())
+  if (corpo.telefone !== undefined) pessoa.set('telefone', String(corpo.telefone || '').trim())
+  if (Array.isArray(corpo.nrs)) {
+    const certificacoes = []
+    for (const cert of corpo.nrs) {
+      const nr = String((cert && (cert.nr || cert.tipo)) || '').trim()
+      if (!nr) continue
+      certificacoes.push({
+        id: 'cert-' + certificacoes.length,
+        type: nr,
+        expiresAt: String((cert && (cert.validade || '')) || ''),
+      })
+    }
+    pessoa.set('certificacoes', certificacoes.length > 0 ? JSON.stringify(certificacoes) : '')
+  }
+  if (novoPapel && (novoPapel === 'tecnico' || novoPapel === 'parceiro')) {
+    pessoa.set('perfil_login', novoPapel)
+  }
+  try {
+    $app.save(pessoa)
+  } catch (erro) {
+    console.error(
+      '[usuarios] atualizar: pessoa falhou: ' + String((erro && erro.message) || erro || ''),
+    )
+    return e.json(400, { error: 'Não foi possível salvar o cadastro.' })
+  }
+
+  // 2) Login: e-mail, nome e senha — sem enviar qualquer e-mail.
+  if (user) {
+    let mudou = false
+    if (novoEmail) {
+      user.setEmail(novoEmail)
+      mudou = true
+    }
+    if (novoNome) {
+      user.set('name', novoNome)
+      mudou = true
+    }
+    if (novaSenha) {
+      user.setPassword(novaSenha)
+      mudou = true
+    }
+    if (mudou) {
+      try {
+        $app.save(user)
+        console.log('[usuarios] atualizado login: ' + (novoEmail || user.getString('email')))
+      } catch (erro) {
+        console.error(
+          '[usuarios] atualizar: login falhou: ' + String((erro && erro.message) || erro || ''),
+        )
+        return e.json(400, {
+          error:
+            'O cadastro foi salvo, mas o login não: ' +
+            (String((erro && erro.message) || '').includes('email')
+              ? 'este e-mail já está em uso por outro usuário.'
+              : 'verifique os dados do acesso.'),
+        })
+      }
+    }
+  }
+
+  // 3) Papel no perfil do usuário.
+  if (novoPapel && perfil) {
+    perfil.set('role', novoPapel)
+    try {
+      $app.save(perfil)
+    } catch (erro) {
+      console.error(
+        '[usuarios] atualizar: papel falhou: ' + String((erro && erro.message) || erro || ''),
+      )
+      return e.json(400, { error: 'Não foi possível alterar o papel do usuário.' })
+    }
+  }
+
+  return e.json(200, { ok: true })
+})
+
+/**
+ * Ativa/desativa o ACESSO: user_profiles.status = 'ativa' | 'desativada'.
+ * Conta desativada não loga (onRecordAuthRequest recusa) e some dos filtros
+ * "ativos". O cadastro (pessoas) continua como está.
+ * body: { pessoaId, desativar }
+ */
+routerAdd('POST', '/backend/v1/condutiva/usuarios/status', (e) => {
+  if (papelDoRequisitante(e) !== 'gestor') {
+    return e.json(403, { error: 'Apenas o Gestor gerencia os usuários.' })
+  }
+
+  const corpo = e.requestInfo().body || {}
+  const pessoaId = String(corpo.pessoaId || '').trim()
+  const desativar = !!corpo.desativar
+  if (!pessoaId) return e.json(400, { error: 'Pessoa não informada.' })
+
+  let perfil = null
+  try {
+    perfil = $app.findFirstRecordByFilter(
+      'user_profiles',
+      '(personId = {:pid} || pessoa = {:pid})',
+      {
+        pid: pessoaId,
+      },
+    )
+  } catch (_) {
+    perfil = null
+  }
+  if (!perfil) return e.json(404, { error: 'Esta pessoa não tem acesso ao sistema.' })
+
+  // Impede desativar o último gestor ativo.
+  if (
+    desativar &&
+    perfil.getString('role') === 'gestor' &&
+    perfil.getString('status') === 'ativa'
+  ) {
+    let outros = 0
+    try {
+      outros = $app.countRecords('user_profiles', "role = 'gestor' && status = 'ativa'") - 1
+    } catch (_) {
+      outros = 1
+    }
+    if (outros < 1) {
+      return e.json(409, { error: 'Não é possível desativar o último Gestor ativo do sistema.' })
+    }
+  }
+
+  perfil.set('status', desativar ? 'desativada' : 'ativa')
+  try {
+    $app.save(perfil)
+  } catch (erro) {
+    console.error('[usuarios] status falhou: ' + String((erro && erro.message) || erro || ''))
+    return e.json(500, { error: 'Não foi possível alterar o status do acesso.' })
+  }
+
+  console.log('[usuarios] acesso ' + (desativar ? 'desativado' : 'reativado') + ': ' + pessoaId)
+  return e.json(200, { ok: true, status: perfil.getString('status') })
+})
+
+/** Apaga a pessoa + o acesso — só quando não há OS vinculada (checado aqui). */
+routerAdd('POST', '/backend/v1/condutiva/usuarios/apagar', (e) => {
+  function possuiOrdens(pessoaId) {
+    if (!pessoaId) return false
+    try {
+      const encontradas = $app.findRecordsByFilter('ordens_servico', 'tecnico = {:pid}', '', 1, 0, {
+        pid: pessoaId,
+      })
+      return encontradas && encontradas.length > 0
+    } catch (_) {
+      return false
+    }
+  }
+
+  if (papelDoRequisitante(e) !== 'gestor') {
+    return e.json(403, { error: 'Apenas o Gestor gerencia os usuários.' })
+  }
+
+  const corpo = e.requestInfo().body || {}
+  const pessoaId = String(corpo.pessoaId || '').trim()
+  if (!pessoaId) return e.json(400, { error: 'Pessoa não informada.' })
+
+  let pessoa = null
+  try {
+    pessoa = $app.findRecordById('pessoas', pessoaId)
+  } catch (_) {
+    pessoa = null
+  }
+  if (!pessoa) return e.json(404, { error: 'Pessoa não encontrada.' })
+
+  if (possuiOrdens(pessoaId)) {
+    return e.json(409, {
+      error: 'Esta pessoa tem OS vinculada. Em vez de apagar, use Desativar.',
+      podeDesativar: true,
+    })
+  }
+
+  // Remove o acesso (perfil + usuário) junto com o cadastro.
+  let perfil = null
+  try {
+    perfil = $app.findFirstRecordByFilter(
+      'user_profiles',
+      '(personId = {:pid} || pessoa = {:pid})',
+      {
+        pid: pessoaId,
+      },
+    )
+  } catch (_) {
+    perfil = null
+  }
+  let user = null
+  if (perfil) {
+    try {
+      user = $app.findRecordById('_pb_users_auth_', perfil.getString('user'))
+    } catch (_) {
+      user = null
+    }
+  }
+  if (perfil) {
+    try {
+      $app.delete(perfil)
+    } catch (erro) {
+      console.error(
+        '[usuarios] apagar: perfil não removido: ' + String((erro && erro.message) || erro || ''),
+      )
+    }
+  }
+  if (user) {
+    try {
+      $app.delete(user)
+      console.log('[usuarios] apagar: usuário removido: ' + user.getString('email'))
+    } catch (erro) {
+      console.error(
+        '[usuarios] apagar: usuário não removido: ' + String((erro && erro.message) || erro || ''),
+      )
+    }
+  }
+
+  try {
+    $app.delete(pessoa)
+  } catch (erro) {
+    return e.json(500, {
+      error: 'Não foi possível apagar: ' + String((erro && erro.message) || erro || ''),
+    })
+  }
+  console.log('[usuarios] pessoa apagada: ' + pessoaId)
+  return e.json(200, { ok: true })
+})
+
+/**
+ * Bloqueio de login NO SERVIDOR (além do 'pendente' já coberto por
+ * solicitar_acesso.pb.js): conta com status 'desativada' NÃO loga.
+ * Nota do JSVM: este callback não pode declarar helpers de topo.
+ */
+onRecordAuthRequest((e) => {
+  if (e.collection.name === 'users') {
+    const perfis = $app.findRecordsByFilter(
+      'user_profiles',
+      "user = '" + e.record.id + "'",
+      '',
+      1,
+      0,
+    )
+    if (perfis.length > 0) {
+      const status = perfis[0].getString('status')
+      if (status === 'pendente') {
+        throw new BadRequestError('Conta pendente de aprovação pelo Gestor.')
+      }
+      if (status === 'desativada') {
+        throw new BadRequestError('Conta desativada pelo Gestor.')
+      }
+    }
+  }
+  e.next()
+})
