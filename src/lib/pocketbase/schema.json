@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-14T01:20:55.197Z",
+  "generatedAt": "2026-12-14T01:34:19.715Z",
   "collections": [
     {
       "name": "users",
@@ -1690,6 +1690,59 @@
         }
       ],
       "indexes": ["CREATE UNIQUE INDEX `idx_configuracoes_chave` ON `configuracoes_gerais` (chave)"]
+    },
+    {
+      "name": "exportacoes_backup",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "user",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "nome_gestor",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "email_gestor",
+          "type": "email",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "total_colecoes",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": []
     }
   ]
 }
