@@ -26,6 +26,7 @@ import ReportsPage from '@/pages/Reports'
 import ConfiguracoesPage from '@/pages/Configuracoes'
 import { RequireProfile } from '@/components/RequireProfile'
 import { MyTodayOrders } from '@/pages/MyTodayOrders'
+import AjudaPage from '@/pages/Ajuda'
 
 /** Rota /meu-perfil: passa o papel efetivo (demo incluído) à seção de PIN. */
 function MeuPerfilRoute() {
@@ -187,6 +188,15 @@ function AuthenticatedApp() {
                 <RequireProfile allowed={['gestor']}>
                   <ConfiguracoesPage />
                 </RequireProfile>
+              </RouteErrorBoundary>
+            }
+          />
+          {/* Ajuda: guia rápido por perfil, para todos os perfis. */}
+          <Route
+            path="/ajuda"
+            element={
+              <RouteErrorBoundary>
+                <AjudaPage />
               </RouteErrorBoundary>
             }
           />

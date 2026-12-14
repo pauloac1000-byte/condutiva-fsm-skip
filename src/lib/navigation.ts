@@ -5,6 +5,7 @@ import {
   FileBarChart2,
   FileCheck2,
   Handshake,
+  HelpCircle,
   LayoutDashboard,
   Package,
   Settings,
@@ -92,6 +93,7 @@ export const navItems: NavItem[] = [
     profiles: ['gestor', 'lider', 'comercial', 'tecnico', 'parceiro'],
   },
   { label: 'Configurações', icon: Settings, href: '/configuracoes', profiles: ['gestor'] },
+  { label: 'Ajuda', icon: HelpCircle, href: '/ajuda' },
 ]
 
 /** Item do menu ativo conforme a rota atual. */
